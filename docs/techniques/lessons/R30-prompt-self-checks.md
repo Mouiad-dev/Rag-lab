@@ -16,10 +16,10 @@ After a cited answer exists, each claim is checked with one explicit question: "
 A prompt-only check, no reflection tokens, no trained critic, no retrieval decision by the model, no candidate scoring. It borrows only the idea of checking support after generation. Any claim that this reproduces Self-RAG would be wrong.
 
 ## Success example
-A two-claim answer where the judge marks one claim unsupported, `drop_claims` keeps the first sentence, the response carries the warning `self_check_claims_dropped`, and the evidence flag `used` is true only for markers still cited. Offline with a scripted judge: `tests/answering/test_self_check.py`. The live run is **not run** yet: see `docs/evidence/P8.1/workflows_live.md`.
+A two-claim answer where the judge marks one claim unsupported, `drop_claims` keeps the first sentence, the response carries the warning `self_check_claims_dropped`, and the evidence flag `used` is true only for markers still cited. Offline with a scripted judge: `tests/answering/test_self_check.py`. Live (local `gemma4:e4b`, 2026-11-27): the two-claim answer dropped the unsupported claim and kept the supported one; see `docs/evidence/P8.1/workflows_live.md`.
 
 ## Losing example
-A judge false positive: the answer says "every 91 hours" and the passage says 17 minutes; a judge that replies `supported` lets it through, and the workflow accepts it. It is visible only as `judge_lexical_disagree >= 1` (lexical-v1 says unsupported). Offline (scripted judge): `test_judge_false_positive_is_accepted_and_shows_as_disagreement`. The live false-positive count on the 6 labelled cases is **not run** yet; no live rate exists.
+A judge false positive: the answer says "every 91 hours" and the passage says 17 minutes; a judge that replies `supported` lets it through, and the workflow accepts it. It is visible only as `judge_lexical_disagree >= 1` (lexical-v1 says unsupported). Offline (scripted judge): `test_judge_false_positive_is_accepted_and_shows_as_disagreement`. Live on 6 hand-labelled single-claim cases (4 English, 2 Arabic) the real judge matched every gold label (false positives 0 of 3 gold-unsupported); six cases are far too few to estimate a rate, so the false-positive risk above still stands. In the Arabic contradicted case the lexical check said supported (word overlap) and the judge said unsupported.
 
 ## Known behaviours to remember
 - After `revise`, `evidence[].used` means "still cited by a kept claim", not "passed to the generator" as in `AnswerService`.
