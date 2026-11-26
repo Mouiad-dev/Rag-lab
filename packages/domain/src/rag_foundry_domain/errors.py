@@ -331,3 +331,22 @@ class StoreError(IntakeError):
         if code not in self.CODES:
             raise ValueError("unknown store error code")
         super().__init__(code, code)
+
+
+class WorkflowError(IntakeError):
+    """Content-free workflow runtime errors."""
+
+    CODES = (
+        "checkpoint_not_found",
+        "scope_mismatch",
+        "workflow_mismatch",
+        "unknown_node",
+        "invalid_state",
+        "node_error",
+        "invalid_run_id",
+    )
+
+    def __init__(self, code: str) -> None:
+        if code not in self.CODES:
+            raise ValueError("unknown workflow error code")
+        super().__init__(code, code)
