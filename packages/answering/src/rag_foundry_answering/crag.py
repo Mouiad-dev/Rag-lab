@@ -481,11 +481,18 @@ class CorrectiveRagWorkflow:
         if state.output is not None:
             raw = state.output.get("response_json")
             response = RunResponse.model_validate_json(raw) if isinstance(raw, str) else None
+            reduced: dict[str, Any] = {}
             if "answer" in state.output:  # reduced form: the response itself did not fit
-                trace["reduced_answer"] = state.output["answer"]
-                trace["citation_anchor_ids"] = state.output.get("citation_anchor_ids", [])
+                reduced = {
+                    "answer": state.output["answer"],
+                    "citation_anchor_ids": tuple(state.output.get("citation_anchor_ids", [])),
+                }
             return WorkflowAnswer(
-                status=state.output["answer_status"], reason=state.output.get("reason"), response=response, **common
+                status=state.output["answer_status"],
+                reason=state.output.get("reason"),
+                response=response,
+                **reduced,
+                **common,
             )
         if state.status == "budget_exhausted":
             reason = "budget_exhausted"

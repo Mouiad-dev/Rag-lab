@@ -416,9 +416,10 @@ def test_oversize_output_is_reduced_then_refused_without_raising(world, monkeypa
 
     reduced = go(700)
     assert reduced.status == "answered" and reduced.response is None
-    assert reduced.trace["reduced_answer"] == full.response.answer
+    assert reduced.answer == full.response.answer
     expected_ids = [a.anchor_id for c in full.response.citations for a in c.anchors]
-    assert reduced.trace["citation_anchor_ids"] == expected_ids and expected_ids
+    assert list(reduced.citation_anchor_ids) == expected_ids and expected_ids
+    assert "reduced_answer" not in reduced.trace and "citation_anchor_ids" not in reduced.trace
     assert reduced.trace["calls_by_role"]["generator"] == 1
 
     refused = go(10)
