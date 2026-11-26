@@ -5,9 +5,10 @@ import uuid
 
 import pytest
 from _fixture import FACT_AR, FACT_EN
+from _map_retriever import MapRetriever
 from _scripted_chat import ScriptedChatModel
 from _templates import prompt_templates
-from rag_foundry_answering import crag as crag_module
+from rag_foundry_answering import _workflow_common as crag_module
 from rag_foundry_answering.judge_eval import judge_confusion
 from rag_foundry_answering.self_check import SELF_CHECK_SYSTEM_V1, PromptSelfCheckWorkflow, SelfCheckConfig
 from rag_foundry_answering.service import AnswerConfig, AnswerService, RunPrompts
@@ -15,8 +16,6 @@ from rag_foundry_contracts.runs import RunResponse
 from rag_foundry_domain.errors import WorkflowError
 from rag_foundry_providers.ledger import UsageLedger
 from rag_foundry_workflows import WorkflowLimits, memory_checkpointer
-from test_crag import MapRetriever
-from test_crag import world as world  # noqa: PLC0414 (shared fixture; the redundant alias marks a re-export)
 
 Q = "What does the observatory record?"
 PROMPTS = RunPrompts(*prompt_templates())

@@ -14,10 +14,11 @@ Claims that are uncited, whose passage could not be re-found, or that are beyond
 treated like unsupported). There is no regeneration call. If the run stops before `revise` (budget, time,
 cancellation), it abstains with `self_check_incomplete`; the unverified draft is never returned.
 
-Checkpoints hold the draft `RunResponse` JSON without passage text (anchors stripped, see `crag._stored_output`)
-and passage references (rank, chunk id, text hash). `check` re-runs retrieval and keeps only passages whose chunk id
-and hash match, so a resume works without stored text. Passage text and the claim reach the judge only as JSON string
-values; the judge's system message is fixed. Claim text is never written to notes or the trace.
+Checkpoints hold the draft `RunResponse` JSON without passage text (anchors stripped, see
+`_workflow_common._stored_output`) and passage references (rank, chunk id, text hash). `check` re-runs retrieval and
+keeps only passages whose chunk id and hash match, so a resume works without stored text. Passage text and the claim
+reach the judge only as JSON string values; the judge's system message is fixed. Claim text is never written to notes
+or the trace.
 """
 
 import hashlib
@@ -47,9 +48,9 @@ from rag_foundry_workflows import (
     memory_checkpointer,
 )
 
+from rag_foundry_answering._workflow_common import _abstain_output, _count, _list, _sha, _stored_output
 from rag_foundry_answering.citations import parse_markers
 from rag_foundry_answering.claims import validate_citations
-from rag_foundry_answering.crag import _abstain_output, _count, _list, _sha, _stored_output
 from rag_foundry_answering.service import AnswerConfig, AnswerService, RunPrompts
 from rag_foundry_answering.workflow_answer import WorkflowAnswer
 

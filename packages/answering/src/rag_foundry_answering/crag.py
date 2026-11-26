@@ -52,6 +52,7 @@ from rag_foundry_workflows import (
     query_hash,
 )
 
+from rag_foundry_answering._workflow_common import _abstain_output, _count, _list, _sha, _stored_output
 from rag_foundry_answering.service import AnswerConfig, AnswerService, RunPrompts
 from rag_foundry_answering.workflow_answer import WorkflowAnswer
 
@@ -96,10 +97,6 @@ class _FixedRetriever:
         )
 
 
-def _sha(text: str) -> str:
-    return hashlib.sha256(text.encode("utf-8")).hexdigest()
-
-
 def _top(result: RetrievalResult, k: int) -> tuple[RetrievedChunk, ...]:
     return tuple(result.hits[:k])
 
@@ -114,68 +111,6 @@ def _parse(entries: list[str]) -> list[tuple[str, str, str]]:
         sha, label, chunk_id = item.split("|", 2)
         out.append((sha, label, chunk_id))
     return out
-
-
-def _count(state: WorkflowState, name: str) -> int:
-    value = state.notes.get(name, 0)
-    return value if isinstance(value, int) and not isinstance(value, bool) else 0
-
-
-def _list(state: WorkflowState, name: str) -> list[str]:
-    value = state.notes.get(name)
-    return list(value) if isinstance(value, list) else []
-
-
-_OUTPUT_LIMIT = 60_000  # bytes; WorkflowState caps `output` at 64 KiB
-
-
-def _strip_anchor(anchor: Any) -> Any:
-    return anchor.model_copy(update={"exact": None, "prefix": None, "suffix": None})
-
-
-def _stored_output(response: RunResponse) -> dict[str, Any]:
-    """The output to checkpoint. It never raises, because it runs after the paid generator call.
-
-    Passage text (`exact`, `prefix`, `suffix`) is stripped from every anchor, on the live path and the resume path
-    alike (both return the stripped form; anchors still resolve through the anchor service by id). If the result is
-    still too large, only status, reason, answer and citation anchor ids are kept; if that is too large too, the
-    run ends abstained with `output_too_large`.
-    """
-    reason = response.abstention_reason.value if response.abstention_reason is not None else None
-    stripped = response.model_copy(
-        update={
-            "evidence": tuple(
-                e.model_copy(update={"anchors": tuple(_strip_anchor(a) for a in e.anchors)}) for e in response.evidence
-            ),
-            "citations": tuple(
-                c.model_copy(update={"anchors": tuple(_strip_anchor(a) for a in c.anchors)}) for c in response.citations
-            ),
-        }
-    )
-    # RunResponse is stored as a JSON string on purpose: this skips the state key-name guard, which would reject
-    # `embedding_key`. RunResponse is a public versioned contract with no credential fields; embedding_key is a
-    # model identifier, not a secret.
-    output: dict[str, Any] = {
-        "answer_status": response.status.value,
-        "reason": reason,
-        "response_json": stripped.model_dump_json(),
-    }
-    if len(json.dumps(output, ensure_ascii=False).encode("utf-8")) <= _OUTPUT_LIMIT:
-        return output
-    reduced: dict[str, Any] = {
-        "answer_status": response.status.value,
-        "reason": reason,
-        "response_json": None,
-        "answer": response.answer,
-        "citation_anchor_ids": [a.anchor_id for c in response.citations for a in c.anchors],
-    }
-    if len(json.dumps(reduced, ensure_ascii=False).encode("utf-8")) <= _OUTPUT_LIMIT:
-        return reduced
-    return _abstain_output("output_too_large")
-
-
-def _abstain_output(reason: str) -> dict[str, Any]:
-    return {"answer_status": "abstained", "reason": reason, "response_json": None}
 
 
 class CorrectiveRagWorkflow:
