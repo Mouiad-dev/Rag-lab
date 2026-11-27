@@ -1,0 +1,19 @@
+[build-system]
+requires = ["hatchling>=1.33"]
+build-backend = "hatchling.build"
+
+[project]
+name = "rag-foundry-tools"
+version = "0.0.0"
+requires-python = ">=3.12"
+dependencies = [
+    "pydantic>=2.14.2",
+    "SQLAlchemy==2.1.6",
+    "rag-foundry-domain",
+]
+
+[tool.uv.sources]
+rag-foundry-domain = { workspace = true }
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/rag_foundry_tools"]
