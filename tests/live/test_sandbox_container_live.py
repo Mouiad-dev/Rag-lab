@@ -111,6 +111,8 @@ def test_isolation_properties(tmp_path, monkeypatch):
     docker_own = {"/etc/hosts", "/etc/hostname", "/etc/resolv.conf"}
     for line in res["mounts"].stdout.decode().splitlines():
         parts = line.split(" - ")[0].split()
+        if len(parts) < 5:  # print() adds a trailing blank line
+            continue
         point = parts[4]
         kernel = point in {"/", "/proc", "/dev", "/sys", "/tmp"} or point.startswith(("/proc/", "/dev/", "/sys/"))
         if point in docker_own or kernel:

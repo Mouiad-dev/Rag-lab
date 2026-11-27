@@ -12,6 +12,11 @@ dependencies = [
     "rag-foundry-domain",
 ]
 
+[project.optional-dependencies]
+postgres = [
+    "psycopg[binary]==3.3.6",
+]
+
 [tool.uv.sources]
 rag-foundry-domain = { workspace = true }
 
