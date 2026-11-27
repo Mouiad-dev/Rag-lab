@@ -1,6 +1,6 @@
 # Technique Catalogue
 
-72 curriculum entries: 21 chunking/embedding entries and 51 retrieval/knowledge/caching-related entries. These are different categories, not 72 interchangeable RAG architectures. Implemented entries: C01-C10, C12-C19, C20, C21, R01-R32, R37-R39, R41, R42, R45, R47-R51 (C20, R29, R30, R31, R32, R41 and R45 are adaptations; R31 passes only on the llama.cpp runtime, not on Ollama); blocked entries: R40 and R46 (exact requirements in their lessons and ADR-0022); remaining entries are planned.
+72 curriculum entries: 21 chunking/embedding entries and 51 retrieval/knowledge/caching-related entries. These are different categories, not 72 interchangeable RAG architectures. Implemented entries: C01-C10, C12-C19, C20, C21, R01-R34, R37-R39, R41, R42, R44, R45, R47-R51 (C20, R29-R34, R41, R44 and R45 are adaptations; R31 passes only on the llama.cpp runtime, not on Ollama); blocked entries: R40 and R46 (exact requirements in their lessons and ADR-0022); remaining entries are planned.
 
 Canonical machine-readable inventory: `../../config/techniques.json` (schema v2: adds category, catalog_status, primary_source, date_added, phase and roadmap_step). Update both representations together.
 
@@ -61,8 +61,8 @@ The acceptance column describes evidence that must exist before validation. Each
 | R30 | workflow / P8.1 | Prompt-based self-checks | Validate support and revise/abstain using explicit checks. | Keep separate from trained Self-RAG and test false-positive judge decisions. | implemented |
 | R31 | research / P7.5 | Faithful Self-RAG inference | Use a compatible reflection-token model and original method references. | Record checkpoint/license/hardware, actual reflection behavior and deviations. | implemented |
 | R32 | workflow / P8.1 | Adaptive routing | Choose direct, retrieval or advanced workflow by explicit policy. | Evaluate router errors as well as total quality/cost. | implemented |
-| R33 | workflow / P8.2 | Agentic retrieval | Let a bounded agent choose retrieval tools and subsequent steps. | Trace tool decisions, stop conditions and budget consumption. | planned |
-| R34 | workflow / P8.2 | Multi-hop retrieval | Use evidence from one hop to form the next retrieval step. | Show a genuine dependency between facts across sources. | planned |
+| R33 | workflow / P8.2 | Agentic retrieval | Let a bounded agent choose retrieval tools and subsequent steps. | Trace tool decisions, stop conditions and budget consumption. | implemented |
+| R34 | workflow / P8.2 | Multi-hop retrieval | Use evidence from one hop to form the next retrieval step. | Show a genuine dependency between facts across sources. | implemented |
 | R35 | workflow / P8.3 | Multi-source routing | Combine authorized document, SQL and API/MCP evidence. | Preserve source types, freshness and permission boundaries. | planned |
 | R36 | workflow / P8.3 | Multi-agent retrieval | Delegate bounded specialized retrieval tasks where justified. | Compare against one agent, including extra cost, disagreement and fan-out. | planned |
 | R37 | research / P7.3 | RAPTOR hierarchy | Recursively cluster/summarize and retrieve at multiple levels. | Preserve leaf lineage; compare against a flat summary index. | implemented |
@@ -72,7 +72,7 @@ The acceptance column describes evidence that must exist before validation. Each
 | R41 | multimodal / P7.5 | Visual multivector retrieval | Use ColPali-compatible page/query encoders and late-interaction scoring. | Question-dependent real scores, page provenance, memory/latency comparison. | implemented |
 | R42 | evaluation_cohort / P6.4 | Cross-language RAG | Search across Arabic/English and mixed-language questions/documents. | Report each language pair separately, including names/numbers/negation. | implemented |
 | R43 | structured_retrieval / P8.3 | Constrained SQL retrieval | Retrieve factual aggregates through a restricted readonly datasource. | Test scoped views, disallowed functions, timeout and result bounds. | planned |
-| R44 | workflow / P8.2 | Explicit web fallback | Use public web retrieval only under an enabled privacy policy. | Label web sources, avoid private query leakage, handle conflicting freshness. | planned |
+| R44 | workflow / P8.2 | Explicit web fallback | Use public web retrieval only under an enabled privacy policy. | Label web sources, avoid private query leakage, handle conflicting freshness. | implemented |
 | R45 | retrieval / P7.5 | Text late-interaction retrieval | Use a compatible ColBERT-style token multivector model/scorer. | Contrast single-vector and token matching with the same question set. | implemented |
 | R46 | research / P7.5 | CRAG research reproduction | Reproduce the published correction/refinement approach using primary sources. | Document evaluator/refinement/fallback fidelity separately from R29. | blocked |
 | R47 | knowledge_context / P7.4 | Cache-augmented generation (CAG) | Preload bounded versioned knowledge and reuse compatible context KV state. | Compare real cold/warm CAG, uncached full context and RAG; reject overflow; retain source citations. | implemented |
@@ -82,6 +82,8 @@ The acceptance column describes evidence that must exist before validation. Each
 | R51 | response_cache / P7.4 | Semantic-response caching | Reuse eligible answers after partitioned similarity search and intent/evidence validation. | Calibrate held-out paraphrase and adversarial false-hit cases including negation, dates, entity IDs and cross-tenant requests. | implemented |
 
 See [screenshot coverage and cache/knowledge labs](CACHE_AND_KNOWLEDGE_LABS.md) for exact distinctions and safeguards. R47/R48 require compatible context/graph backends; R49 is inference caching, while R50/R51 reuse responses. R47-R51 are implemented as adaptations; none are validated.
+
+R44: No real web adapter has been run live (the SearXNG adapter from P8.2-06 is owner-gated); R44 runs only with an injected WebSearch.
 
 ## Dependency guide
 
