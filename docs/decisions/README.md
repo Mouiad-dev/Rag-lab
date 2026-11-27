@@ -20,5 +20,6 @@
 | [ADR-0016](ADR-0016-chunk-parent-spans.md) | Chunk parent spans | accepted |
 | [ADR-0017](ADR-0017-sparse-encoder-port.md) | Sparse encoder port | accepted |
 | [ADR-0018](ADR-0018-chunk-representations.md) | Chunk representations | accepted |
+| [ADR-0025](ADR-0025-per-run-sandbox.md) | Per-run sandbox port and destroy-always lifecycle | proposed |
 
 New ADRs use [the template](../templates/ADR.md).

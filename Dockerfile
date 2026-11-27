@@ -23,6 +23,7 @@ COPY packages/answering/pyproject.toml packages/answering/pyproject.toml
 COPY packages/cache/pyproject.toml packages/cache/pyproject.toml
 COPY packages/workflows/pyproject.toml packages/workflows/pyproject.toml
 COPY packages/evaluation/pyproject.toml packages/evaluation/pyproject.toml
+COPY packages/sandbox/pyproject.toml packages/sandbox/pyproject.toml
 COPY apps/api/pyproject.toml apps/api/pyproject.toml
 COPY apps/worker/pyproject.toml apps/worker/pyproject.toml
 RUN uv sync --locked --no-dev --all-packages --no-install-workspace
