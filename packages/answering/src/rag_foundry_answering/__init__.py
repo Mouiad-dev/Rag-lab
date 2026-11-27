@@ -5,6 +5,7 @@ from rag_foundry_answering.claims import validate_citations as validate_citation
 
 
 def register_builtin_plugins(registry) -> None:
+    from rag_foundry_answering.agentic import AgenticRetrievalWorkflow
     from rag_foundry_answering.cag import CagWorkflow
     from rag_foundry_answering.crag import CorrectiveRagWorkflow
     from rag_foundry_answering.multihop import MultiHopRetrievalWorkflow
@@ -18,3 +19,4 @@ def register_builtin_plugins(registry) -> None:
     registry.register(SelfRagWorkflow)
     registry.register(AdaptiveRoutingWorkflow)
     registry.register(MultiHopRetrievalWorkflow)
+    registry.register(AgenticRetrievalWorkflow)
