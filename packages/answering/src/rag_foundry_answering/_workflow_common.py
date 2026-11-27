@@ -5,6 +5,7 @@ import json
 from typing import Any
 
 from rag_foundry_contracts.runs import RunResponse
+from rag_foundry_techniques.kinds import RetrievalResult, RetrievedChunk
 from rag_foundry_workflows import WorkflowState
 
 
@@ -72,3 +73,20 @@ def _stored_output(response: RunResponse) -> dict[str, Any]:
 
 def _abstain_output(reason: str) -> dict[str, Any]:
     return {"answer_status": "abstained", "reason": reason, "response_json": None}
+
+
+class _FixedRetriever:
+    """Not registered: hands the already filtered hits to the answer service."""
+
+    def __init__(self, hits: tuple[RetrievedChunk, ...], index_version_id: str | None, technique_id: str) -> None:
+        self._hits = hits
+        self._index_version_id = index_version_id
+        self._technique_id = technique_id
+
+    async def retrieve(self, question: str) -> RetrievalResult:
+        return RetrievalResult(
+            technique_id=self._technique_id,
+            grounding="corpus",
+            index_version_id=self._index_version_id,
+            hits=self._hits,
+        )

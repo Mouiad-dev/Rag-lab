@@ -52,7 +52,14 @@ from rag_foundry_workflows import (
     query_hash,
 )
 
-from rag_foundry_answering._workflow_common import _abstain_output, _count, _list, _sha, _stored_output
+from rag_foundry_answering._workflow_common import (
+    _abstain_output,
+    _count,
+    _FixedRetriever,
+    _list,
+    _sha,
+    _stored_output,
+)
 from rag_foundry_answering.service import AnswerConfig, AnswerService, RunPrompts
 from rag_foundry_answering.workflow_answer import WorkflowAnswer
 
@@ -82,19 +89,6 @@ class CragConfig(BaseModel):
     max_output_tokens: int = Field(default=64, ge=16, le=512)  # grader replies
     temperature: float | None = Field(default=0.0, ge=0, le=2)
     limits: WorkflowLimits = Field(default_factory=WorkflowLimits)
-
-
-class _FixedRetriever:
-    """Not registered: hands the already filtered hits to the answer service."""
-
-    def __init__(self, hits: tuple[RetrievedChunk, ...], index_version_id: str | None) -> None:
-        self._hits = hits
-        self._index_version_id = index_version_id
-
-    async def retrieve(self, question: str) -> RetrievalResult:
-        return RetrievalResult(
-            technique_id="R29", grounding="corpus", index_version_id=self._index_version_id, hits=self._hits
-        )
 
 
 def _top(result: RetrievalResult, k: int) -> tuple[RetrievedChunk, ...]:
@@ -290,7 +284,7 @@ class CorrectiveRagWorkflow:
                 ctx.scope,
                 state.question,
                 prompts=ctx.services["prompts"],
-                retriever=_FixedRetriever(tuple(hits), index_version_id),
+                retriever=_FixedRetriever(tuple(hits), index_version_id, "R29"),
                 technique_version=ctx.services["technique_version"],
                 index_version=ctx.services["index_version"],
                 chat=ctx.chat,
