@@ -345,6 +345,7 @@ class WorkflowError(IntakeError):
         "node_error",
         "invalid_run_id",
         "tool_unavailable",
+        "policy_changed",
     )
 
     def __init__(self, code: str) -> None:
