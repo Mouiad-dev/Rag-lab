@@ -14,6 +14,7 @@ dependencies = [
     "rag-foundry-indexing",
     "rag-foundry-providers",
     "rag-foundry-techniques",
+    "rag-foundry-tools",
     "rag-foundry-workflows",
 ]
 

@@ -52,6 +52,10 @@ class SqliteReadonlySource:
         self._functions = frozenset(catalog.aggregates) | _INTERNAL_FUNCTIONS
         self._views = {v.name: frozenset(v.base_tables) for v in catalog.views}
 
+    @property
+    def row_cap(self) -> int:
+        return self._row_cap
+
     def _authorizer(self, action, arg1, arg2, db_name, source) -> int:
         if action in (sqlite3.SQLITE_SELECT, _SQLITE_RECURSIVE):
             return sqlite3.SQLITE_OK

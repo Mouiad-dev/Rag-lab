@@ -1550,6 +1550,7 @@ dependencies = [
     { name = "rag-foundry-ingestion" },
     { name = "rag-foundry-providers" },
     { name = "rag-foundry-techniques" },
+    { name = "rag-foundry-tools" },
     { name = "rag-foundry-workflows" },
 ]
 
@@ -1562,6 +1563,7 @@ requires-dist = [
     { name = "rag-foundry-ingestion", editable = "packages/ingestion" },
     { name = "rag-foundry-providers", editable = "packages/providers" },
     { name = "rag-foundry-techniques", editable = "packages/techniques" },
+    { name = "rag-foundry-tools", editable = "packages/tools" },
     { name = "rag-foundry-workflows", editable = "packages/workflows" },
 ]
 

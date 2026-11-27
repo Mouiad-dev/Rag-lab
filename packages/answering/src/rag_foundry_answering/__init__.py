@@ -12,6 +12,7 @@ def register_builtin_plugins(registry) -> None:
     from rag_foundry_answering.routing import AdaptiveRoutingWorkflow
     from rag_foundry_answering.self_check import PromptSelfCheckWorkflow
     from rag_foundry_answering.self_rag import SelfRagWorkflow
+    from rag_foundry_answering.sql_retrieval import SqlRetrievalWorkflow
     from rag_foundry_answering.web_fallback import WebFallbackWorkflow
 
     registry.register(PromptSelfCheckWorkflow)
@@ -22,3 +23,4 @@ def register_builtin_plugins(registry) -> None:
     registry.register(MultiHopRetrievalWorkflow)
     registry.register(AgenticRetrievalWorkflow)
     registry.register(WebFallbackWorkflow)
+    registry.register(SqlRetrievalWorkflow)
