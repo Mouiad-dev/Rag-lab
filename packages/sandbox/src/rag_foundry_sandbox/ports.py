@@ -1,12 +1,15 @@
 """Sandbox port: scoped ephemeral workspace, staged inputs, declared outputs, always destroyed."""
 
+import re
 import secrets
+from collections.abc import Mapping
+from types import MappingProxyType
 from typing import Annotated, Any, Literal, Protocol, runtime_checkable
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from rag_foundry_domain.documents import Scope, Sha256Hex
 
-_FROZEN = ConfigDict(frozen=True, extra="forbid")
+_FROZEN = ConfigDict(frozen=True, extra="forbid", hide_input_in_errors=True)
 _MIB = 1024 * 1024
 
 
@@ -64,6 +67,51 @@ class DestroyReport(BaseModel):
     model_config = _FROZEN
     removed: bool
     dropped_undeclared: int = 0
+
+
+_ENV_KEY_RE = re.compile(r"[A-Z][A-Z0-9_]{0,63}")
+
+
+class ExecRequest(BaseModel):
+    """What the run's code gets: argv (never a shell string), an explicit env and stdin."""
+
+    model_config = _FROZEN
+    argv: Annotated[
+        tuple[Annotated[str, Field(min_length=1, max_length=4096)], ...], Field(min_length=1, max_length=64)
+    ]
+    env: Mapping[str, str] = Field(default_factory=dict)
+    stdin: bytes = b""
+
+    @field_validator("argv")
+    @classmethod
+    def _no_nul(cls, value: tuple[str, ...]) -> tuple[str, ...]:
+        if any("\x00" in item for item in value):
+            raise ValueError("argv items must not contain NUL")
+        return value
+
+    @field_validator("env")
+    @classmethod
+    def _env_shape(cls, value: Mapping[str, str]) -> Mapping[str, str]:
+        if len(value) > 32:
+            raise ValueError("at most 32 env entries")
+        for key, val in value.items():
+            if _ENV_KEY_RE.fullmatch(key) is None:
+                raise ValueError("invalid env key")
+            if len(val) > 1024 or "\x00" in val:
+                raise ValueError("invalid env value")
+        return MappingProxyType(dict(value))
+
+
+class ExecResult(BaseModel):
+    model_config = _FROZEN
+    exit_code: int | None
+    killed: Literal["none", "timeout", "memory", "pids", "output_cap", "cancelled"] = "none"
+    stdout: bytes = b""
+    stderr: bytes = b""
+    stdout_truncated: bool = False
+    stderr_truncated: bool = False
+    secret_redacted: bool = False
+    wall_s: float = 0.0
 
 
 @runtime_checkable
