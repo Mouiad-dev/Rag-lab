@@ -145,6 +145,19 @@ services:
       retries: 5
       start_period: 20s
 
+  searxng:
+    image: searxng/searxng:2026.11.26-b5605b8f2@sha256:462d8dbeadd7c7c304be08d47084f5caba70f47a9145a01fd25990a7944e61b7
+    profiles: [web]
+    # Set SEARXNG_SECRET in your shell or .env before `docker compose --profile web up`.
+    # List form passes it through only when set; `:?` would break `docker compose config`
+    # for every profile, and `:-` would hand SearXNG an empty secret.
+    environment:
+      - SEARXNG_SECRET
+    volumes:
+      - ./config/searxng/:/etc/searxng/:ro
+    ports:
+      - "127.0.0.1:8888:8080"
+
 volumes:
   pgdata:
   objects:
