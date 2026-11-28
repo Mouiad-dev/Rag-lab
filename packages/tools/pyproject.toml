@@ -16,6 +16,9 @@ dependencies = [
 postgres = [
     "psycopg[binary]==3.3.6",
 ]
+mcp = [
+    "mcp==1.30.0",
+]
 
 [tool.uv.sources]
 rag-foundry-domain = { workspace = true }

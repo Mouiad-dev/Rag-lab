@@ -98,3 +98,18 @@ def test_sql_tool_core_rule_rejects_engine_imports():
     assert not _is_core_import("sqlalchemy.orm", "Session")
     assert not _is_core_import("sqlalchemy.ext.asyncio", "create_async_engine")
     assert not _is_core_import("sqlalchemy.engine", "Engine")
+
+
+# ADR-0026 D5: the MCP SDK is an optional extra and is imported only by the MCP client tool source.
+_MCP_DIR = ROOT / "packages/tools/src/rag_foundry_tools/mcp"
+
+
+def test_mcp_sdk_import_is_confined_to_mcp_tool_source():
+    for path in (ROOT / "packages").glob("*/src/**/*.py"):
+        if path.is_relative_to(_MCP_DIR):
+            continue
+        for name in _imports(path):
+            assert not (name == "mcp" or name.startswith("mcp.")), path
+    for path in (ROOT / "apps").glob("*/src/**/*.py"):
+        for name in _imports(path):
+            assert not (name == "mcp" or name.startswith("mcp.")), path
