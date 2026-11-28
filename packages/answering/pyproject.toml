@@ -18,5 +18,10 @@ dependencies = [
     "rag-foundry-workflows",
 ]
 
+[project.optional-dependencies]
+multiagent = [
+    "langgraph-supervisor==0.0.31",
+]
+
 [tool.hatch.build.targets.wheel]
 packages = ["src/rag_foundry_answering"]

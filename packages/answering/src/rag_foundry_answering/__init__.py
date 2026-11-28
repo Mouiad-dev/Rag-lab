@@ -8,6 +8,7 @@ def register_builtin_plugins(registry) -> None:
     from rag_foundry_answering.agentic import AgenticRetrievalWorkflow
     from rag_foundry_answering.cag import CagWorkflow
     from rag_foundry_answering.crag import CorrectiveRagWorkflow
+    from rag_foundry_answering.multi_agent import MultiAgentWorkflow
     from rag_foundry_answering.multi_source import MultiSourceWorkflow
     from rag_foundry_answering.multihop import MultiHopRetrievalWorkflow
     from rag_foundry_answering.routing import AdaptiveRoutingWorkflow
@@ -26,3 +27,4 @@ def register_builtin_plugins(registry) -> None:
     registry.register(WebFallbackWorkflow)
     registry.register(SqlRetrievalWorkflow)
     registry.register(MultiSourceWorkflow)
+    registry.register(MultiAgentWorkflow)

@@ -113,3 +113,25 @@ def test_mcp_sdk_import_is_confined_to_mcp_tool_source():
     for path in (ROOT / "apps").glob("*/src/**/*.py"):
         for name in _imports(path):
             assert not (name == "mcp" or name.startswith("mcp.")), path
+
+
+# ADR-0026 D6: LangChain core types and the optional langgraph-supervisor package are imported only by the R36
+# adapter module and the R36 workflow.
+_R36_MODULES = {
+    ROOT / "packages/answering/src/rag_foundry_answering/chat_port_model.py",
+    ROOT / "packages/answering/src/rag_foundry_answering/multi_agent.py",
+}
+_R36_ROOTS = ("langchain_core", "langgraph_supervisor")
+
+
+def _imports_r36_roots(path: Path) -> bool:
+    return any(name.split(".")[0] in _R36_ROOTS for name in _imports(path))
+
+
+def test_langchain_core_and_supervisor_imports_are_confined_to_r36_modules():
+    for path in [*(ROOT / "packages").glob("*/src/**/*.py"), *(ROOT / "apps").glob("*/src/**/*.py")]:
+        if path in _R36_MODULES:
+            continue
+        assert not _imports_r36_roots(path), path
+    for path in _R36_MODULES:
+        assert _imports_r36_roots(path), path  # the allow-list names real importers

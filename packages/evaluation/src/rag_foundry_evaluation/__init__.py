@@ -1,3 +1,10 @@
+from .agent_compare import (
+    AgentRun,
+    Comparison,
+    ComparisonRow,
+    ComparisonTotals,
+    compare_single_vs_multi,
+)
 from .cost_latency import StageLatency, render_cost_latency, summarize_runner_timings, summarize_timings
 from .dataset import (
     EvalCase,
@@ -59,6 +66,11 @@ from .runner import (
 from .timing import CallTiming, TimingChatModel, TimingRecorder
 
 __all__ = [
+    "AgentRun",
+    "Comparison",
+    "ComparisonRow",
+    "ComparisonTotals",
+    "compare_single_vs_multi",
     "RUBRIC_ANSWER_SUPPORT_V1",
     "JudgeConfig",
     "JudgeEvidence",
