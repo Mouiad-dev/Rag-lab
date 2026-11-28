@@ -5,6 +5,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, model_validator
 from rag_foundry_contracts.runs import RunResponse
 
+from rag_foundry_answering.multi_answer import MultiSourceAnswer
 from rag_foundry_answering.sql_answer import SqlAnswer
 from rag_foundry_answering.web_answer import WebAnswer
 
@@ -27,6 +28,7 @@ class WorkflowAnswer(BaseModel):
     response: RunResponse | None = None
     web: WebAnswer | None = None
     sql: SqlAnswer | None = None
+    multi: MultiSourceAnswer | None = None
     answer: str | None = None
     citation_anchor_ids: tuple[str, ...] = ()
     workflow_status: str
@@ -37,6 +39,14 @@ class WorkflowAnswer(BaseModel):
     def _sql_answer_is_separate(self) -> "WorkflowAnswer":
         if self.sql is not None and (self.web is not None or self.response is not None or self.citation_anchor_ids):
             raise ValueError("sql answers are not corpus evidence: no web, response or citation anchors")
+        return self
+
+    @model_validator(mode="after")
+    def _multi_answer_is_separate(self) -> "WorkflowAnswer":
+        if self.multi is not None and (
+            self.web is not None or self.sql is not None or self.response is not None or self.citation_anchor_ids
+        ):
+            raise ValueError("multi-source answers are exclusive: no web, sql, response or citation anchors")
         return self
 
     @model_validator(mode="after")

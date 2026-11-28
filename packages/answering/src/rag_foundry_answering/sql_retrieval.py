@@ -57,6 +57,10 @@ __all__ = [
     "SqlAnswer",
     "SqlRetrievalConfig",
     "SqlRetrievalWorkflow",
+    "SqlPlan",
+    "normalise_numbers",
+    "plan_sql",
+    "run_sql",
     "unsupported_numbers",
 ]
 
@@ -105,11 +109,11 @@ class SqlRetrievalConfig(BaseModel):
 # ---- deterministic helpers ---------------------------------------------------------------------------------------
 
 
-def _scan(text: str) -> list[tuple[Decimal, str, bool]]:
+def normalise_numbers(text: str, marker_re: re.Pattern[str] = _MARKER_RE) -> list[tuple[Decimal, str, bool]]:
     """(signed value, token, clean) per number in `text` after: dropping [Qn] markers; mapping any decimal digit to
     ASCII; U+066B as the decimal point; removing thousands separators `,` and U+066C. A token is not clean when a
     letter touches it on either side or an exponent follows it (1.2e9, 5k): such notation is never accepted."""
-    text = _MARKER_RE.sub(" ", text)
+    text = marker_re.sub(" ", text)
     text = "".join(str(unicodedata.decimal(ch)) if ch.isdecimal() else ch for ch in text)
     text = text.replace("\u066b", ".").replace(",", "").replace("\u066c", "")
     out: list[tuple[Decimal, str, bool]] = []
@@ -129,7 +133,7 @@ def _filter_numbers(spec: QuerySpec) -> set[Decimal]:
     for flt in spec.filters:
         for value in flt.value if isinstance(flt.value, list) else [flt.value]:
             if isinstance(value, str):
-                out.update(number for number, _token, _clean in _scan(value))
+                out.update(number for number, _token, _clean in normalise_numbers(value))
             else:
                 out.add(Decimal(str(value)))
     return out
@@ -145,7 +149,7 @@ def unsupported_numbers(answer: str, spec: QuerySpec, rows: list[tuple], row_cou
         if isinstance(cell, int | float | Decimal) and not isinstance(cell, bool)
     ]
     bad: list[str] = []
-    for value, token, clean in _scan(answer):
+    for value, token, clean in normalise_numbers(answer):
         if not clean:
             bad.append(token)
             continue
@@ -164,6 +168,73 @@ def unsupported_numbers(answer: str, spec: QuerySpec, rows: list[tuple], row_cou
         if not ok:
             bad.append(token)
     return bad
+
+
+class SqlPlan(BaseModel):
+    """Outcome of `plan_sql`: a valid spec, or the last error code, with the counters the caller records."""
+
+    model_config = _FROZEN
+
+    spec: QuerySpec | None
+    error: str | None
+    calls: int
+    invalid: int
+    codes: tuple[str, ...]
+
+
+async def plan_sql(
+    chat: Any,
+    question: str,
+    catalog: SqlCatalog,
+    *,
+    max_invalid: int,
+    plan_tokens: int,
+    temperature: float | None,
+) -> SqlPlan:
+    """The model fills a QuerySpec (never SQL); an invalid reply is retried with the error code only."""
+    base: dict[str, Any] = {
+        "question": question,
+        "views": [{"name": v.name, "description": v.description, "columns": dict(v.columns)} for v in catalog.views],
+        "aggregates": sorted(catalog.aggregates),
+    }
+    error: str | None = None
+    invalid = 0
+    calls = 0
+    codes: list[str] = []
+    while True:
+        payload = base if error is None else {**base, "error": error}
+        spec: QuerySpec | None = None
+        calls += 1
+        try:
+            data, _ = await call_json(
+                chat,
+                system=SQL_PLAN_SYSTEM_V1,
+                payload=payload,
+                schema=_PLAN_SCHEMA,
+                max_output_tokens=plan_tokens,
+                temperature=temperature,
+            )
+            spec = parse_spec(data)
+            validate_spec(spec, catalog)
+            error = None
+        except QueryTransformError as exc:
+            if exc.code != "invalid_model_output":
+                raise
+            error = "sql_spec_invalid"
+        except SqlToolError as exc:
+            error = exc.code
+        if error is not None:
+            invalid += 1
+            codes.append(error)
+        if (error is None and spec is not None) or invalid > max_invalid:
+            return SqlPlan(
+                spec=spec if error is None else None, error=error, calls=calls, invalid=invalid, codes=tuple(codes)
+            )
+
+
+async def run_sql(source: Any, spec: QuerySpec, scope: Scope) -> Any:
+    """Run a validated spec on the readonly source with the caller's scope (raises SqlToolError)."""
+    return await source.query(spec, scope)
 
 
 def _row_json(row: tuple) -> str:
@@ -209,61 +280,31 @@ class SqlRetrievalWorkflow:
             )
 
         async def plan(state: WorkflowState, ctx: WorkflowContext) -> NodeResult:
-            catalog: SqlCatalog = ctx.services["catalog"]
-            base: dict[str, Any] = {
-                "question": state.question,
-                "views": [
-                    {"name": v.name, "description": v.description, "columns": dict(v.columns)} for v in catalog.views
-                ],
-                "aggregates": sorted(catalog.aggregates),
+            outcome = await plan_sql(
+                ctx.chat,
+                state.question,
+                ctx.services["catalog"],
+                max_invalid=cfg.max_invalid,
+                plan_tokens=cfg.plan_tokens,
+                temperature=cfg.temperature,
+            )
+            notes: dict[str, Any] = {
+                "calls_plan": _count(state, "calls_plan") + outcome.calls,
+                "plan_invalid": outcome.invalid,
+                "plan_prompt_sha256": PLAN_PROMPT_SHA256,
+                "codes": [*_list(state, "codes"), *outcome.codes],
             }
-            error: str | None = None
-            invalid = 0
-            calls = 0
-            codes: list[str] = []
-            while True:
-                payload = base if error is None else {**base, "error": error}
-                spec: QuerySpec | None = None
-                calls += 1
-                try:
-                    data, _ = await call_json(
-                        ctx.chat,
-                        system=SQL_PLAN_SYSTEM_V1,
-                        payload=payload,
-                        schema=_PLAN_SCHEMA,
-                        max_output_tokens=cfg.plan_tokens,
-                        temperature=cfg.temperature,
-                    )
-                    spec = parse_spec(data)
-                    validate_spec(spec, catalog)
-                    error = None
-                except QueryTransformError as exc:
-                    if exc.code != "invalid_model_output":
-                        raise
-                    error = "sql_spec_invalid"
-                except SqlToolError as exc:
-                    error = exc.code
-                if error is not None:
-                    invalid += 1
-                    codes.append(error)
-                notes: dict[str, Any] = {
-                    "calls_plan": _count(state, "calls_plan") + calls,
-                    "plan_invalid": invalid,
-                    "plan_prompt_sha256": PLAN_PROMPT_SHA256,
-                    "codes": [*_list(state, "codes"), *codes],
-                }
-                if error is None and spec is not None:
-                    notes["spec_json"] = spec.model_dump_json()
-                    return NodeResult(next="run", notes=notes)
-                if invalid > cfg.max_invalid:
-                    return NodeResult(
-                        next=None, notes={**notes, "end_reason": error}, output=_abstain_output(str(error))
-                    )
+            if outcome.spec is not None:
+                notes["spec_json"] = outcome.spec.model_dump_json()
+                return NodeResult(next="run", notes=notes)
+            return NodeResult(
+                next=None, notes={**notes, "end_reason": outcome.error}, output=_abstain_output(str(outcome.error))
+            )
 
         async def run(state: WorkflowState, ctx: WorkflowContext) -> NodeResult:
             spec = QuerySpec.model_validate_json(str(state.notes.get("spec_json", "")))
             try:
-                result = await ctx.services["sql_source"].query(spec, ctx.scope)
+                result = await run_sql(ctx.services["sql_source"], spec, ctx.scope)
             except SqlToolError as exc:
                 return abstain(state, exc.code, {})
             notes = {
@@ -280,7 +321,7 @@ class SqlRetrievalWorkflow:
             catalog: SqlCatalog = ctx.services["catalog"]
             spec = QuerySpec.model_validate_json(str(state.notes.get("spec_json", "")))
             try:
-                result = await ctx.services["sql_source"].query(spec, ctx.scope)
+                result = await run_sql(ctx.services["sql_source"], spec, ctx.scope)
             except SqlToolError as exc:
                 return abstain(state, exc.code, {})
             if rows_sha256(result.columns, result.rows) != state.notes.get("rows_sha256"):
