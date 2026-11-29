@@ -63,15 +63,15 @@ The acceptance column describes evidence that must exist before validation. Each
 | R32 | workflow / P8.1 | Adaptive routing | Choose direct, retrieval or advanced workflow by explicit policy. | Evaluate router errors as well as total quality/cost. | implemented |
 | R33 | workflow / P8.2 | Agentic retrieval | Let a bounded agent choose retrieval tools and subsequent steps. | Trace tool decisions, stop conditions and budget consumption. | implemented |
 | R34 | workflow / P8.2 | Multi-hop retrieval | Use evidence from one hop to form the next retrieval step. | Show a genuine dependency between facts across sources. | implemented |
-| R35 | workflow / P8.3 | Multi-source routing | Combine authorized document, SQL and API/MCP evidence. | Preserve source types, freshness and permission boundaries. | planned |
-| R36 | workflow / P8.3 | Multi-agent retrieval | Delegate bounded specialized retrieval tasks where justified. | Compare against one agent, including extra cost, disagreement and fan-out. | planned |
+| R35 | workflow / P8.3 | Multi-source routing | Combine authorized document, SQL and API/MCP evidence. | Preserve source types, freshness and permission boundaries. | implemented |
+| R36 | workflow / P8.3 | Multi-agent retrieval | Delegate bounded specialized retrieval tasks where justified. | Compare against one agent, including extra cost, disagreement and fan-out. | implemented |
 | R37 | research / P7.3 | RAPTOR hierarchy | Recursively cluster/summarize and retrieve at multiple levels. | Preserve leaf lineage; compare against a flat summary index. | implemented |
 | R38 | graph / P7.2 | Entity-relation GraphRAG | Extract grounded entities/relations and retrieve graph neighborhoods. | Answer a relationship question impossible with adjacent-chunk expansion alone. | implemented |
 | R39 | graph / P7.2 | Community/global GraphRAG | Build graph communities and summaries for corpus-level questions. | Trace summary claims to sources and measure index/update cost. | implemented |
 | R40 | multimodal / P7.5 | Text-table-image RAG | Route extraction and use vision-aware answers with source links. | Test chart/table questions and generated-caption errors. | blocked |
 | R41 | multimodal / P7.5 | Visual multivector retrieval | Use ColPali-compatible page/query encoders and late-interaction scoring. | Question-dependent real scores, page provenance, memory/latency comparison. | implemented |
 | R42 | evaluation_cohort / P6.4 | Cross-language RAG | Search across Arabic/English and mixed-language questions/documents. | Report each language pair separately, including names/numbers/negation. | implemented |
-| R43 | structured_retrieval / P8.3 | Constrained SQL retrieval | Retrieve factual aggregates through a restricted readonly datasource. | Test scoped views, disallowed functions, timeout and result bounds. | planned |
+| R43 | structured_retrieval / P8.3 | Constrained SQL retrieval | Retrieve factual aggregates through a restricted readonly datasource. | Test scoped views, disallowed functions, timeout and result bounds. | implemented |
 | R44 | workflow / P8.2 | Explicit web fallback | Use public web retrieval only under an enabled privacy policy. | Label web sources, avoid private query leakage, handle conflicting freshness. | implemented |
 | R45 | retrieval / P7.5 | Text late-interaction retrieval | Use a compatible ColBERT-style token multivector model/scorer. | Contrast single-vector and token matching with the same question set. | implemented |
 | R46 | research / P7.5 | CRAG research reproduction | Reproduce the published correction/refinement approach using primary sources. | Document evaluator/refinement/fallback fidelity separately from R29. | blocked |

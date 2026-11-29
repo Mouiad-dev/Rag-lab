@@ -1,7 +1,7 @@
 # ADR-0026: Tools and data access (constrained SQL, MCP, tool framework, web source)
 
 Date: 2026-11-28
-Status: proposed
+Status: accepted
 
 ## Context
 Phase P8.3 adds model-facing tools (R43 SQL, R36 tools, R35 web). Tool names, descriptions and results are untrusted input. SELECT/LIMIT or SQLAlchemy alone do not make SQL safe (PROJECT_ARCH section 12).
@@ -9,10 +9,10 @@ Phase P8.3 adds model-facing tools (R43 SQL, R36 tools, R35 web). Tool names, de
 ## Decision
 - D3 (owner, 2026-11-28; P8.3-04): the model never writes SQL. It fills a typed `QuerySpec`; `packages/tools` builds the query with SQLAlchemy Core `table()/column()/select()` from catalogue names only, binds every value as a named parameter (never inlined), always ANDs tenant and project predicates, and compiles per dialect (`sqlite`, `postgresql`). No joins or subqueries in v1. DB-level defence stays: readonly connection (`mode=ro`, `query_only`), a deny-by-default authorizer (base tables readable only through their catalogue view), an allowlisted function set, a progress-handler deadline, row and cell caps.
 - D4 (P8.3-05): Postgres analytics source behind the same compiler, with a separate readonly role and statement timeout.
-- D5 (P8.3-07/08): MCP client as a tool source; tool metadata treated as untrusted. Decided below.
-- D6 (P8.3-10): R36 tool framework with approvals bound to canonical arguments.
-- D7 (P8.3-09): web retrieval as an R35 source, separate from original text; source-only mode makes no web calls.
-D6 and D7 are recorded here as direction only and are decided in their own tasks.
+- D5 (owner, accepted 2026-11-28; P8.3-07/08): MCP client as a tool source over the official `mcp` SDK extra (stdio + streamable HTTP); tool metadata treated as untrusted. Decided below.
+- D6 (owner, accepted 2026-11-28; P8.3-10): R36 on the `langgraph-supervisor` package (optional extra); tool approvals are bound to canonical arguments (P8.3-07). Decided below.
+- D7 (owner, accepted 2026-11-28; P8.3-09): web retrieval as an R35 source only through the R44 `WebGate` and query minimiser, separate from original text; the default policy and source-only mode make no web calls; a resumed run never calls the gate again.
+Status note: the owner accepted D5, D6 and D7 on 2026-11-28; D3 was recorded as an owner decision the same day. Open risks stay as listed under each decision.
 
 - **Layering (narrows ADR-0015 D3).** `rag_foundry_tools.sql` may import SQLAlchemy Core for query building and dialect compilation only (`sqlalchemy` expression names, `sqlalchemy.sql`, `sqlalchemy.dialects`). It never imports engines, connections, sessions, the ORM, pools, `text()` or asyncio extensions, and never touches application persistence; execution uses stdlib `sqlite3` and, for Postgres, a separate readonly analytics datasource. `tests/repo/test_layering.py` enforces this. Everywhere else, only the storage package imports SQLAlchemy.
 
