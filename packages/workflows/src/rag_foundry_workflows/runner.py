@@ -7,6 +7,7 @@ call runs with LangSmith tracing disabled, whatever the environment says.
 
 import asyncio
 import contextlib
+import importlib
 import re
 import time
 from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
@@ -21,7 +22,7 @@ from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
 from langgraph.graph import END, START, StateGraph
 from langgraph.runtime import Runtime
 from langsmith.run_helpers import tracing_context
-from pydantic import ValidationError
+from pydantic import SecretStr, ValidationError
 from rag_foundry_domain.documents import Scope
 from rag_foundry_domain.errors import WorkflowError
 from rag_foundry_providers.budget import BudgetedChatModel, RunBudget
@@ -78,6 +79,47 @@ async def sqlite_checkpointer(path: str | Path) -> AsyncIterator[AsyncSqliteSave
     async with AsyncSqliteSaver.from_conn_string(str(path)) as saver:
         saver.serde = JsonPlusSerializer(pickle_fallback=False)
         yield saver
+
+
+@contextlib.asynccontextmanager
+async def postgres_checkpointer(dsn: SecretStr) -> AsyncIterator[Any]:
+    """Open a Postgres checkpointer with JSON serialization.
+
+    ``setup()`` creates and migrates LangGraph's own tables. Those tables must live in a
+    schema or database that application migrations do not own; Alembic must not manage them.
+    """
+    try:
+        postgres_module = importlib.import_module("langgraph.checkpoint.postgres.aio")
+    except ModuleNotFoundError as exc:
+        if exc.name and (
+            exc.name == "langgraph.checkpoint.postgres"
+            or exc.name.startswith("langgraph.checkpoint.postgres.")
+            or exc.name == "psycopg"
+            or exc.name.startswith("psycopg.")
+            or exc.name == "psycopg_pool"
+            or exc.name.startswith("psycopg_pool.")
+        ):
+            raise WorkflowError("checkpointer_unavailable") from None
+        raise
+
+    conninfo = dsn.get_secret_value().replace("postgresql+psycopg://", "postgresql://", 1)
+    initialized = False
+    try:
+        async with postgres_module.AsyncPostgresSaver.from_conn_string(
+            conninfo,
+            serde=JsonPlusSerializer(pickle_fallback=False),
+        ) as saver:
+            try:
+                await saver.setup()
+            except Exception:
+                raise WorkflowError("checkpointer_unavailable") from None
+            initialized = True
+            yield saver
+    except Exception:
+        if not initialized:
+            # Driver errors can include the connection string. Keep credentials out of errors.
+            raise WorkflowError("checkpointer_unavailable") from None
+        raise
 
 
 def memory_checkpointer() -> BaseCheckpointSaver:

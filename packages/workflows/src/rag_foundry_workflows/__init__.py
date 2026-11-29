@@ -6,6 +6,7 @@ from rag_foundry_workflows.runner import (
     NodeResult,
     WorkflowContext,
     memory_checkpointer,
+    postgres_checkpointer,
     sqlite_checkpointer,
 )
 from rag_foundry_workflows.state import (
@@ -28,6 +29,7 @@ __all__ = [
     "memory_checkpointer",
     "post_node",
     "pre_node",
+    "postgres_checkpointer",
     "query_hash",
     "remaining_budget",
     "safe_reason",

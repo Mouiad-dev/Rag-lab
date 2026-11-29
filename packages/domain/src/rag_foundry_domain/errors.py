@@ -337,6 +337,7 @@ class WorkflowError(IntakeError):
     """Content-free workflow runtime errors."""
 
     CODES = (
+        "checkpointer_unavailable",
         "checkpoint_not_found",
         "scope_mismatch",
         "workflow_mismatch",
