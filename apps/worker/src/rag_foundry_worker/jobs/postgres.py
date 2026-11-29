@@ -16,9 +16,11 @@ from rag_foundry_storage.sql.database import Database
 from rag_foundry_storage.sql.job_store import SqlJobStore
 from sqlalchemy import text
 
+from rag_foundry_worker.jobs.cron import next_after
 from rag_foundry_worker.jobs.models import JobRecord, JobSpec, JobStatus
 from rag_foundry_worker.jobs.ports import JobContext, JobEngine, JobError, ScopeGuard
 from rag_foundry_worker.jobs.registry import JobRegistry, payload_hash
+from rag_foundry_worker.jobs.scheduler import Scheduler
 
 _LOG = logging.getLogger(__name__)
 
@@ -107,6 +109,7 @@ class PostgresJobEngine(JobEngine):
         self.clock = clock or (lambda: datetime.now(UTC))
         self.concurrency = concurrency
         self._active: dict[str, tuple[asyncio.Task[None], _Context]] = {}
+        self.scheduler = Scheduler(store, self.clock)
 
     def _now(self) -> datetime:
         now = self.clock()
@@ -143,6 +146,20 @@ class PostgresJobEngine(JobEngine):
             return await self.get(job_id, scope)
         return record
 
+    async def add_schedule(self, scope: Scope, *, job_type: str, cron: str, payload: dict) -> dict:
+        try:
+            next_fire_at = next_after(cron, self._now())
+        except ValueError:
+            raise JobError("cron_invalid", retryable=False) from None
+        self.registry.validate_payload(job_type, payload)
+        return await self.store.create_schedule(
+            scope, job_type=job_type, cron=cron, payload=payload, next_fire_at=next_fire_at
+        )
+
+    async def disable_schedule(self, schedule_id: str, scope: Scope) -> None:
+        if not await self.store.disable_schedule(scope, schedule_id):
+            raise JobError("schedule_not_found", retryable=False)
+
     async def recover(self) -> int:
         return len(await self.store.take_expired(self._now(), self.concurrency * 4))
 
@@ -159,6 +176,7 @@ class PostgresJobEngine(JobEngine):
                     await self.recover()
                     next_recovery = loop_now + self.lease_s
                 slots = self.concurrency - len(self._active)
+                await self.scheduler.tick(self._now())
                 if slots > 0:
                     claimed = await self.store.claim(self.worker_id, self._now(), self.lease_s, slots)
                     for record in claimed:

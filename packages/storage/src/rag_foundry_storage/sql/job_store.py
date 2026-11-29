@@ -453,6 +453,66 @@ class SqlJobStore:
 
         return await self._execute(work, write=True)
 
+    async def disable_schedule(self, scope: Scope, schedule_id: str) -> bool:
+        async def work(session):
+            result = await session.execute(
+                text("UPDATE job_schedules SET enabled=false WHERE schedule_id=:id AND tenant_id=:t AND project_id=:p"),
+                {"id": schedule_id, **_scope_params(scope)},
+            )
+            return result.rowcount == 1
+
+        return await self._execute(work, write=True)
+
+    async def fire_due_schedules(self, now: datetime, next_after) -> int:
+        """Atomically lock due schedules, insert jobs, and advance their cursors."""
+        _check_time(now)
+
+        async def work(session):
+            selected = await session.execute(
+                text("""SELECT schedule_id, tenant_id, project_id, job_type, cron, payload_json, next_fire_at
+                    FROM job_schedules WHERE enabled=true AND next_fire_at <= :now
+                    ORDER BY next_fire_at, schedule_id FOR UPDATE SKIP LOCKED"""),
+                {"now": now},
+            )
+            rows = selected.mappings().all()
+            for row in rows:
+                fire_time = row["next_fire_at"]
+                schedule_id = str(row["schedule_id"])
+                key = f"sched:{schedule_id}:{fire_time.isoformat()}"
+                job_id, run_id = str(uuid.uuid4()), str(uuid.uuid4())
+                retry_json = _json(RetryPolicy().model_dump(mode="json"))
+                inserted = await session.execute(
+                    text("""INSERT INTO jobs
+                        (job_id, run_id, tenant_id, project_id, job_type, payload_json, status, attempt,
+                         max_attempts, retry_json, idempotency_key, run_at, cancel_requested, created_at, updated_at)
+                        VALUES (:id, :run, :t, :p, :type, :payload, 'queued', 0, 3, :retry, :key, :fire, false, :now, :now)
+                        ON CONFLICT (tenant_id, project_id, idempotency_key) DO NOTHING RETURNING job_id"""),
+                    {
+                        "id": job_id,
+                        "run": run_id,
+                        "t": row["tenant_id"],
+                        "p": row["project_id"],
+                        "type": row["job_type"],
+                        "payload": row["payload_json"],
+                        "retry": retry_json,
+                        "key": key,
+                        "fire": now,
+                        "now": now,
+                    },
+                )
+                inserted_id = inserted.scalar_one_or_none()
+                if inserted_id is not None:
+                    await self._event(session, inserted_id, now, "queued", 0)
+                following = next_after(row["cron"], now)
+                await session.execute(
+                    text("""UPDATE job_schedules SET last_fired_at=:fire, next_fire_at=:next
+                        WHERE schedule_id=:id"""),
+                    {"fire": fire_time, "next": following, "id": row["schedule_id"]},
+                )
+            return len(rows)
+
+        return await self._execute(work, write=True)
+
     @staticmethod
     async def _event(session, job_id, at, kind, attempt, code=None) -> None:
         await session.execute(

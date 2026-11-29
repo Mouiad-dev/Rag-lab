@@ -90,6 +90,46 @@ async def test_shared_job_engine_checks(migrated):
 
 
 @run
+async def test_two_engines_tick_one_schedule_once(migrated):
+    db = await _database()
+    try:
+        await _clear(db)
+        clock = _Clock()
+        store = SqlJobStore(db)
+
+        class Payload(BaseModel):
+            value: int
+
+        class Handler:
+            payload_model = Payload
+
+            async def run(self, ctx, payload):
+                return None
+
+        registry = JobRegistry()
+        registry.register("concurrent-schedule", Handler())
+        engine_a = PostgresJobEngine(store, registry, SqlScopeGuard(db), "schedule-a", poll_s=0.005, clock=clock)
+        engine_b = PostgresJobEngine(store, registry, SqlScopeGuard(db), "schedule-b", poll_s=0.005, clock=clock)
+        schedule = await engine_a.add_schedule(
+            _SCOPE, job_type="concurrent-schedule", cron="* * * * *", payload={"value": 1}
+        )
+        clock.value = schedule["next_fire_at"]
+        results = await asyncio.gather(engine_a.scheduler.tick(), engine_b.scheduler.tick())
+        assert sum(results) == 1
+        key = f"sched:{schedule['schedule_id']}:{schedule['next_fire_at'].isoformat()}"
+        async with db.sessionmaker() as session:
+            result = await session.execute(
+                text(
+                    "SELECT count(*) FROM jobs WHERE tenant_id=:tenant AND project_id=:project AND idempotency_key=:key"
+                ),
+                {"tenant": _SCOPE.tenant_id, "project": _SCOPE.project_id, "key": key},
+            )
+            assert result.scalar_one() == 1
+    finally:
+        await db.dispose()
+
+
+@run
 async def test_expired_lease_heartbeat_before_recovery_is_rejected(migrated):
     db = await _database()
     try:

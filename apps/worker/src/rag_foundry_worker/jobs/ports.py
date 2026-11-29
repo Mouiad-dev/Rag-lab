@@ -26,6 +26,8 @@ class JobError(Exception):
             "job_store_unavailable",
             "job_store_invalid",
             "job_scope_mismatch",
+            "cron_invalid",
+            "schedule_not_found",
         }
     )
 
@@ -61,6 +63,10 @@ class JobEngine(Protocol):
     async def get(self, job_id: str, scope: Scope) -> JobRecord: ...
 
     async def cancel(self, job_id: str, scope: Scope) -> JobRecord: ...
+
+    async def add_schedule(self, scope: Scope, *, job_type: str, cron: str, payload: dict) -> dict: ...
+
+    async def disable_schedule(self, schedule_id: str, scope: Scope) -> None: ...
 
     async def run_worker(self, stop: asyncio.Event) -> None: ...
 

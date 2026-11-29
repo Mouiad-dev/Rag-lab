@@ -7,6 +7,7 @@ from datetime import datetime, timedelta
 
 from rag_foundry_domain.documents import Scope
 
+from rag_foundry_worker.jobs.cron import next_after
 from rag_foundry_worker.jobs.models import JobRecord, JobSpec, JobStatus
 from rag_foundry_worker.jobs.ports import JobError, ScopeGuard
 from rag_foundry_worker.jobs.registry import JobRegistry, payload_hash
@@ -19,7 +20,68 @@ class InMemoryJobStore:
         self.records: dict[str, JobRecord] = {}
         self.specs: dict[str, JobSpec] = {}
         self.idempotency: dict[tuple[str, str], tuple[str, str, str]] = {}
+        self.schedules: dict[str, dict] = {}
         self.lock = asyncio.Lock()
+
+    async def create_schedule(self, scope: Scope, *, job_type: str, cron: str, payload: dict, next_fire_at: datetime):
+        async with self.lock:
+            schedule = {
+                "schedule_id": str(uuid.uuid4()),
+                "scope": scope,
+                "job_type": job_type,
+                "cron": cron,
+                "payload": payload,
+                "next_fire_at": next_fire_at,
+                "enabled": True,
+                "last_fired_at": None,
+            }
+            self.schedules[schedule["schedule_id"]] = schedule
+            return dict(schedule)
+
+    async def disable_schedule(self, scope: Scope, schedule_id: str) -> bool:
+        async with self.lock:
+            schedule = self.schedules.get(schedule_id)
+            if schedule is None or schedule["scope"] != scope:
+                return False
+            schedule["enabled"] = False
+            return True
+
+    async def fire_due_schedules(self, now: datetime, next_after_func=next_after) -> int:
+        async with self.lock:
+            due = sorted(
+                (item for item in self.schedules.values() if item["enabled"] and item["next_fire_at"] <= now),
+                key=lambda item: (item["next_fire_at"], item["schedule_id"]),
+            )
+            for schedule in due:
+                fire_time = schedule["next_fire_at"]
+                key = f"sched:{schedule['schedule_id']}:{fire_time.isoformat()}"
+                spec = JobSpec(
+                    job_type=schedule["job_type"],
+                    scope=schedule["scope"],
+                    payload=schedule["payload"],
+                    idempotency_key=key,
+                    run_at=now,
+                )
+                scope_id = _scope_key(spec.scope)
+                idem = (scope_id, key)
+                existing = self.idempotency.get(idem)
+                if existing is None:
+                    record = JobRecord(
+                        job_id=str(uuid.uuid4()),
+                        run_id=str(uuid.uuid4()),
+                        status=JobStatus.QUEUED,
+                        attempt=0,
+                        scope=spec.scope,
+                        created_at=now,
+                        updated_at=now,
+                        run_at=now,
+                    )
+                    self.records[record.job_id] = record
+                    self.specs[record.job_id] = spec
+                    self.idempotency[idem] = (record.job_id, spec.job_type, payload_hash(spec.payload))
+                schedule["last_fired_at"] = fire_time
+                schedule["next_fire_at"] = next_after_func(schedule["cron"], now)
+            return len(due)
 
 
 class _Context:
@@ -60,6 +122,9 @@ class InMemoryJobEngine:
             raise ValueError("lease_timeout_s must be nonnegative")
         self.lease_timeout_s = lease_timeout_s
         self._active: dict[str, tuple[asyncio.Task[None], _Context]] = {}
+        from rag_foundry_worker.jobs.scheduler import Scheduler
+
+        self.scheduler = Scheduler(self.store, clock)
 
     def _now(self) -> datetime:
         current = self.clock()
@@ -94,6 +159,20 @@ class InMemoryJobEngine:
             self.store.specs[record.job_id] = spec
             self.store.idempotency[idem] = (record.job_id, spec.job_type, digest)
             return record
+
+    async def add_schedule(self, scope: Scope, *, job_type: str, cron: str, payload: dict) -> dict:
+        try:
+            following = next_after(cron, self._now())
+        except ValueError:
+            raise JobError("cron_invalid", retryable=False) from None
+        self.registry.validate_payload(job_type, payload)
+        return await self.store.create_schedule(
+            scope, job_type=job_type, cron=cron, payload=payload, next_fire_at=following
+        )
+
+    async def disable_schedule(self, schedule_id: str, scope: Scope) -> None:
+        if not await self.store.disable_schedule(scope, schedule_id):
+            raise JobError("schedule_not_found", retryable=False)
 
     async def get(self, job_id: str, scope: Scope) -> JobRecord:
         async with self.store.lock:
@@ -151,6 +230,7 @@ class InMemoryJobEngine:
 
     async def run_worker(self, stop: asyncio.Event) -> None:
         while not stop.is_set():
+            await self.scheduler.tick(self._now())
             record = await self._claim_one()
             if record is None:
                 try:

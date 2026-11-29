@@ -406,6 +406,91 @@ async def check_stale_completion_fenced(factory: EngineFactory) -> None:
     _require(result.status is JobStatus.CANCELLED, "late handler success cannot overwrite cancellation")
 
 
+async def check_schedule_fires(factory: EngineFactory) -> None:
+    called = asyncio.Event()
+    clock = _Clock()
+
+    async def run(ctx: JobContext, payload: _Payload) -> None:
+        _require(payload.value == 1, "scheduled payload is validated")
+        called.set()
+        stop.set()
+
+    registry = JobRegistry()
+    registry.register("contract", _Handler(run))
+    engine = await factory(registry, _AllowGuard(), clock, None)
+    await _expect_code(
+        engine.add_schedule(_SCOPE, job_type="contract", cron="bad", payload={"value": 1}), "cron_invalid"
+    )
+    await engine.add_schedule(_SCOPE, job_type="contract", cron="* * * * *", payload={"value": 1})
+    await _expect_code(
+        engine.add_schedule(_SCOPE, job_type="contract", cron="* * * * *", payload={"value": "bad"}),
+        "job_payload_invalid",
+    )
+    clock.value += timedelta(minutes=1)
+    stop = asyncio.Event()
+    await engine.run_worker(stop)
+    _require(called.is_set(), "due schedule fires and runs its job")
+
+
+async def check_schedule_restart_coalesces(factory: EngineFactory) -> None:
+    calls = 0
+    clock = _Clock()
+    registry = JobRegistry()
+
+    async def run(ctx: JobContext, payload: _Payload) -> None:
+        nonlocal calls
+        calls += 1
+        stop.set()
+
+    registry.register("contract", _Handler(run))
+    first = await factory(registry, _AllowGuard(), clock, None)
+    await first.add_schedule(_SCOPE, job_type="contract", cron="* * * * *", payload={"value": 1})
+    clock.value += timedelta(minutes=3)
+    restarted = await factory(registry, _AllowGuard(), clock, first.store)
+    stop = asyncio.Event()
+    await restarted.run_worker(stop)
+    _require(calls == 1, "restart after multiple missed ticks fires the coalesced schedule once")
+    _require(await restarted.scheduler.tick(clock()) == 0, "repeated tick does not create a second missed-fire job")
+
+
+async def check_disabled_schedule_never_fires(factory: EngineFactory) -> None:
+    calls = 0
+    clock = _Clock()
+    registry = JobRegistry()
+
+    async def run(ctx: JobContext, payload: _Payload) -> None:
+        nonlocal calls
+        calls += 1
+
+    registry.register("contract", _Handler(run))
+    engine = await factory(registry, _AllowGuard(), clock, None)
+    schedule = await engine.add_schedule(_SCOPE, job_type="contract", cron="* * * * *", payload={"value": 1})
+    await engine.disable_schedule(schedule["schedule_id"], _SCOPE)
+    clock.value += timedelta(minutes=2)
+    _require(await engine.scheduler.tick() == 0, "disabled schedule is not enqueued")
+    stop = asyncio.Event()
+    worker = asyncio.create_task(engine.run_worker(stop))
+    await asyncio.sleep(0.1)
+    stop.set()
+    await worker
+    _require(calls == 0, "disabled schedule never runs")
+
+
+async def check_schedule_scope_and_impossible_cron(factory: EngineFactory) -> None:
+    clock = _Clock()
+    registry = JobRegistry()
+    registry.register("contract", _Handler(_noop))
+    engine = await factory(registry, _AllowGuard(), clock, None)
+    await _expect_code(
+        engine.add_schedule(_SCOPE, job_type="contract", cron="0 0 30 2 *", payload={"value": 1}), "cron_invalid"
+    )
+    schedule = await engine.add_schedule(_SCOPE, job_type="contract", cron="* * * * *", payload={"value": 1})
+    other = Scope(tenant_id=str(uuid.uuid4()), project_id=_SCOPE.project_id)
+    await _expect_code(engine.disable_schedule(schedule["schedule_id"], other), "schedule_not_found")
+    clock.value += timedelta(minutes=1)
+    _require(await engine.scheduler.tick() == 1, "a foreign-scope disable leaves the schedule active")
+
+
 async def _noop(ctx: JobContext, payload: _Payload) -> None:
     return None
 
@@ -425,4 +510,8 @@ JOB_ENGINE_CHECKS = (
     check_fresh_heartbeat_not_recovered,
     check_exhausted_lease_fails,
     check_stale_completion_fenced,
+    check_schedule_fires,
+    check_schedule_restart_coalesces,
+    check_disabled_schedule_never_fires,
+    check_schedule_scope_and_impossible_cron,
 )
