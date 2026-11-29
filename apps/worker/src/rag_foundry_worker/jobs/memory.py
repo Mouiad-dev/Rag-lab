@@ -119,6 +119,8 @@ class _Context:
 class InMemoryJobEngine:
     """Test-only, non-durable engine implementing the shared job contract."""
 
+    capabilities = frozenset({"owns_leases", "fake_clock", "engine_driven_schedules"})
+
     def __init__(
         self,
         registry: JobRegistry,

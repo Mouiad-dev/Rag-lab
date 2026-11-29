@@ -24,6 +24,11 @@ rag-foundry-index = "rag_foundry_worker.index_cli:main"
 rag-foundry-ask = "rag_foundry_worker.ask_cli:main"
 rag-foundry-bundle = "rag_foundry_worker.bundle_cli:main"
 
+[project.optional-dependencies]
+temporal = [
+    "temporalio==1.37.0",
+]
+
 [tool.uv.sources]
 rag-foundry-core = { workspace = true }
 rag-foundry-answering = { workspace = true }

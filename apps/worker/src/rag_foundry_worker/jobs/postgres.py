@@ -90,6 +90,8 @@ class _Context(JobContext):
 class PostgresJobEngine(JobEngine):
     """Execute durable jobs using fenced, short SQL store operations."""
 
+    capabilities = frozenset({"owns_leases", "fake_clock", "engine_driven_schedules"})
+
     def __init__(
         self,
         store: SqlJobStore,

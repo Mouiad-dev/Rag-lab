@@ -163,6 +163,7 @@ async def check_retry_then_failed(factory: EngineFactory) -> None:
     registry = JobRegistry()
     registry.register("contract", _Handler(run))
     engine = await factory(registry, _AllowGuard(), clock, None)
+    _require_capability(engine, "fake_clock")
     created = await engine.enqueue(
         _spec(retry=RetryPolicy(max_attempts=2, backoff_s=5, backoff_factor=1, max_backoff_s=5))
     )
@@ -353,6 +354,7 @@ async def check_recovery_at_least_once(factory: EngineFactory) -> None:
     registry.register("contract", handler)
     clock = _Clock()
     engine_a = await factory(registry, _AllowGuard(), clock, None)
+    _require_capability(engine_a, "owns_leases")
     policy = RetryPolicy(max_attempts=3, backoff_s=0, backoff_factor=1, max_backoff_s=0)
     created = await engine_a.enqueue(_spec(retry=policy))
     try:
@@ -403,6 +405,7 @@ async def check_fresh_heartbeat_not_recovered(factory: EngineFactory) -> None:
     registry = JobRegistry()
     registry.register("contract", _Handler(run))
     engine = await factory(registry, _AllowGuard(), clock, None)
+    _require_capability(engine, "owns_leases")
     created = await engine.enqueue(_spec())
     stop = asyncio.Event()
     worker = asyncio.create_task(engine.run_worker(stop))
@@ -424,6 +427,7 @@ async def check_exhausted_lease_fails(factory: EngineFactory) -> None:
     registry.register("contract", _Handler(run))
     clock = _Clock()
     engine_a = await factory(registry, _AllowGuard(), clock, None)
+    _require_capability(engine_a, "owns_leases")
     created = await engine_a.enqueue(_spec(retry=RetryPolicy(max_attempts=1)))
     try:
         await engine_a.run_worker(asyncio.Event())
@@ -478,6 +482,8 @@ async def check_schedule_fires(factory: EngineFactory) -> None:
     registry = JobRegistry()
     registry.register("contract", _Handler(run))
     engine = await factory(registry, _AllowGuard(), clock, None)
+    _require_capability(engine, "engine_driven_schedules")
+    _require_capability(engine, "fake_clock")
     await _expect_code(
         engine.add_schedule(_SCOPE, job_type="contract", cron="bad", payload={"value": 1}), "cron_invalid"
     )
@@ -504,6 +510,8 @@ async def check_schedule_restart_coalesces(factory: EngineFactory) -> None:
 
     registry.register("contract", _Handler(run))
     first = await factory(registry, _AllowGuard(), clock, None)
+    _require_capability(first, "engine_driven_schedules")
+    _require_capability(first, "fake_clock")
     await first.add_schedule(_SCOPE, job_type="contract", cron="* * * * *", payload={"value": 1})
     clock.value += timedelta(minutes=3)
     restarted = await factory(registry, _AllowGuard(), clock, first.store)
@@ -524,6 +532,8 @@ async def check_disabled_schedule_never_fires(factory: EngineFactory) -> None:
 
     registry.register("contract", _Handler(run))
     engine = await factory(registry, _AllowGuard(), clock, None)
+    _require_capability(engine, "engine_driven_schedules")
+    _require_capability(engine, "fake_clock")
     schedule = await engine.add_schedule(_SCOPE, job_type="contract", cron="* * * * *", payload={"value": 1})
     await engine.disable_schedule(schedule["schedule_id"], _SCOPE)
     clock.value += timedelta(minutes=2)
@@ -547,12 +557,28 @@ async def check_schedule_scope_and_impossible_cron(factory: EngineFactory) -> No
     schedule = await engine.add_schedule(_SCOPE, job_type="contract", cron="* * * * *", payload={"value": 1})
     other = Scope(tenant_id=str(uuid.uuid4()), project_id=_SCOPE.project_id)
     await _expect_code(engine.disable_schedule(schedule["schedule_id"], other), "schedule_not_found")
+    _require_capability(engine, "engine_driven_schedules")
+    _require_capability(engine, "fake_clock")
     clock.value += timedelta(minutes=1)
     _require(await engine.scheduler.tick() == 1, "a foreign-scope disable leaves the schedule active")
 
 
 async def _noop(ctx: JobContext, payload: _Payload) -> None:
     return None
+
+
+class CapabilityMissing(Exception):
+    """A shared contract check needs an engine capability it does not provide."""
+
+    def __init__(self, capability: str) -> None:
+        super().__init__(f"engine lacks required capability: {capability}")
+        self.capability = capability
+
+
+def _require_capability(engine: JobEngine, capability: str) -> None:
+    capabilities = engine.capabilities
+    if capability not in capabilities:
+        raise CapabilityMissing(capability)
 
 
 JOB_ENGINE_CHECKS = (

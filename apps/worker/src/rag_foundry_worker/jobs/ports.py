@@ -30,6 +30,8 @@ class JobError(Exception):
             "cron_invalid",
             "schedule_not_found",
             "sandbox_not_configured",
+            "reap_failed",
+            "engine_unavailable",
         }
     )
 
@@ -62,6 +64,8 @@ class JobHandler(Protocol):
 
 @runtime_checkable
 class JobEngine(Protocol):
+    capabilities: frozenset[str]
+
     async def enqueue(self, spec: JobSpec) -> JobRecord: ...
 
     async def get(self, job_id: str, scope: Scope) -> JobRecord: ...

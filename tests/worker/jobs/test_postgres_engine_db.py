@@ -11,7 +11,7 @@ import pytest
 from pydantic import BaseModel, SecretStr
 from rag_foundry_domain.documents import Scope
 from rag_foundry_sandbox import CredentialBroker, FakeSandbox
-from rag_foundry_worker.jobs.contract import JOB_ENGINE_CHECKS, _Clock
+from rag_foundry_worker.jobs.contract import JOB_ENGINE_CHECKS, CapabilityMissing, _Clock
 from rag_foundry_worker.jobs.models import JobSpec, JobStatus, RetryPolicy
 from rag_foundry_worker.jobs.ports import JobContext, JobError
 from rag_foundry_worker.jobs.postgres import PostgresJobEngine, SqlScopeGuard
@@ -89,7 +89,10 @@ async def test_shared_job_engine_checks(migrated, tmp_path):
             )
 
         for check in JOB_ENGINE_CHECKS:
-            await check(factory)
+            try:
+                await check(factory)
+            except CapabilityMissing as exc:
+                raise AssertionError(f"{check.__name__} unexpectedly lacks {exc.capability}") from exc
     finally:
         await db.dispose()
 

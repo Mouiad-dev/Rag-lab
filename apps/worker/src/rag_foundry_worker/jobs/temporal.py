@@ -1,0 +1,489 @@
+"""Temporal adapter for the engine-neutral job contract.
+
+Temporal is optional. Nothing outside this module imports its SDK, and the SDK
+is imported here only when an engine is constructed.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import hashlib
+import json
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+from typing import Any
+
+from rag_foundry_domain.documents import Scope
+from rag_foundry_sandbox import sandbox_run
+from rag_foundry_sandbox.errors import SandboxError
+from rag_foundry_sandbox.ports import Sandbox, SandboxHandle
+
+from rag_foundry_worker.jobs.cron import next_after
+from rag_foundry_worker.jobs.models import JobRecord, JobSpec, JobStatus
+from rag_foundry_worker.jobs.ports import JobContext, JobEngine, JobError, ScopeGuard
+from rag_foundry_worker.jobs.registry import JobRegistry
+
+_TEMPORAL_ERROR: ModuleNotFoundError | None = None
+try:
+    from temporalio import activity
+    from temporalio.client import (
+        Client,
+        Schedule,
+        ScheduleActionStartWorkflow,
+        ScheduleOverlapPolicy,
+        SchedulePolicy,
+        ScheduleSpec,
+        WorkflowFailureError,
+    )
+    from temporalio.common import (
+        RetryPolicy as TemporalRetryPolicy,
+    )
+    from temporalio.common import (
+        WorkflowIDConflictPolicy,
+        WorkflowIDReusePolicy,
+    )
+    from temporalio.exceptions import ApplicationError, WorkflowAlreadyStartedError
+    from temporalio.worker import Worker
+
+    from rag_foundry_worker.jobs.temporal_workflow import RagJobWorkflow
+except ModuleNotFoundError as exc:  # pragma: no cover - exercised without the optional extra
+    # Only a missing temporalio package means "extra not installed"; any other import error
+    # (a wrong name after an SDK change) must fail loudly instead of silently skipping tests.
+    if exc.name != "temporalio":
+        raise
+    _TEMPORAL_ERROR = exc
+
+
+def _require_temporal() -> None:
+    if _TEMPORAL_ERROR is not None:
+        raise JobError("engine_unavailable", retryable=False) from None
+
+
+def workflow_id_for(scope: Scope, idempotency_key: str) -> str:
+    """Return a stable workflow ID without putting tenant/project IDs in it."""
+    scope_digest = hashlib.sha256(f"{scope.tenant_id}:{scope.project_id}".encode()).hexdigest()[:32]
+    key_digest = hashlib.sha256(idempotency_key.encode()).hexdigest()
+    return f"rag-job-{scope_digest}-{key_digest}"
+
+
+def _status(value: Any) -> JobStatus:
+    name = getattr(value, "name", str(value)).upper()
+    if "COMPLETED" in name:
+        return JobStatus.SUCCEEDED
+    if "FAILED" in name or "TIMED_OUT" in name or "TERMINATED" in name:
+        return JobStatus.FAILED
+    if "CANCEL" in name:
+        return JobStatus.CANCELLED
+    return JobStatus.RUNNING
+
+
+@dataclass
+class _ScheduleState:
+    schedule_id: str
+    scope: Scope
+    cron: str
+    next_fire_at: datetime
+    enabled: bool = True
+
+
+@dataclass
+class _Context(JobContext):
+    job_id: str
+    run_id: str
+    attempt: int
+    scope: Scope
+    cancelled: asyncio.Event
+    sandbox: SandboxHandle | None = None
+
+    async def heartbeat(self) -> None:
+        _require_temporal()
+        activity.heartbeat(self.attempt)
+
+
+if _TEMPORAL_ERROR is not None:  # Keeps importing the adapter possible without the optional SDK.
+
+    class RagJobWorkflow:  # pragma: no cover - fallback only
+        pass
+
+
+class TemporalJobEngine(JobEngine):
+    """Execute registered job handlers as Temporal workflows and activities."""
+
+    capabilities = frozenset()
+
+    def __init__(
+        self,
+        client: Any,
+        registry: JobRegistry,
+        guard: ScopeGuard,
+        clock,
+        *,
+        task_queue: str = "rag-foundry-jobs",
+        lease_timeout_s: float = 30,
+        sandbox: Sandbox | None = None,
+        store: Any | None = None,
+    ) -> None:
+        _require_temporal()
+        if not task_queue or lease_timeout_s <= 0:
+            raise ValueError("invalid Temporal worker configuration")
+        self.client = client
+        self.registry = registry
+        self.guard = guard
+        self.clock = clock
+        self.task_queue = task_queue
+        self.lease_timeout_s = lease_timeout_s
+        self.sandbox = sandbox
+        self.store = store if store is not None else {"schedules": {}, "records": {}}
+        self._schedule_states: dict[str, _ScheduleState] = self.store.setdefault("schedules", {})
+        self._records: dict[str, dict[str, Any]] = self.store.setdefault("records", {})
+        self.scheduler = _TemporalScheduler(self)
+
+    async def enqueue(self, spec: JobSpec) -> JobRecord:
+        self.registry.validate_payload(spec.job_type, spec.payload)
+        workflow_id = workflow_id_for(spec.scope, spec.idempotency_key)
+        existing = self._records.get(workflow_id)
+        if existing is not None:
+            if existing["job_type"] != spec.job_type or existing["payload"] != spec.payload:
+                raise JobError("idempotency_conflict", retryable=False)
+            return await self.get(workflow_id, spec.scope)
+        request = {
+            "job_id": workflow_id,
+            "run_id": workflow_id,
+            "job_type": spec.job_type,
+            "payload": spec.payload,
+            "scope": {"tenant_id": spec.scope.tenant_id, "project_id": spec.scope.project_id},
+            "retry": spec.retry.model_dump(),
+            "heartbeat_timeout_s": self.lease_timeout_s,
+        }
+        memo = {
+            "job_id": workflow_id,
+            "scope": request["scope"],
+            "job_type": spec.job_type,
+            "created_at": self.clock(),
+            "run_at": spec.run_at,
+            "payload_hash": hashlib.sha256(
+                json.dumps(spec.payload, sort_keys=True, separators=(",", ":"), ensure_ascii=True).encode()
+            ).hexdigest(),
+        }
+        delay = max(timedelta(0), spec.run_at - self.clock())
+        try:
+            handle = await self.client.start_workflow(
+                RagJobWorkflow.run,
+                request,
+                id=workflow_id,
+                task_queue=self.task_queue,
+                id_conflict_policy=WorkflowIDConflictPolicy.USE_EXISTING,
+                id_reuse_policy=WorkflowIDReusePolicy.REJECT_DUPLICATE,
+                retry_policy=None,
+                memo=memo,
+                start_delay=delay,
+            )
+        except WorkflowAlreadyStartedError:
+            handle = self.client.get_workflow_handle(workflow_id)
+        except Exception:
+            raise JobError("job_store_unavailable") from None
+        try:
+            description = await handle.describe()
+            persisted = await self._decode_memo(description)
+        except Exception:
+            raise JobError("job_store_unavailable") from None
+        if persisted.get("scope") != request["scope"]:
+            raise JobError("job_not_found", retryable=False)
+        payload_hash = hashlib.sha256(
+            json.dumps(spec.payload, sort_keys=True, separators=(",", ":"), ensure_ascii=True).encode()
+        ).hexdigest()
+        if persisted.get("job_type") != spec.job_type or persisted.get("payload_hash") != payload_hash:
+            raise JobError("idempotency_conflict", retryable=False)
+        self._records[workflow_id] = {
+            "scope": spec.scope,
+            "job_type": spec.job_type,
+            "payload": spec.payload,
+            "created_at": self.clock(),
+            "run_at": spec.run_at,
+            "retry": spec.retry,
+        }
+        return await self._record_from_handle(workflow_id, spec.scope, handle)
+
+    async def _decode_memo(self, description: Any) -> dict[str, Any]:
+        memo = description.raw_info.memo.fields if description.raw_info.memo else {}
+        if not memo:
+            return {}
+        decoded = await self.client.data_converter.decode(list(memo.values()))
+        return dict(zip(memo.keys(), decoded, strict=True))
+
+    async def get(self, job_id: str, scope: Scope) -> JobRecord:
+        handle = self.client.get_workflow_handle(job_id)
+        return await self._record_from_handle(job_id, scope, handle)
+
+    async def _record_from_handle(self, job_id: str, scope: Scope, handle: Any) -> JobRecord:
+        try:
+            description = await handle.describe()
+        except Exception:
+            raise JobError("job_not_found", retryable=False) from None
+        metadata = self._records.get(job_id)
+        stored_scope = metadata.get("scope") if metadata else None
+        if stored_scope != scope:
+            # Read the persisted memo when an engine instance was recreated.
+            try:
+                values = await self._decode_memo(description)
+                stored_scope = Scope.model_validate(values.get("scope"))
+            except Exception:
+                raise JobError("job_not_found", retryable=False) from None
+            if stored_scope != scope:
+                raise JobError("job_not_found", retryable=False)
+        status = _status(description.status)
+        raw_info = getattr(description, "raw_info", None)
+        # start_time is always decoded as a datetime, including before a
+        # delayed workflow has produced its first history event.
+        not_started = getattr(raw_info, "history_length", 1) == 0
+        if not_started and status is JobStatus.RUNNING:
+            status = JobStatus.QUEUED
+        if metadata is None:
+            try:
+                values = await self._decode_memo(description)
+            except Exception:
+                values = {}
+        else:
+            values = {}
+        created = metadata.get("created_at") if metadata else values.get("created_at", description.start_time)
+        run_at = metadata.get("run_at") if metadata else values.get("run_at", description.start_time or created)
+        raw_description = getattr(description, "raw_description", None)
+        pending = getattr(raw_description, "pending_activities", ()) if raw_description is not None else ()
+        default_attempt = 0 if status in (JobStatus.QUEUED, JobStatus.RUNNING) else 1
+        attempt = max((getattr(item, "attempt", 0) for item in pending), default=default_attempt)
+        failure = next(
+            (last_failure for item in pending if (last_failure := getattr(item, "last_failure", None))), None
+        )
+        if status is JobStatus.FAILED:
+            try:
+                await handle.result()
+            except WorkflowFailureError as exc:
+                failure = exc.cause
+            except Exception:
+                pass
+        last_error_code = _failure_type(failure)
+        return JobRecord(
+            job_id=job_id,
+            run_id=description.run_id,
+            status=status,
+            attempt=attempt,
+            scope=scope,
+            last_error_code=last_error_code,
+            created_at=created,
+            updated_at=description.close_time or description.start_time or created,
+            run_at=run_at,
+            heartbeat_at=None,
+            engine_ref_ids={"workflow_id": description.id, "workflow_run_id": description.run_id},
+        )
+
+    async def cancel(self, job_id: str, scope: Scope) -> JobRecord:
+        # Scope is checked before making a mutating Temporal call.
+        record = await self.get(job_id, scope)
+        if record.status in (JobStatus.SUCCEEDED, JobStatus.FAILED, JobStatus.CANCELLED):
+            return record
+        handle = self.client.get_workflow_handle(job_id)
+        try:
+            await handle.cancel()
+        except Exception:
+            raise JobError("job_not_found", retryable=False) from None
+        return await self.get(job_id, scope)
+
+    async def add_schedule(self, scope: Scope, *, job_type: str, cron: str, payload: dict) -> dict:
+        try:
+            first_fire = next_after(cron, self.clock())
+        except ValueError:
+            raise JobError("cron_invalid", retryable=False) from None
+        self.registry.validate_payload(job_type, payload)
+        schedule_material = f"{scope.tenant_id}:{scope.project_id}:{cron}:{job_type}:{payload!r}"
+        schedule_digest = hashlib.sha256(schedule_material.encode()).hexdigest()
+        schedule_id = f"rag-schedule-{schedule_digest}"
+        schedule_spec = JobSpec(
+            job_type=job_type,
+            scope=scope,
+            payload=payload,
+            idempotency_key=schedule_id,
+            run_at=first_fire,
+        )
+        action_request = {
+            "job_id": schedule_id,
+            "run_id": schedule_id,
+            "job_type": job_type,
+            "payload": payload,
+            "scope": {"tenant_id": scope.tenant_id, "project_id": scope.project_id},
+            "retry": schedule_spec.retry.model_dump(),
+            "heartbeat_timeout_s": self.lease_timeout_s,
+        }
+        try:
+            await self.client.create_schedule(
+                schedule_id,
+                Schedule(
+                    action=ScheduleActionStartWorkflow(
+                        RagJobWorkflow.run,
+                        action_request,
+                        id=schedule_id,
+                        task_queue=self.task_queue,
+                        memo={"job_id": schedule_id, "scope": action_request["scope"]},
+                        retry_policy=temporal_retry_policy(schedule_spec.retry),
+                    ),
+                    spec=ScheduleSpec(cron_expressions=[cron]),
+                    policy=SchedulePolicy(overlap=ScheduleOverlapPolicy.SKIP),
+                ),
+                memo={"scope": action_request["scope"]},
+            )
+        except Exception:
+            raise JobError("job_store_unavailable") from None
+        self._schedule_states[schedule_id] = _ScheduleState(schedule_id, scope, cron, first_fire)
+        return {"schedule_id": schedule_id, "scope": scope, "cron": cron, "job_type": job_type, "payload": payload}
+
+    async def disable_schedule(self, schedule_id: str, scope: Scope) -> None:
+        state = self._schedule_states.get(schedule_id)
+        if state is None or state.scope != scope or not state.enabled:
+            raise JobError("schedule_not_found", retryable=False)
+        try:
+            await self.client.get_schedule_handle(schedule_id).pause(note="disabled by job engine")
+        except Exception:
+            raise JobError("schedule_not_found", retryable=False) from None
+        state.enabled = False
+
+    async def run_worker(self, stop: asyncio.Event) -> None:
+        worker = Worker(
+            self.client,
+            task_queue=self.task_queue,
+            workflows=[RagJobWorkflow],
+            activities=[self._run_activity],
+        )
+        async with worker:
+            await stop.wait()
+
+    async def recover(self) -> int:
+        # Temporal owns activity leases and retries; retries reap the preceding sandbox.
+        return 0
+
+    async def _run_activity(self, request: dict[str, Any]) -> None:
+        info = activity.info()
+        scope = Scope.model_validate(request["scope"])
+        job_id = request["job_id"]
+        temporal_run = info.workflow_run_id or request["run_id"]
+        attempt = info.attempt
+        run_id = temporal_run
+        context = _Context(job_id, run_id, attempt, scope, asyncio.Event())
+        try:
+            if attempt > 1 and self.sandbox is not None:
+                try:
+                    await self.sandbox.reap_run(f"{run_id}:{attempt - 1}", scope)
+                except Exception:
+                    raise JobError("reap_failed", retryable=True) from None
+            await self.guard.check(scope)
+            handler = self.registry.get(request["job_type"])
+            payload = handler.payload_model.model_validate(request["payload"])
+
+            async def invoke() -> None:
+                sandbox_spec = getattr(handler, "needs_sandbox", None)
+                if sandbox_spec is None:
+                    await handler.run(context, payload)
+                    return
+                if self.sandbox is None:
+                    raise JobError("sandbox_not_configured", retryable=False)
+                async with sandbox_run(self.sandbox, f"{run_id}:{attempt}", scope, sandbox_spec) as handle:
+                    context.sandbox = handle
+                    await handler.run(context, payload)
+
+            child = asyncio.create_task(invoke())
+            try:
+                await asyncio.shield(child)
+            except asyncio.CancelledError:
+                context.cancelled.set()
+                child.cancel()
+                await asyncio.gather(child, return_exceptions=True)
+                raise
+        except asyncio.CancelledError:
+            context.cancelled.set()
+            raise
+        except JobError as exc:
+            raise ApplicationError(exc.code, type=exc.code, non_retryable=not exc.retryable) from None
+        except SandboxError:
+            raise ApplicationError("job_handler_error", type="job_handler_error") from None
+        except Exception:
+            raise ApplicationError("job_handler_error", type="job_handler_error") from None
+
+    if _TEMPORAL_ERROR is None:
+        _run_activity = activity.defn(name="rag_job_activity")(_run_activity)
+
+
+class _TemporalScheduler:
+    def __init__(self, engine: TemporalJobEngine) -> None:
+        self.engine = engine
+
+    async def tick(self, now: datetime | None = None) -> int:
+        """No-op: Temporal owns schedule timing and dispatch."""
+        return 0
+
+
+async def create_temporal_engine(
+    registry: JobRegistry,
+    guard: ScopeGuard,
+    clock,
+    store: Any | None = None,
+    *,
+    client: Any | None = None,
+    address: str | None = None,
+    task_queue: str = "rag-foundry-jobs",
+    lease_timeout_s: float = 30,
+    sandbox: Sandbox | None = None,
+) -> TemporalJobEngine:
+    """Factory that connects only when called, using the configured endpoint."""
+    _require_temporal()
+    if client is None:
+        endpoint = address
+        if endpoint is None:
+            import os
+
+            endpoint = os.environ.get("RAG_TEMPORAL_ADDRESS")
+        if not endpoint:
+            raise JobError("engine_unavailable", retryable=False)
+        try:
+            client = await Client.connect(endpoint)
+        except Exception:
+            raise JobError("engine_unavailable", retryable=False) from None
+    return TemporalJobEngine(
+        client,
+        registry,
+        guard,
+        clock,
+        task_queue=task_queue,
+        lease_timeout_s=lease_timeout_s,
+        sandbox=sandbox,
+        store=store,
+    )
+
+
+def temporal_retry_policy(policy):
+    """Map the engine-neutral retry policy to the SDK's activity policy."""
+    _require_temporal()
+    return TemporalRetryPolicy(
+        initial_interval=timedelta(seconds=policy.backoff_s),
+        backoff_coefficient=policy.backoff_factor,
+        maximum_interval=timedelta(seconds=policy.max_backoff_s),
+        maximum_attempts=policy.max_attempts,
+    )
+
+
+def _failure_type(failure: Any) -> str | None:
+    if failure is None:
+        return None
+    error_type = getattr(failure, "type", None)
+    if error_type:
+        return error_type
+    has_field = getattr(failure, "HasField", None)
+    if callable(has_field):
+        application = failure.application_failure_info if has_field("application_failure_info") else None
+    else:
+        application = getattr(failure, "application_failure_info", None)
+    code = getattr(application, "type", None) if application is not None else None
+    if code:
+        return code
+    if callable(has_field):
+        cause = failure.cause if has_field("cause") else None
+    else:
+        cause = getattr(failure, "cause", None)
+    return _failure_type(cause) if cause is not None else None

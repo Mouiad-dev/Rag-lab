@@ -6,7 +6,7 @@ import pytest
 from pydantic import BaseModel, ConfigDict
 from rag_foundry_domain.documents import Scope
 from rag_foundry_sandbox import CredentialBroker, FakeSandbox, SandboxError, SandboxSpec
-from rag_foundry_worker.jobs.contract import JOB_ENGINE_CHECKS
+from rag_foundry_worker.jobs.contract import JOB_ENGINE_CHECKS, CapabilityMissing
 from rag_foundry_worker.jobs.memory import InMemoryJobEngine, InMemoryJobStore
 from rag_foundry_worker.jobs.models import JobSpec, JobStatus
 from rag_foundry_worker.jobs.ports import JobContext, JobError
@@ -67,7 +67,10 @@ def make_spec(payload: dict | None = None, job_type: str = "known") -> JobSpec:
 def test_all_shared_job_engine_contract_checks_pass() -> None:
     async def run_checks() -> None:
         for check in JOB_ENGINE_CHECKS:
-            await check(engine_factory)
+            try:
+                await check(engine_factory)
+            except CapabilityMissing as exc:
+                raise AssertionError(f"{check.__name__} unexpectedly lacks {exc.capability}") from exc
 
     asyncio.run(run_checks())
 
