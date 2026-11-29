@@ -23,6 +23,9 @@ class JobError(Exception):
             "job_handler_error",
             "job_lease_lost",
             "job_error_code_invalid",
+            "job_store_unavailable",
+            "job_store_invalid",
+            "job_scope_mismatch",
         }
     )
 
