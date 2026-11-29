@@ -1,0 +1,423 @@
+"""Shared async JobEngine contract checks for every adapter."""
+
+import asyncio
+import uuid
+from collections.abc import Awaitable, Callable
+from datetime import UTC, datetime, timedelta
+from typing import Any
+
+from pydantic import BaseModel, ConfigDict
+from rag_foundry_domain.documents import Scope
+
+from rag_foundry_worker.jobs.models import JobSpec, JobStatus, RetryPolicy
+from rag_foundry_worker.jobs.ports import JobContext, JobEngine, JobError, ScopeGuard
+from rag_foundry_worker.jobs.registry import JobRegistry
+
+
+class _Payload(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    value: int
+
+
+class _Handler:
+    payload_model = _Payload
+
+    def __init__(self, run: Callable[[JobContext, _Payload], Awaitable[None]]) -> None:
+        self._run = run
+
+    async def run(self, ctx: JobContext, payload: _Payload) -> None:
+        await self._run(ctx, payload)
+
+
+class _AllowGuard:
+    async def check(self, scope: Scope) -> None:
+        return None
+
+
+class _DenyGuard:
+    async def check(self, scope: Scope) -> None:
+        raise JobError("scope_denied", retryable=False)
+
+
+class _Clock:
+    def __init__(self) -> None:
+        self.value = datetime(2026, 1, 1, tzinfo=UTC)
+
+    def __call__(self) -> datetime:
+        return self.value
+
+
+EngineFactory = Callable[[JobRegistry, ScopeGuard, Callable[[], datetime], Any], Awaitable[JobEngine]]
+
+_SCOPE = Scope(
+    tenant_id="7f3c2b1e-5d4a-4c8b-9e6f-1a2b3c4d5e6f",
+    project_id="2d9e8f7a-6b5c-4a3d-8e2f-0c1b2a3d4e5f",
+)
+
+
+def _require(condition: bool, message: str) -> None:
+    if not condition:
+        raise AssertionError(message)
+
+
+async def _expect_code(awaitable: Awaitable[Any], code: str) -> None:
+    try:
+        await awaitable
+    except JobError as exc:
+        _require(exc.code == code, f"expected {code}, got {exc.code}")
+        return
+    raise AssertionError(f"expected {code}")
+
+
+def _spec(
+    *,
+    payload: dict | None = None,
+    key: str | None = None,
+    job_type: str = "contract",
+    retry: RetryPolicy | None = None,
+) -> JobSpec:
+    return JobSpec(
+        job_type=job_type,
+        scope=_SCOPE,
+        payload={"value": 1} if payload is None else payload,
+        idempotency_key=key or str(uuid.uuid4()),
+        run_at=datetime(2026, 1, 1, tzinfo=UTC),
+        retry=retry or RetryPolicy(max_attempts=1, backoff_s=0, backoff_factor=1, max_backoff_s=0),
+    )
+
+
+async def check_success(factory: EngineFactory) -> None:
+    called = asyncio.Event()
+    stop = asyncio.Event()
+
+    async def run(ctx: JobContext, payload: _Payload) -> None:
+        _require(payload.value == 1, "handler receives validated payload")
+        await ctx.heartbeat()
+        called.set()
+        stop.set()
+
+    registry = JobRegistry()
+    registry.register("contract", _Handler(run))
+    engine = await factory(registry, _AllowGuard(), _Clock(), None)
+    created = await engine.enqueue(_spec())
+    await engine.run_worker(stop)
+    result = await engine.get(created.job_id, _SCOPE)
+    _require(called.is_set() and result.status is JobStatus.SUCCEEDED, "job must run and succeed")
+    _require(
+        result.attempt == 1 and result.heartbeat_at is None,
+        "claim increments attempt and completion clears lease",
+    )
+
+
+async def check_retry_then_failed(factory: EngineFactory) -> None:
+    calls = 0
+    stop = asyncio.Event()
+    clock = _Clock()
+
+    async def run(ctx: JobContext, payload: _Payload) -> None:
+        nonlocal calls
+        calls += 1
+        stop.set()
+        raise JobError("job_handler_error")
+
+    registry = JobRegistry()
+    registry.register("contract", _Handler(run))
+    engine = await factory(registry, _AllowGuard(), clock, None)
+    created = await engine.enqueue(
+        _spec(retry=RetryPolicy(max_attempts=2, backoff_s=5, backoff_factor=1, max_backoff_s=5))
+    )
+    await engine.run_worker(stop)
+    result = await engine.get(created.job_id, _SCOPE)
+    expected_run_at = clock.value + timedelta(seconds=5)
+    _require(result.status is JobStatus.RETRY_WAIT, "first retryable failure waits for backoff")
+    _require(result.run_at == expected_run_at, "retry run_at uses injected clock plus five seconds")
+    clock.value = expected_run_at
+    stop.clear()
+    await engine.run_worker(stop)
+    result = await engine.get(created.job_id, _SCOPE)
+    _require(calls == 2 and result.status is JobStatus.FAILED, "retryable failure retries and then fails at limit")
+    _require(result.attempt == 2 and result.last_error_code == "job_handler_error", "failure stores code and attempt")
+
+
+async def check_non_retryable_failure(factory: EngineFactory) -> None:
+    calls = 0
+    stop = asyncio.Event()
+
+    async def run(ctx: JobContext, payload: _Payload) -> None:
+        nonlocal calls
+        calls += 1
+        stop.set()
+        raise JobError("job_handler_error", retryable=False)
+
+    registry = JobRegistry()
+    registry.register("contract", _Handler(run))
+    engine = await factory(registry, _AllowGuard(), _Clock(), None)
+    created = await engine.enqueue(
+        _spec(retry=RetryPolicy(max_attempts=5, backoff_s=0, backoff_factor=1, max_backoff_s=0))
+    )
+    await engine.run_worker(stop)
+    result = await engine.get(created.job_id, _SCOPE)
+    _require(calls == 1 and result.status is JobStatus.FAILED, "non-retryable error fails at once")
+    _require(result.last_error_code == "job_handler_error", "non-retryable failure stores its registered code")
+
+
+async def check_cancel_queued(factory: EngineFactory) -> None:
+    registry = JobRegistry()
+    registry.register("contract", _Handler(_noop))
+    engine = await factory(registry, _AllowGuard(), _Clock(), None)
+    created = await engine.enqueue(_spec())
+    cancelled = await engine.cancel(created.job_id, _SCOPE)
+    _require(cancelled.status is JobStatus.CANCELLED and cancelled.attempt == 0, "queued cancellation is terminal")
+
+
+async def check_cancel_running(factory: EngineFactory) -> None:
+    started = asyncio.Event()
+    stopped = asyncio.Event()
+
+    async def run(ctx: JobContext, payload: _Payload) -> None:
+        started.set()
+        try:
+            await asyncio.Event().wait()
+        except asyncio.CancelledError:
+            _require(ctx.cancelled.is_set(), "handler cancellation event must be set before task cancellation")
+            stopped.set()
+            raise
+
+    registry = JobRegistry()
+    second_succeeded = asyncio.Event()
+
+    async def second_run(ctx: JobContext, payload: _Payload) -> None:
+        second_succeeded.set()
+
+    async def dispatch(ctx: JobContext, payload: _Payload) -> None:
+        if payload.value == 2:
+            await second_run(ctx, payload)
+        else:
+            await run(ctx, payload)
+
+    registry.register("contract", _Handler(dispatch))
+    engine = await factory(registry, _AllowGuard(), _Clock(), None)
+    created = await engine.enqueue(_spec())
+    stop = asyncio.Event()
+    worker = asyncio.create_task(engine.run_worker(stop))
+    await asyncio.wait_for(started.wait(), timeout=0.2)
+    result = await engine.cancel(created.job_id, _SCOPE)
+    second = await engine.enqueue(_spec(key="second-job", payload={"value": 2}))
+    await asyncio.wait_for(second_succeeded.wait(), timeout=0.2)
+    deadline = asyncio.get_running_loop().time() + 0.2
+    second_result = await engine.get(second.job_id, _SCOPE)
+    while second_result.status is not JobStatus.SUCCEEDED:
+        if asyncio.get_running_loop().time() >= deadline:
+            raise AssertionError("second job did not reach succeeded")
+        await asyncio.sleep(0.005)
+        second_result = await engine.get(second.job_id, _SCOPE)
+    stop.set()
+    await worker
+    _require(
+        stopped.is_set() and result.status is JobStatus.CANCELLED,
+        "running cancellation signals, cancels and does not retry",
+    )
+    _require(second_result.status is JobStatus.SUCCEEDED, "worker continues after a cancelled job")
+
+
+async def check_payload_secret_key(factory: EngineFactory) -> None:
+    registry = JobRegistry()
+    registry.register("contract", _Handler(_noop))
+    engine = await factory(registry, _AllowGuard(), _Clock(), None)
+    await _expect_code(
+        engine.enqueue(_spec(payload={"value": 1, "nested": {"client_token": "x"}})), "payload_secret_key"
+    )
+    await _expect_code(
+        engine.enqueue(_spec(payload={"value": 1, "items": [{"cookie_jar": "x"}]})), "payload_secret_key"
+    )
+
+
+async def check_idempotency(factory: EngineFactory) -> None:
+    registry = JobRegistry()
+    registry.register("contract", _Handler(_noop))
+    engine = await factory(registry, _AllowGuard(), _Clock(), None)
+    first = await engine.enqueue(_spec(key="same-key"))
+    again = await engine.enqueue(_spec(key="same-key"))
+    _require(first.job_id == again.job_id, "same key, scope, type and payload returns same job")
+
+
+async def check_idempotency_conflict(factory: EngineFactory) -> None:
+    registry = JobRegistry()
+    registry.register("contract", _Handler(_noop))
+    registry.register("other", _Handler(_noop))
+    engine = await factory(registry, _AllowGuard(), _Clock(), None)
+    await engine.enqueue(_spec(key="same-key"))
+    await _expect_code(engine.enqueue(_spec(key="same-key", payload={"value": 2})), "idempotency_conflict")
+    await _expect_code(engine.enqueue(_spec(key="same-key", job_type="other")), "idempotency_conflict")
+
+
+async def check_scope_isolation(factory: EngineFactory) -> None:
+    registry = JobRegistry()
+    registry.register("contract", _Handler(_noop))
+    engine = await factory(registry, _AllowGuard(), _Clock(), None)
+    created = await engine.enqueue(_spec())
+    other = Scope(tenant_id=str(uuid.uuid4()), project_id=_SCOPE.project_id)
+    await _expect_code(engine.get(created.job_id, other), "job_not_found")
+    await _expect_code(engine.cancel(created.job_id, other), "job_not_found")
+
+
+async def check_guard_denied(factory: EngineFactory) -> None:
+    stop = asyncio.Event()
+
+    async def run(ctx: JobContext, payload: _Payload) -> None:
+        raise AssertionError("scope-denied handler must not be called")
+
+    registry = JobRegistry()
+    registry.register("contract", _Handler(run))
+    engine = await factory(registry, _DenyGuard(), _Clock(), None)
+    created = await engine.enqueue(_spec())
+    worker = asyncio.create_task(engine.run_worker(stop))
+    deadline = asyncio.get_running_loop().time() + 0.2
+    while True:
+        result = await engine.get(created.job_id, _SCOPE)
+        if result.status is JobStatus.FAILED:
+            break
+        if asyncio.get_running_loop().time() >= deadline:
+            worker.cancel()
+            await asyncio.gather(worker, return_exceptions=True)
+            raise AssertionError("guard denial did not reach failed")
+        await asyncio.sleep(0.005)
+    stop.set()
+    await worker
+    _require(result.status is JobStatus.FAILED, "scope guard denies before handler call")
+    _require(result.last_error_code == "scope_denied", "guard code is recorded without message")
+
+
+async def check_recovery_at_least_once(factory: EngineFactory) -> None:
+    calls = 0
+    stop = asyncio.Event()
+
+    class WorkerLost(BaseException):
+        pass
+
+    async def run(ctx: JobContext, payload: _Payload) -> None:
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            raise WorkerLost()
+        stop.set()
+
+    registry = JobRegistry()
+    registry.register("contract", _Handler(run))
+    clock = _Clock()
+    engine_a = await factory(registry, _AllowGuard(), clock, None)
+    policy = RetryPolicy(max_attempts=3, backoff_s=0, backoff_factor=1, max_backoff_s=0)
+    created = await engine_a.enqueue(_spec(retry=policy))
+    try:
+        await engine_a.run_worker(asyncio.Event())
+    except WorkerLost:
+        pass
+    else:
+        raise AssertionError("simulated worker loss must interrupt the first attempt")
+    running = await engine_a.get(created.job_id, _SCOPE)
+    _require(running.status is JobStatus.RUNNING and calls == 1, "lost worker leaves a running lease")
+    clock.value += timedelta(seconds=31)
+    engine_b = await factory(registry, _AllowGuard(), clock, engine_a.store)
+    _require(await engine_b.recover() == 1, "restart recovers one abandoned running job")
+    await engine_b.run_worker(stop)
+    result = await engine_b.get(created.job_id, _SCOPE)
+    _require(
+        calls == 2 and result.status is JobStatus.SUCCEEDED,
+        "recovery executes exactly one more at-least-once attempt",
+    )
+
+
+async def check_fresh_heartbeat_not_recovered(factory: EngineFactory) -> None:
+    started = asyncio.Event()
+    clock = _Clock()
+
+    async def run(ctx: JobContext, payload: _Payload) -> None:
+        started.set()
+        await asyncio.Event().wait()
+
+    registry = JobRegistry()
+    registry.register("contract", _Handler(run))
+    engine = await factory(registry, _AllowGuard(), clock, None)
+    created = await engine.enqueue(_spec())
+    stop = asyncio.Event()
+    worker = asyncio.create_task(engine.run_worker(stop))
+    await asyncio.wait_for(started.wait(), timeout=0.2)
+    _require(await engine.recover() == 0, "fresh heartbeat lease is not recovered")
+    await engine.cancel(created.job_id, _SCOPE)
+    stop.set()
+    await worker
+
+
+async def check_exhausted_lease_fails(factory: EngineFactory) -> None:
+    class WorkerLost(BaseException):
+        pass
+
+    async def run(ctx: JobContext, payload: _Payload) -> None:
+        raise WorkerLost()
+
+    registry = JobRegistry()
+    registry.register("contract", _Handler(run))
+    clock = _Clock()
+    engine_a = await factory(registry, _AllowGuard(), clock, None)
+    created = await engine_a.enqueue(_spec(retry=RetryPolicy(max_attempts=1)))
+    try:
+        await engine_a.run_worker(asyncio.Event())
+    except WorkerLost:
+        pass
+    else:
+        raise AssertionError("simulated worker loss must interrupt the attempt")
+    clock.value += timedelta(seconds=31)
+    engine_b = await factory(registry, _AllowGuard(), clock, engine_a.store)
+    _require(await engine_b.recover() == 1, "expired lease is handled during recovery")
+    result = await engine_b.get(created.job_id, _SCOPE)
+    _require(result.status is JobStatus.FAILED, "exhausted lease ends in failed")
+    _require(result.last_error_code == "job_lease_lost", "lease exhaustion records job_lease_lost")
+
+
+async def check_stale_completion_fenced(factory: EngineFactory) -> None:
+    started = asyncio.Event()
+    finish = asyncio.Event()
+
+    async def run(ctx: JobContext, payload: _Payload) -> None:
+        started.set()
+        try:
+            await asyncio.Event().wait()
+        except asyncio.CancelledError:
+            await finish.wait()
+
+    registry = JobRegistry()
+    registry.register("contract", _Handler(run))
+    engine = await factory(registry, _AllowGuard(), _Clock(), None)
+    created = await engine.enqueue(_spec())
+    stop = asyncio.Event()
+    worker = asyncio.create_task(engine.run_worker(stop))
+    await asyncio.wait_for(started.wait(), timeout=0.2)
+    cancel_task = asyncio.create_task(engine.cancel(created.job_id, _SCOPE))
+    await asyncio.sleep(0)
+    finish.set()
+    stop.set()
+    result = await cancel_task
+    await worker
+    _require(result.status is JobStatus.CANCELLED, "late handler success cannot overwrite cancellation")
+
+
+async def _noop(ctx: JobContext, payload: _Payload) -> None:
+    return None
+
+
+JOB_ENGINE_CHECKS = (
+    check_success,
+    check_retry_then_failed,
+    check_non_retryable_failure,
+    check_cancel_queued,
+    check_cancel_running,
+    check_idempotency,
+    check_idempotency_conflict,
+    check_scope_isolation,
+    check_guard_denied,
+    check_recovery_at_least_once,
+    check_payload_secret_key,
+    check_fresh_heartbeat_not_recovered,
+    check_exhausted_lease_fails,
+    check_stale_completion_fenced,
+)

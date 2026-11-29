@@ -1,0 +1,281 @@
+"""Test-only, non-durable in-memory JobEngine reference implementation."""
+
+import asyncio
+import uuid
+from collections.abc import Callable
+from datetime import datetime, timedelta
+
+from rag_foundry_domain.documents import Scope
+
+from rag_foundry_worker.jobs.models import JobRecord, JobSpec, JobStatus
+from rag_foundry_worker.jobs.ports import JobError, ScopeGuard
+from rag_foundry_worker.jobs.registry import JobRegistry, _payload_hash
+
+
+class InMemoryJobStore:
+    """Mutable store object that can be shared across reference-engine restarts."""
+
+    def __init__(self) -> None:
+        self.records: dict[str, JobRecord] = {}
+        self.specs: dict[str, JobSpec] = {}
+        self.idempotency: dict[tuple[str, str], tuple[str, str, str]] = {}
+        self.lock = asyncio.Lock()
+
+
+class _Context:
+    def __init__(self, engine: "InMemoryJobEngine", record: JobRecord) -> None:
+        self._engine = engine
+        self.job_id = record.job_id
+        self.run_id = record.run_id
+        self.attempt = record.attempt
+        self.scope = record.scope
+        self.cancelled = asyncio.Event()
+
+    async def heartbeat(self) -> None:
+        async with self._engine.store.lock:
+            record = self._engine.store.records.get(self.job_id)
+            if record is not None and record.status is JobStatus.RUNNING:
+                now = self._engine._now()
+                self._engine.store.records[self.job_id] = record.model_copy(
+                    update={"heartbeat_at": now, "updated_at": now}
+                )
+
+
+class InMemoryJobEngine:
+    """Test-only, non-durable engine implementing the shared job contract."""
+
+    def __init__(
+        self,
+        registry: JobRegistry,
+        guard: ScopeGuard,
+        clock: Callable[[], datetime],
+        store: InMemoryJobStore | None = None,
+        lease_timeout_s: float = 30.0,
+    ) -> None:
+        self.registry = registry
+        self.guard = guard
+        self.clock = clock
+        self.store = store or InMemoryJobStore()
+        if lease_timeout_s < 0:
+            raise ValueError("lease_timeout_s must be nonnegative")
+        self.lease_timeout_s = lease_timeout_s
+        self._active: dict[str, tuple[asyncio.Task[None], _Context]] = {}
+
+    def _now(self) -> datetime:
+        current = self.clock()
+        if current.tzinfo is None or current.utcoffset() != timedelta(0):
+            raise ValueError("clock must return timezone-aware UTC")
+        return current
+
+    async def enqueue(self, spec: JobSpec) -> JobRecord:
+        self.registry.validate_payload(spec.job_type, spec.payload)
+        digest = _payload_hash(spec.payload)
+        scope_id = _scope_key(spec.scope)
+        idem = (scope_id, spec.idempotency_key)
+        async with self.store.lock:
+            old = self.store.idempotency.get(idem)
+            if old is not None:
+                old_job_id, old_type, old_digest = old
+                if old_type != spec.job_type or old_digest != digest:
+                    raise JobError("idempotency_conflict", retryable=False)
+                return self.store.records[old_job_id]
+            now = self._now()
+            record = JobRecord(
+                job_id=str(uuid.uuid4()),
+                run_id=str(uuid.uuid4()),
+                status=JobStatus.QUEUED,
+                attempt=0,
+                scope=spec.scope,
+                created_at=now,
+                updated_at=now,
+                run_at=spec.run_at,
+            )
+            self.store.records[record.job_id] = record
+            self.store.specs[record.job_id] = spec
+            self.store.idempotency[idem] = (record.job_id, spec.job_type, digest)
+            return record
+
+    async def get(self, job_id: str, scope: Scope) -> JobRecord:
+        async with self.store.lock:
+            record = self.store.records.get(job_id)
+            if record is None or record.scope != scope:
+                raise JobError("job_not_found", retryable=False)
+            return record
+
+    async def cancel(self, job_id: str, scope: Scope) -> JobRecord:
+        async with self.store.lock:
+            record = self.store.records.get(job_id)
+            if record is None or record.scope != scope:
+                raise JobError("job_not_found", retryable=False)
+            if record.status in (JobStatus.SUCCEEDED, JobStatus.FAILED, JobStatus.CANCELLED):
+                return record
+            active = self._active.get(job_id)
+            if active is None:
+                updated = record.model_copy(update={"status": JobStatus.CANCELLED, "updated_at": self._now()})
+                self.store.records[job_id] = updated
+                return updated
+            task, context = active
+            context.cancelled.set()
+            self.store.records[job_id] = record.model_copy(
+                update={"status": JobStatus.CANCELLED, "updated_at": self._now(), "heartbeat_at": None}
+            )
+            task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
+        return await self.get(job_id, scope)
+
+    async def recover(self) -> int:
+        """Make records left running by a lost worker eligible for at-least-once retry."""
+        async with self.store.lock:
+            now = self._now()
+            cutoff = now - timedelta(seconds=self.lease_timeout_s)
+            abandoned = [
+                r
+                for r in self.store.records.values()
+                if r.status is JobStatus.RUNNING and r.heartbeat_at is not None and r.heartbeat_at < cutoff
+            ]
+            for record in abandoned:
+                if record.attempt >= self.store.specs[record.job_id].retry.max_attempts:
+                    self.store.records[record.job_id] = record.model_copy(
+                        update={
+                            "status": JobStatus.FAILED,
+                            "last_error_code": "job_lease_lost",
+                            "updated_at": now,
+                            "heartbeat_at": None,
+                        }
+                    )
+                else:
+                    self.store.records[record.job_id] = record.model_copy(
+                        update={"status": JobStatus.QUEUED, "updated_at": now, "heartbeat_at": None}
+                    )
+            return len(abandoned)
+
+    async def run_worker(self, stop: asyncio.Event) -> None:
+        while not stop.is_set():
+            record = await self._claim_one()
+            if record is None:
+                try:
+                    await asyncio.wait_for(stop.wait(), timeout=0.05)
+                except TimeoutError:
+                    pass
+                continue
+            if record.status is not JobStatus.RUNNING:
+                continue
+            context = _Context(self, record)
+            task = asyncio.create_task(self._execute(record, context))
+            self._active[record.job_id] = (task, context)
+            try:
+                outcomes = await asyncio.gather(task, return_exceptions=True)
+                outcome = outcomes[0]
+                if isinstance(outcome, BaseException) and not isinstance(outcome, asyncio.CancelledError):
+                    raise outcome
+            finally:
+                self._active.pop(record.job_id, None)
+
+    async def _claim_one(self) -> JobRecord | None:
+        async with self.store.lock:
+            now = self._now()
+            candidates = sorted(
+                (
+                    record
+                    for record in self.store.records.values()
+                    if record.status in (JobStatus.QUEUED, JobStatus.RETRY_WAIT) and record.run_at <= now
+                ),
+                key=lambda record: (record.run_at, record.created_at, record.job_id),
+            )
+            if not candidates:
+                return None
+            record = candidates[0]
+            spec = self.store.specs[record.job_id]
+            try:
+                await self.guard.check(record.scope)
+            except Exception:
+                updated = record.model_copy(
+                    update={
+                        "status": JobStatus.FAILED,
+                        "last_error_code": "scope_denied",
+                        "updated_at": now,
+                    }
+                )
+                self.store.records[record.job_id] = updated
+                return updated
+            try:
+                self.registry.validate_payload(spec.job_type, spec.payload)
+            except JobError as exc:
+                updated = record.model_copy(
+                    update={"status": JobStatus.FAILED, "last_error_code": exc.code, "updated_at": now}
+                )
+                self.store.records[record.job_id] = updated
+                return updated
+            claimed = record.model_copy(
+                update={
+                    "status": JobStatus.RUNNING,
+                    "run_id": str(uuid.uuid4()),
+                    "attempt": record.attempt + 1,
+                    "updated_at": now,
+                    "heartbeat_at": now,
+                }
+            )
+            self.store.records[record.job_id] = claimed
+            return claimed
+
+    async def _execute(self, record: JobRecord, context: _Context) -> None:
+        spec = self.store.specs[record.job_id]
+        handler = self.registry.get(spec.job_type)
+        payload = handler.payload_model.model_validate(spec.payload)
+        try:
+            await handler.run(context, payload)
+        except asyncio.CancelledError:
+            await _shielded_update(self, record, JobStatus.CANCELLED, None, None)
+            raise
+        except JobError as exc:
+            await self._finish_error(record, exc.code, exc.retryable)
+        except Exception:
+            await self._finish_error(record, "job_handler_error", True)
+        else:
+            await _shielded_update(self, record, JobStatus.SUCCEEDED, None, None)
+
+    async def _finish_error(self, record: JobRecord, code: str, retryable: bool) -> None:
+        spec = self.store.specs[record.job_id]
+        if retryable and record.attempt < spec.retry.max_attempts:
+            delay = spec.retry.next_delay(record.attempt)
+            status = JobStatus.RETRY_WAIT
+            run_at = self._now() + timedelta(seconds=delay)
+        else:
+            status = JobStatus.FAILED
+            run_at = None
+        await _shielded_update(self, record, status, code, run_at)
+
+
+async def _shielded_update(
+    engine: InMemoryJobEngine, record: JobRecord, status: JobStatus, code: str | None, run_at: datetime | None
+) -> None:
+    task = asyncio.create_task(_persist_update(engine, record, status, code, run_at))
+    try:
+        await asyncio.shield(task)
+    except asyncio.CancelledError:
+        await asyncio.wait({task})
+        if not task.cancelled():
+            task.exception()
+        raise
+
+
+async def _persist_update(
+    engine: InMemoryJobEngine, expected: JobRecord, status: JobStatus, code: str | None, run_at: datetime | None
+) -> None:
+    async with engine.store.lock:
+        record = engine.store.records.get(expected.job_id)
+        if (
+            record is None
+            or record.status is not JobStatus.RUNNING
+            or record.attempt != expected.attempt
+            or record.run_id != expected.run_id
+        ):
+            return
+        updates = {"status": status, "last_error_code": code, "updated_at": engine._now(), "heartbeat_at": None}
+        if run_at is not None:
+            updates["run_at"] = run_at
+        engine.store.records[expected.job_id] = record.model_copy(update=updates)
+
+
+def _scope_key(scope: Scope) -> str:
+    return scope.tenant_id + ":" + scope.project_id

@@ -1,0 +1,68 @@
+"""Engine-neutral job ports and safe error codes."""
+
+import asyncio
+from typing import Any, Protocol, runtime_checkable
+
+from pydantic import BaseModel
+from rag_foundry_domain.documents import Scope
+
+from rag_foundry_worker.jobs.models import JobRecord, JobSpec
+
+
+class JobError(Exception):
+    """Job failure containing only a registered code, never exception text."""
+
+    CODES = frozenset(
+        {
+            "job_type_unknown",
+            "job_payload_invalid",
+            "payload_secret_key",
+            "job_not_found",
+            "idempotency_conflict",
+            "scope_denied",
+            "job_handler_error",
+            "job_lease_lost",
+            "job_error_code_invalid",
+        }
+    )
+
+    def __init__(self, code: str, *, retryable: bool = True) -> None:
+        if code not in self.CODES:
+            code = "job_error_code_invalid"
+        super().__init__(code)
+        self.code = code
+        self.retryable = retryable
+
+
+class JobContext(Protocol):
+    job_id: str
+    run_id: str
+    attempt: int
+    scope: Scope
+    cancelled: asyncio.Event
+
+    async def heartbeat(self) -> None: ...
+
+
+@runtime_checkable
+class JobHandler(Protocol):
+    payload_model: type[BaseModel]
+
+    async def run(self, ctx: JobContext, payload: Any) -> None: ...
+
+
+@runtime_checkable
+class JobEngine(Protocol):
+    async def enqueue(self, spec: JobSpec) -> JobRecord: ...
+
+    async def get(self, job_id: str, scope: Scope) -> JobRecord: ...
+
+    async def cancel(self, job_id: str, scope: Scope) -> JobRecord: ...
+
+    async def run_worker(self, stop: asyncio.Event) -> None: ...
+
+    async def recover(self) -> int: ...
+
+
+class ScopeGuard(Protocol):
+    async def check(self, scope: Scope) -> None: ...
