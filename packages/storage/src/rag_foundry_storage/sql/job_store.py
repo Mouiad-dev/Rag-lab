@@ -11,7 +11,7 @@ from typing import Any
 from pydantic import ValidationError
 from rag_foundry_domain.documents import Scope
 from rag_foundry_domain.errors import StoreError
-from rag_foundry_worker.jobs.models import JobRecord, JobSpec, JobStatus
+from rag_foundry_worker.jobs.models import JobRecord, JobSpec, JobStatus, RetryPolicy
 from rag_foundry_worker.jobs.ports import JobError
 from sqlalchemy import text
 from sqlalchemy.exc import DataError, IntegrityError, InterfaceError, OperationalError
@@ -78,8 +78,9 @@ class SqlJobStore:
         except (DataError, IntegrityError):
             raise JobError("job_store_invalid", retryable=False) from None
 
-    async def insert_or_get(self, spec: JobSpec) -> JobRecord:
-        now = datetime.now(UTC)
+    async def insert_or_get(self, spec: JobSpec, now: datetime | None = None) -> JobRecord:
+        now = datetime.now(UTC) if now is None else now
+        _check_time(now)
         payload_json = _json(spec.payload)
         retry_json = _json(spec.retry.model_dump(mode="json"))
         new_id, run_id = str(uuid.uuid4()), str(uuid.uuid4())
@@ -136,6 +137,32 @@ class SqlJobStore:
             )
             row = result.mappings().first()
             return None if row is None else _record(row)
+
+        return await self._execute(work)
+
+    async def get_spec(self, job_id: str) -> JobSpec | None:
+        """Load the immutable handler input and retry policy for an execution."""
+
+        async def work(session):
+            result = await session.execute(
+                text("""SELECT tenant_id, project_id, job_type, payload_json, retry_json,
+                    idempotency_key, run_at FROM jobs WHERE job_id=:id"""),
+                {"id": job_id},
+            )
+            row = result.mappings().first()
+            if row is None:
+                return None
+            try:
+                return JobSpec(
+                    job_type=row["job_type"],
+                    scope=Scope(tenant_id=str(row["tenant_id"]), project_id=str(row["project_id"])),
+                    payload=json.loads(row["payload_json"]),
+                    retry=RetryPolicy.model_validate(json.loads(row["retry_json"])),
+                    idempotency_key=row["idempotency_key"],
+                    run_at=row["run_at"],
+                )
+            except (ValidationError, ValueError, TypeError, json.JSONDecodeError):
+                raise JobError("job_store_invalid", retryable=False) from None
 
         return await self._execute(work)
 

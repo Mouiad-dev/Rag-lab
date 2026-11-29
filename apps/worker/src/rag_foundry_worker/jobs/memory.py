@@ -9,7 +9,7 @@ from rag_foundry_domain.documents import Scope
 
 from rag_foundry_worker.jobs.models import JobRecord, JobSpec, JobStatus
 from rag_foundry_worker.jobs.ports import JobError, ScopeGuard
-from rag_foundry_worker.jobs.registry import JobRegistry, _payload_hash
+from rag_foundry_worker.jobs.registry import JobRegistry, payload_hash
 
 
 class InMemoryJobStore:
@@ -69,7 +69,7 @@ class InMemoryJobEngine:
 
     async def enqueue(self, spec: JobSpec) -> JobRecord:
         self.registry.validate_payload(spec.job_type, spec.payload)
-        digest = _payload_hash(spec.payload)
+        digest = payload_hash(spec.payload)
         scope_id = _scope_key(spec.scope)
         idem = (scope_id, spec.idempotency_key)
         async with self.store.lock:

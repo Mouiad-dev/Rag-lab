@@ -1,4 +1,7 @@
-"""Shared async JobEngine contract checks for every adapter."""
+"""Shared async JobEngine checks; factories use leases of 30 seconds or less.
+
+The recovery checks advance the injected clock by 31 seconds.
+"""
 
 import asyncio
 import uuid
@@ -208,6 +211,8 @@ async def check_cancel_running(factory: EngineFactory) -> None:
     second_result = await engine.get(second.job_id, _SCOPE)
     while second_result.status is not JobStatus.SUCCEEDED:
         if asyncio.get_running_loop().time() >= deadline:
+            worker.cancel()
+            await asyncio.gather(worker, return_exceptions=True)
             raise AssertionError("second job did not reach succeeded")
         await asyncio.sleep(0.005)
         second_result = await engine.get(second.job_id, _SCOPE)

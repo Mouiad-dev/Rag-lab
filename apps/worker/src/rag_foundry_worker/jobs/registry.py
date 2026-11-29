@@ -10,7 +10,7 @@ from rag_foundry_worker.jobs.ports import JobError, JobHandler
 _SECRET_PARTS = ("key", "token", "secret", "password", "auth", "cookie", "bearer", "dsn")
 
 
-def _payload_hash(payload: dict) -> str:
+def payload_hash(payload: dict) -> str:
     encoded = json.dumps(payload, ensure_ascii=True, allow_nan=False, sort_keys=True, separators=(",", ":"))
     return hashlib.sha256(encoded.encode("utf-8")).hexdigest()
 
