@@ -12,6 +12,9 @@ from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 
 from rag_foundry_domain.documents import Scope
+from rag_foundry_sandbox import sandbox_run
+from rag_foundry_sandbox.errors import SandboxError
+from rag_foundry_sandbox.ports import Sandbox, SandboxHandle
 from rag_foundry_storage.sql.database import Database
 from rag_foundry_storage.sql.job_store import SqlJobStore
 from sqlalchemy import text
@@ -60,6 +63,7 @@ class _Context(JobContext):
         self.attempt = record.attempt
         self.scope = record.scope
         self.cancelled = asyncio.Event()
+        self.sandbox: SandboxHandle | None = None
         self.lease_lost = False
 
     async def heartbeat(self) -> None:
@@ -97,6 +101,7 @@ class PostgresJobEngine(JobEngine):
         clock: Callable[[], datetime] | None = None,
         *,
         concurrency: int = 4,
+        sandbox: Sandbox | None = None,
     ) -> None:
         if not worker_id or lease_s <= 0 or poll_s <= 0 or concurrency < 1:
             raise ValueError("invalid worker configuration")
@@ -108,6 +113,8 @@ class PostgresJobEngine(JobEngine):
         self.poll_s = poll_s
         self.clock = clock or (lambda: datetime.now(UTC))
         self.concurrency = concurrency
+
+        self.sandbox = sandbox
         self._active: dict[str, tuple[asyncio.Task[None], _Context]] = {}
         self.scheduler = Scheduler(store, self.clock)
 
@@ -161,7 +168,33 @@ class PostgresJobEngine(JobEngine):
             raise JobError("schedule_not_found", retryable=False)
 
     async def recover(self) -> int:
-        return len(await self.store.take_expired(self._now(), self.concurrency * 4))
+        now = self._now()
+        # Lightweight store doubles used by offline engine tests predate sandbox recovery.
+        if not hasattr(self.store, "expired_with_sandbox"):
+            return len(await self.store.take_expired(now, self.concurrency * 4))
+        expired = await self.store.expired_with_sandbox(now, self.concurrency * 4)
+        transition_ids: list[tuple[str, int, str]] = []
+        for record, ref in expired:
+            spec = await self._load_spec(record)
+            handler = self.registry.get(spec.job_type)
+            has_sandbox = getattr(handler, "needs_sandbox", None) is not None
+            sandbox_id = ref.get("sandbox_id")
+            if not has_sandbox and not sandbox_id:
+                transition_ids.append((record.job_id, record.attempt, record.run_id))
+                continue
+            if self.sandbox is None:
+                await self.store.fail_recovery(record, now, "sandbox_not_configured")
+                continue
+            try:
+                await self.sandbox.reap_run(f"{record.run_id}:{record.attempt}", record.scope)
+                if sandbox_id:
+                    await self.sandbox.reap_run(sandbox_id, record.scope)
+            except Exception:
+                await self.store.mark_reap_failed(record, now)
+                continue
+            transition_ids.append((record.job_id, record.attempt, record.run_id))
+        recovered = await self.store.take_expired(now, self.concurrency * 4, transition_ids)
+        return len(recovered)
 
     async def run_worker(self, stop: asyncio.Event) -> None:
         try:
@@ -244,7 +277,24 @@ class PostgresJobEngine(JobEngine):
         if context.cancelled.is_set():
             await self._finish(record, JobStatus.CANCELLED, None)
             return
-        handler_task = asyncio.create_task(handler.run(context, payload))
+
+        async def invoke_handler():
+            sandbox_spec = getattr(handler, "needs_sandbox", None)
+            if sandbox_spec is None:
+                return await handler.run(context, payload)
+            if self.sandbox is None:
+                raise JobError("sandbox_not_configured", retryable=False)
+            async with sandbox_run(
+                self.sandbox, f"{record.run_id}:{record.attempt}", record.scope, sandbox_spec
+            ) as handle:
+                context.sandbox = handle
+                if not await self.store.record_sandbox(
+                    record.job_id, record.scope, {"backend_id": handle.backend_id, "sandbox_id": handle.sandbox_id}
+                ):
+                    raise JobError("job_store_unavailable")
+                return await handler.run(context, payload)
+
+        handler_task = asyncio.create_task(invoke_handler())
         context._handler_task = handler_task
         heartbeat_task = asyncio.create_task(self._heartbeat_loop(record, context, handler_task))
         try:
@@ -259,6 +309,11 @@ class PostgresJobEngine(JobEngine):
                     await self._finish(record, JobStatus.CANCELLED, None)
                 else:
                     await self._finish_error(record, exc.code, exc.retryable)
+            except SandboxError:
+                if context.cancelled.is_set():
+                    await self._finish(record, JobStatus.CANCELLED, None)
+                else:
+                    await self._finish_error(record, "job_handler_error", True)
             except Exception:
                 if context.cancelled.is_set():
                     await self._finish(record, JobStatus.CANCELLED, None)

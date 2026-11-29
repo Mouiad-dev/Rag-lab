@@ -126,5 +126,8 @@ class FakeSandbox:
     async def destroy(self, handle: SandboxHandle) -> DestroyReport:
         return await self._ws.destroy(handle)
 
+    async def reap_run(self, run_id: str, scope: Scope) -> int:
+        return await self._ws.reap_run(run_id, scope)
+
 
 __all__ = ["FakeExit", "FakeSandbox", "FakeView", "Handler", "Received"]

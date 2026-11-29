@@ -11,6 +11,7 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict
 from rag_foundry_domain.documents import Scope
+from rag_foundry_sandbox.ports import SandboxSpec
 
 from rag_foundry_worker.jobs.models import JobSpec, JobStatus, RetryPolicy
 from rag_foundry_worker.jobs.ports import JobContext, JobEngine, JobError, ScopeGuard
@@ -24,6 +25,7 @@ class _Payload(BaseModel):
 
 class _Handler:
     payload_model = _Payload
+    needs_sandbox: SandboxSpec | None = None
 
     def __init__(self, run: Callable[[JobContext, _Payload], Awaitable[None]]) -> None:
         self._run = run
@@ -110,6 +112,41 @@ async def check_success(factory: EngineFactory) -> None:
         result.attempt == 1 and result.heartbeat_at is None,
         "claim increments attempt and completion clears lease",
     )
+
+
+async def check_sandbox_lifecycle(factory: EngineFactory) -> None:
+    stop = asyncio.Event()
+    registry = JobRegistry()
+
+    async def succeed(ctx: JobContext, payload: _Payload) -> None:
+        _require(ctx.sandbox is not None, "sandbox handle is available to opted-in handlers")
+        stop.set()
+
+    handler = _Handler(succeed)
+    handler.needs_sandbox = SandboxSpec()
+    registry.register("contract", handler)
+    engine = await factory(registry, _AllowGuard(), _Clock(), None)
+    created = await engine.enqueue(_spec())
+    await engine.run_worker(stop)
+    result = await engine.get(created.job_id, _SCOPE)
+    _require(result.status is JobStatus.SUCCEEDED, "sandbox handler succeeds")
+    _require(list(engine.sandbox.root.iterdir()) == [], "success removes workspace and owner marker")
+
+    async def fail(ctx: JobContext, payload: _Payload) -> None:
+        stop.set()
+        raise JobError("job_handler_error")
+
+    handler = _Handler(fail)
+    handler.needs_sandbox = SandboxSpec()
+    registry = JobRegistry()
+    registry.register("contract", handler)
+    engine = await factory(registry, _AllowGuard(), _Clock(), None)
+    stop.clear()
+    created = await engine.enqueue(_spec())
+    await engine.run_worker(stop)
+    result = await engine.get(created.job_id, _SCOPE)
+    _require(result.status is JobStatus.FAILED, "sandbox handler error is persisted")
+    _require(list(engine.sandbox.root.iterdir()) == [], "handler error removes workspace and owner marker")
 
 
 async def check_retry_then_failed(factory: EngineFactory) -> None:
@@ -199,6 +236,7 @@ async def check_cancel_running(factory: EngineFactory) -> None:
             await run(ctx, payload)
 
     registry.register("contract", _Handler(dispatch))
+    registry.get("contract").needs_sandbox = SandboxSpec()
     engine = await factory(registry, _AllowGuard(), _Clock(), None)
     created = await engine.enqueue(_spec())
     stop = asyncio.Event()
@@ -223,6 +261,7 @@ async def check_cancel_running(factory: EngineFactory) -> None:
         "running cancellation signals, cancels and does not retry",
     )
     _require(second_result.status is JobStatus.SUCCEEDED, "worker continues after a cancelled job")
+    _require(list(engine.sandbox.root.iterdir()) == [], "cancel removes workspace and owner marker")
 
 
 async def check_payload_secret_key(factory: EngineFactory) -> None:
@@ -303,12 +342,15 @@ async def check_recovery_at_least_once(factory: EngineFactory) -> None:
     async def run(ctx: JobContext, payload: _Payload) -> None:
         nonlocal calls
         calls += 1
+        _require(ctx.sandbox is not None, "lost attempts receive a fresh sandbox")
         if calls == 1:
             raise WorkerLost()
         stop.set()
 
     registry = JobRegistry()
-    registry.register("contract", _Handler(run))
+    handler = _Handler(run)
+    handler.needs_sandbox = SandboxSpec()
+    registry.register("contract", handler)
     clock = _Clock()
     engine_a = await factory(registry, _AllowGuard(), clock, None)
     policy = RetryPolicy(max_attempts=3, backoff_s=0, backoff_factor=1, max_backoff_s=0)
@@ -321,9 +363,27 @@ async def check_recovery_at_least_once(factory: EngineFactory) -> None:
         raise AssertionError("simulated worker loss must interrupt the first attempt")
     running = await engine_a.get(created.job_id, _SCOPE)
     _require(running.status is JobStatus.RUNNING and calls == 1, "lost worker leaves a running lease")
+    lost_handle = await engine_a.sandbox.create("stored-only-run", running.scope, handler.needs_sandbox)
+    await engine_a.store.record_sandbox(
+        running.job_id,
+        running.scope,
+        {"backend_id": lost_handle.backend_id, "sandbox_id": lost_handle.sandbox_id},
+    )
     clock.value += timedelta(seconds=31)
     engine_b = await factory(registry, _AllowGuard(), clock, engine_a.store)
+    engine_b.sandbox = engine_a.sandbox
+    reaped = 0
+    original_reap = engine_b.sandbox.reap_run
+
+    async def count_reap(run_id, scope):
+        nonlocal reaped
+        count = await original_reap(run_id, scope)
+        reaped += count
+        return count
+
+    engine_b.sandbox.reap_run = count_reap
     _require(await engine_b.recover() == 1, "restart recovers one abandoned running job")
+    _require(reaped == 1 and list(engine_b.sandbox.root.iterdir()) == [], "crash recovery reaps workspace and marker")
     await engine_b.run_worker(stop)
     result = await engine_b.get(created.job_id, _SCOPE)
     _require(
@@ -497,6 +557,7 @@ async def _noop(ctx: JobContext, payload: _Payload) -> None:
 
 JOB_ENGINE_CHECKS = (
     check_success,
+    check_sandbox_lifecycle,
     check_retry_then_failed,
     check_non_retryable_failure,
     check_cancel_queued,

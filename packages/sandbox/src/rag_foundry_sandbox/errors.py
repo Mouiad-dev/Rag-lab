@@ -11,6 +11,8 @@ CODES = frozenset(
         "scope_mismatch",
         "sandbox_gone",
         "destroy_failed",
+        "reap_failed",
+        "create_failed",
         "secret_in_env",
         "secret_in_output",
         "isolation_insufficient",

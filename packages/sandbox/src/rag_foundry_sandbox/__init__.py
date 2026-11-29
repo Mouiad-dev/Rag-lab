@@ -13,6 +13,7 @@ from rag_foundry_sandbox.ports import (
     ExecResult,
     Sandbox,
     SandboxHandle,
+    SandboxReaper,
     SandboxSpec,
     StagedInput,
 )
@@ -33,6 +34,7 @@ __all__ = [
     "Sandbox",
     "SandboxError",
     "SandboxHandle",
+    "SandboxReaper",
     "SandboxSpec",
     "StagedInput",
     "check_exec_request",

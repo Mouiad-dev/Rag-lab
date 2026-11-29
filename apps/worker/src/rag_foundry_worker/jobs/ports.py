@@ -5,6 +5,7 @@ from typing import Any, Protocol, runtime_checkable
 
 from pydantic import BaseModel
 from rag_foundry_domain.documents import Scope
+from rag_foundry_sandbox.ports import SandboxHandle, SandboxSpec
 
 from rag_foundry_worker.jobs.models import JobRecord, JobSpec
 
@@ -28,6 +29,7 @@ class JobError(Exception):
             "job_scope_mismatch",
             "cron_invalid",
             "schedule_not_found",
+            "sandbox_not_configured",
         }
     )
 
@@ -45,6 +47,7 @@ class JobContext(Protocol):
     attempt: int
     scope: Scope
     cancelled: asyncio.Event
+    sandbox: SandboxHandle | None
 
     async def heartbeat(self) -> None: ...
 
@@ -52,6 +55,7 @@ class JobContext(Protocol):
 @runtime_checkable
 class JobHandler(Protocol):
     payload_model: type[BaseModel]
+    needs_sandbox: SandboxSpec | None
 
     async def run(self, ctx: JobContext, payload: Any) -> None: ...
 

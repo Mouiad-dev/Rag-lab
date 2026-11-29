@@ -26,7 +26,7 @@ P8.3 needs generated code and constrained SQL to run away from the API process (
 Stronger backends can be added behind the same port before shared production (P10.1).
 
 ## Consequences
-File-level checks here are hygiene, not code isolation: `RunWorkspace` has `isolation = "none"` and cannot execute. A hardened container is a development baseline, not a hostile multi-tenant boundary. Job-engine wiring, orphan sweep after a worker crash and artifact persistence belong to P8.4. Rollback: remove the package; nothing else depends on it yet.
+File-level checks here are hygiene, not code isolation: `RunWorkspace` has `isolation = "none"` and cannot execute. A hardened container is a development baseline, not a hostile multi-tenant boundary. The run reaper removes owned orphan workspaces after worker loss. Jobs marked `reap_failed` stay parked until an operator acts; the engine does not automatically retry cleanup. A `destroy_failed` after a run remains a known gap because it has no recovery queue. Artifact persistence belongs to P8.4. Rollback: remove the package; nothing else depends on it yet.
 
 ## Evidence
 Tests in `tests/sandbox` cover names, cross-run scope, symlinks and hardlinks, declared-only outputs, destroy without following links, and cleanup on success, error and cancel. Symlink tests skip when the OS refuses link creation. P8.3-03 adds offline argv/fake-runner tests; container and network behaviour is proven only by the owner-gated live run.

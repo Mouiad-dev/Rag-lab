@@ -175,7 +175,7 @@ class SqlJobStore:
         async def work(session):
             result = await session.execute(
                 text(f"""SELECT {_JOB_COLUMNS} FROM jobs
-                    WHERE status IN ('queued', 'retry_wait') AND run_at <= :now
+                    WHERE status IN ('queued', 'retry_wait') AND last_error_code IS DISTINCT FROM 'reap_failed' AND run_at <= :now
                     ORDER BY run_at, created_at, job_id LIMIT :lim FOR UPDATE SKIP LOCKED"""),
                 {"now": now, "lim": limit},
             )
@@ -332,18 +332,33 @@ class SqlJobStore:
 
         return await self._execute(work, write=True)
 
-    async def take_expired(self, now: datetime, limit: int) -> list[JobRecord]:
+    async def take_expired(
+        self, now: datetime, limit: int, ids: list[tuple[str, int, str]] | None = None
+    ) -> list[JobRecord]:
         _check_time(now)
         if limit < 1:
             raise JobError("job_store_invalid", retryable=False)
 
         async def work(session):
-            result = await session.execute(
-                text(f"""SELECT {_JOB_COLUMNS} FROM jobs WHERE status='running' AND lease_expires_at <= :now
-                    ORDER BY lease_expires_at, job_id LIMIT :lim FOR UPDATE SKIP LOCKED"""),
-                {"now": now, "lim": limit},
-            )
-            rows = result.mappings().all()
+            if ids is None:
+                result = await session.execute(
+                    text(f"""SELECT {_JOB_COLUMNS} FROM jobs WHERE status='running' AND lease_expires_at <= :now
+                        ORDER BY lease_expires_at, job_id LIMIT :lim FOR UPDATE SKIP LOCKED"""),
+                    {"now": now, "lim": limit},
+                )
+                rows = result.mappings().all()
+            else:
+                rows = []
+                for job_id, attempt, run_id in ids[:limit]:
+                    result = await session.execute(
+                        text(f"""SELECT {_JOB_COLUMNS} FROM jobs WHERE job_id=:id AND status='running'
+                            AND lease_expires_at <= :now AND attempt=:attempt AND run_id=:run
+                            FOR UPDATE SKIP LOCKED"""),
+                        {"id": job_id, "now": now, "attempt": attempt, "run": run_id},
+                    )
+                    row = result.mappings().first()
+                    if row is not None:
+                        rows.append(row)
             recovered = []
             for row in rows:
                 status = "retry_wait" if row["attempt"] < row["max_attempts"] else "failed"
@@ -357,6 +372,72 @@ class SqlJobStore:
                 await self._event(session, row["job_id"], now, "lease_expired", row["attempt"], "job_lease_lost")
                 recovered.append(_record(recovered_row))
             return recovered
+
+        return await self._execute(work, write=True)
+
+    async def expired_with_sandbox(self, now: datetime, limit: int) -> list[tuple[JobRecord, dict[str, str]]]:
+        _check_time(now)
+
+        async def work(session):
+            result = await session.execute(
+                text(f"""SELECT {_JOB_COLUMNS} FROM jobs WHERE status='running' AND lease_expires_at <= :now
+                    ORDER BY lease_expires_at, job_id LIMIT :lim"""),
+                {"now": now, "lim": limit},
+            )
+            rows = result.mappings().all()
+            output = []
+            for row in rows:
+                try:
+                    ref = json.loads(row["sandbox_ref_json"] or "{}")
+                except (TypeError, json.JSONDecodeError):
+                    raise JobError("job_store_invalid", retryable=False) from None
+                output.append((_record(row), ref))
+            return output
+
+        return await self._execute(work)
+
+    async def mark_reap_failed(self, record: JobRecord, now: datetime) -> bool:
+        _check_time(now)
+
+        async def work(session):
+            result = await session.execute(
+                text("""UPDATE jobs SET status='retry_wait', last_error_code='reap_failed', run_at=:now,
+                    lease_owner=NULL, lease_expires_at=NULL, updated_at=:now
+                    WHERE job_id=:id AND tenant_id=:t AND project_id=:p AND status='running'
+                    AND attempt=:attempt AND run_id=:run"""),
+                {
+                    "now": now,
+                    "id": record.job_id,
+                    "t": record.scope.tenant_id,
+                    "p": record.scope.project_id,
+                    "attempt": record.attempt,
+                    "run": record.run_id,
+                },
+            )
+            return result.rowcount == 1
+
+        return await self._execute(work, write=True)
+
+    async def fail_recovery(self, record: JobRecord, now: datetime, code: str) -> bool:
+        _check_time(now)
+
+        async def work(session):
+            result = await session.execute(
+                text("""UPDATE jobs SET status='failed', last_error_code=:code, lease_owner=NULL,
+                    lease_expires_at=NULL, updated_at=:now
+                    WHERE job_id=:id AND tenant_id=:t AND project_id=:p AND status='running'
+                    AND attempt=:attempt AND run_id=:run"""),
+                {
+                    "code": code,
+                    "now": now,
+                    "id": record.job_id,
+                    "t": record.scope.tenant_id,
+                    "p": record.scope.project_id,
+                    "attempt": record.attempt,
+                    "run": record.run_id,
+                },
+            )
+            return result.rowcount == 1
 
         return await self._execute(work, write=True)
 

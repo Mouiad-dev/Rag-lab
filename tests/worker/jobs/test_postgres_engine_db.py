@@ -10,6 +10,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from pydantic import BaseModel, SecretStr
 from rag_foundry_domain.documents import Scope
+from rag_foundry_sandbox import CredentialBroker, FakeSandbox
 from rag_foundry_worker.jobs.contract import JOB_ENGINE_CHECKS, _Clock
 from rag_foundry_worker.jobs.models import JobSpec, JobStatus, RetryPolicy
 from rag_foundry_worker.jobs.ports import JobContext, JobError
@@ -64,14 +65,17 @@ async def _clear(db):
 
 
 @run
-async def test_shared_job_engine_checks(migrated):
+async def test_shared_job_engine_checks(migrated, tmp_path):
     db = await _database()
     try:
+        roots = iter(range(10_000))
 
         async def factory(registry, guard, clock, store):
             if store is None:
                 await _clear(db)
                 store = SqlJobStore(db)
+            # One explicit test sandbox per engine; the contract shares engine_a's with engine_b itself.
+            sandbox = FakeSandbox(tmp_path / f"sandbox-{next(roots)}", lambda *_: None, CredentialBroker(frozenset()))
             return PostgresJobEngine(
                 store,
                 registry,
@@ -81,6 +85,7 @@ async def test_shared_job_engine_checks(migrated):
                 poll_s=0.005,
                 clock=clock,
                 concurrency=2,
+                sandbox=sandbox,
             )
 
         for check in JOB_ENGINE_CHECKS:

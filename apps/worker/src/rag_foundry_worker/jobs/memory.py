@@ -6,6 +6,9 @@ from collections.abc import Callable
 from datetime import datetime, timedelta
 
 from rag_foundry_domain.documents import Scope
+from rag_foundry_sandbox import sandbox_run
+from rag_foundry_sandbox.errors import SandboxError
+from rag_foundry_sandbox.ports import Sandbox, SandboxHandle
 
 from rag_foundry_worker.jobs.cron import next_after
 from rag_foundry_worker.jobs.models import JobRecord, JobSpec, JobStatus
@@ -21,7 +24,16 @@ class InMemoryJobStore:
         self.specs: dict[str, JobSpec] = {}
         self.idempotency: dict[tuple[str, str], tuple[str, str, str]] = {}
         self.schedules: dict[str, dict] = {}
+        self.sandbox_refs: dict[str, dict[str, str]] = {}
         self.lock = asyncio.Lock()
+
+    async def record_sandbox(self, job_id: str, scope: Scope, ref: dict[str, str]) -> bool:
+        async with self.lock:
+            record = self.records.get(job_id)
+            if record is None or record.scope != scope:
+                return False
+            self.sandbox_refs[job_id] = dict(ref)
+            return True
 
     async def create_schedule(self, scope: Scope, *, job_type: str, cron: str, payload: dict, next_fire_at: datetime):
         async with self.lock:
@@ -92,6 +104,7 @@ class _Context:
         self.attempt = record.attempt
         self.scope = record.scope
         self.cancelled = asyncio.Event()
+        self.sandbox: SandboxHandle | None = None
 
     async def heartbeat(self) -> None:
         async with self._engine.store.lock:
@@ -113,6 +126,7 @@ class InMemoryJobEngine:
         clock: Callable[[], datetime],
         store: InMemoryJobStore | None = None,
         lease_timeout_s: float = 30.0,
+        sandbox: Sandbox | None = None,
     ) -> None:
         self.registry = registry
         self.guard = guard
@@ -121,6 +135,8 @@ class InMemoryJobEngine:
         if lease_timeout_s < 0:
             raise ValueError("lease_timeout_s must be nonnegative")
         self.lease_timeout_s = lease_timeout_s
+
+        self.sandbox = sandbox
         self._active: dict[str, tuple[asyncio.Task[None], _Context]] = {}
         from rag_foundry_worker.jobs.scheduler import Scheduler
 
@@ -213,6 +229,35 @@ class InMemoryJobEngine:
                 if r.status is JobStatus.RUNNING and r.heartbeat_at is not None and r.heartbeat_at < cutoff
             ]
             for record in abandoned:
+                handler = self.registry.get(self.store.specs[record.job_id].job_type)
+                ref = self.store.sandbox_refs.get(record.job_id)
+                has_sandbox = getattr(handler, "needs_sandbox", None) is not None
+                if has_sandbox or (ref and ref.get("sandbox_id")):
+                    if self.sandbox is None:
+                        self.store.records[record.job_id] = record.model_copy(
+                            update={
+                                "status": JobStatus.FAILED,
+                                "last_error_code": "sandbox_not_configured",
+                                "updated_at": now,
+                                "heartbeat_at": None,
+                            }
+                        )
+                        continue
+                    try:
+                        await self.sandbox.reap_run(f"{record.run_id}:{record.attempt}", record.scope)
+                        if ref and ref.get("sandbox_id"):
+                            await self.sandbox.reap_run(ref["sandbox_id"], record.scope)
+                    except Exception:
+                        self.store.records[record.job_id] = record.model_copy(
+                            update={
+                                "status": JobStatus.RETRY_WAIT,
+                                "last_error_code": "reap_failed",
+                                "run_at": now,
+                                "updated_at": now,
+                                "heartbeat_at": None,
+                            }
+                        )
+                        continue
                 if record.attempt >= self.store.specs[record.job_id].retry.max_attempts:
                     self.store.records[record.job_id] = record.model_copy(
                         update={
@@ -258,7 +303,9 @@ class InMemoryJobEngine:
                 (
                     record
                     for record in self.store.records.values()
-                    if record.status in (JobStatus.QUEUED, JobStatus.RETRY_WAIT) and record.run_at <= now
+                    if record.status in (JobStatus.QUEUED, JobStatus.RETRY_WAIT)
+                    and record.last_error_code != "reap_failed"
+                    and record.run_at <= now
                 ),
                 key=lambda record: (record.run_at, record.created_at, record.job_id),
             )
@@ -303,7 +350,26 @@ class InMemoryJobEngine:
         handler = self.registry.get(spec.job_type)
         payload = handler.payload_model.model_validate(spec.payload)
         try:
-            await handler.run(context, payload)
+            sandbox_spec = getattr(handler, "needs_sandbox", None)
+            if sandbox_spec is None:
+                await handler.run(context, payload)
+            else:
+                if self.sandbox is None:
+                    raise JobError("sandbox_not_configured", retryable=False)
+                async with sandbox_run(
+                    self.sandbox, f"{record.run_id}:{record.attempt}", record.scope, sandbox_spec
+                ) as handle:
+                    context.sandbox = handle
+                    recorded = await self.store.record_sandbox(
+                        record.job_id,
+                        record.scope,
+                        {"backend_id": handle.backend_id, "sandbox_id": handle.sandbox_id},
+                    )
+                    if not recorded:
+                        raise JobError("job_store_unavailable")
+                    await handler.run(context, payload)
+        except SandboxError:
+            await self._finish_error(record, "job_handler_error", True)
         except asyncio.CancelledError:
             await _shielded_update(self, record, JobStatus.CANCELLED, None, None)
             raise

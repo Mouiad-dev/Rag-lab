@@ -328,6 +328,39 @@ class ContainerSandbox:
             raise SandboxError("destroy_failed")
         return report
 
+    async def reap_run(self, run_id: str, scope: Scope) -> int:
+        # Stored sandbox ids identify workspace directories, never labeled containers.
+        if re.fullmatch(r"[0-9a-f]{32}", run_id):
+            return await self._ws.reap_run(run_id, scope)
+        run_label = hashlib.sha256(run_id.encode("utf-8")).hexdigest()[:16]
+        label = f"{_LABEL_RUN}={run_label}"
+        try:
+            result = await self._runner.run(
+                [self._cli, "ps", "-a", "-q", "--filter", f"label={label}"], timeout=_ADMIN_TIMEOUT_S
+            )
+            if result.returncode != 0:
+                raise SandboxError("reap_failed")
+            ids = result.stdout.decode("ascii", "strict").split()
+            if any(re.fullmatch(r"[0-9a-f]{12,64}", container_id) is None for container_id in ids):
+                raise SandboxError("reap_failed")
+            if ids:
+                removed = await self._runner.run([self._cli, "rm", "-f", *ids], timeout=_ADMIN_TIMEOUT_S)
+                if removed.returncode != 0:
+                    raise SandboxError("reap_failed")
+            verify = await self._runner.run(
+                [self._cli, "ps", "-a", "-q", "--filter", f"label={label}"], timeout=_ADMIN_TIMEOUT_S
+            )
+            if verify.returncode != 0 or verify.stdout.strip():
+                raise SandboxError("reap_failed")
+            workspace_count = await self._ws.reap_run(run_id, scope)
+            if await self._ws.reap_run(run_id, scope) != 0:
+                raise SandboxError("reap_failed")
+            return len(ids) + workspace_count
+        except SandboxError:
+            raise
+        except Exception:
+            raise SandboxError("reap_failed") from None
+
     # --- helpers ------------------------------------------------------------------------------
 
     async def _resolve_user(self) -> None:

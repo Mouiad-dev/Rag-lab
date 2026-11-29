@@ -1,13 +1,16 @@
 import asyncio
+import tempfile
 from datetime import UTC, datetime
 
 import pytest
 from pydantic import BaseModel, ConfigDict
 from rag_foundry_domain.documents import Scope
+from rag_foundry_sandbox import CredentialBroker, FakeSandbox, SandboxError, SandboxSpec
 from rag_foundry_worker.jobs.contract import JOB_ENGINE_CHECKS
 from rag_foundry_worker.jobs.memory import InMemoryJobEngine, InMemoryJobStore
-from rag_foundry_worker.jobs.models import JobSpec
+from rag_foundry_worker.jobs.models import JobSpec, JobStatus
 from rag_foundry_worker.jobs.ports import JobContext, JobError
+from rag_foundry_worker.jobs.postgres import PostgresJobEngine
 from rag_foundry_worker.jobs.registry import JobRegistry
 
 SCOPE = Scope(
@@ -23,6 +26,7 @@ class Payload(BaseModel):
 
 class Handler:
     payload_model = Payload
+    needs_sandbox = None
 
     def __init__(self) -> None:
         self.calls = 0
@@ -42,7 +46,12 @@ class Clock:
 
 
 async def engine_factory(registry, guard, clock, store=None):
-    return InMemoryJobEngine(registry, guard, clock, store if store is not None else InMemoryJobStore())
+    sandbox = FakeSandbox(
+        tempfile.mkdtemp(prefix="rag-foundry-contract-"), lambda *_: None, CredentialBroker(frozenset())
+    )
+    return InMemoryJobEngine(
+        registry, guard, clock, store if store is not None else InMemoryJobStore(), sandbox=sandbox
+    )
 
 
 def make_spec(payload: dict | None = None, job_type: str = "known") -> JobSpec:
@@ -130,5 +139,109 @@ def test_invalid_payload_model_is_checked_again_when_claimed() -> None:
         stop.set()
         await worker
         assert handler.calls == 0
+
+    asyncio.run(run())
+
+
+def test_recover_reaps_crashed_sandbox_before_retry(tmp_path) -> None:
+    async def run() -> None:
+        handler = Handler()
+        handler.needs_sandbox = SandboxSpec()
+        registry = JobRegistry()
+        registry.register("known", handler)
+        sandbox = FakeSandbox(tmp_path / "sandbox", lambda *_: None, CredentialBroker(frozenset()))
+        engine = InMemoryJobEngine(registry, Guard(), Clock(), sandbox=sandbox)
+        created = await engine.enqueue(make_spec())
+        running = await engine._claim_one()
+        assert running is not None
+        handle = await sandbox.create(f"{running.run_id}:{running.attempt}", SCOPE, handler.needs_sandbox)
+        engine.store.sandbox_refs[created.job_id] = {"backend_id": handle.backend_id, "sandbox_id": handle.sandbox_id}
+        engine.store.records[created.job_id] = running.model_copy(
+            update={"heartbeat_at": datetime(2025, 12, 31, 23, 59, tzinfo=UTC)}
+        )
+        assert await engine.recover() == 1
+        assert list(sandbox.root.iterdir()) == []
+        assert engine.store.records[created.job_id].status.value == "queued"
+        assert await engine._claim_one() is not None
+
+    asyncio.run(run())
+
+
+def test_reap_failure_stays_retry_wait_and_blocks_new_attempt(tmp_path) -> None:
+    async def run() -> None:
+        handler = Handler()
+        handler.needs_sandbox = SandboxSpec()
+        registry = JobRegistry()
+        registry.register("known", handler)
+        sandbox = FakeSandbox(tmp_path / "sandbox", lambda *_: None, CredentialBroker(frozenset()))
+        engine = InMemoryJobEngine(registry, Guard(), Clock(), sandbox=sandbox)
+        created = await engine.enqueue(make_spec())
+        running = await engine._claim_one()
+        assert running is not None
+
+        async def fail_reap(run_id, scope):
+            raise SandboxError("reap_failed")
+
+        sandbox.reap_run = fail_reap
+        engine.store.records[created.job_id] = running.model_copy(
+            update={"heartbeat_at": datetime(2025, 12, 31, 23, 59, tzinfo=UTC)}
+        )
+        assert await engine.recover() == 1
+        result = engine.store.records[created.job_id]
+        assert result.status.value == "retry_wait" and result.last_error_code == "reap_failed"
+        assert await engine._claim_one() is None
+
+    asyncio.run(run())
+
+
+def test_postgres_recovery_transitions_only_reaped_rows(tmp_path) -> None:
+    async def run() -> None:
+        handler = Handler()
+        handler.needs_sandbox = SandboxSpec()
+        registry = JobRegistry()
+        registry.register("known", handler)
+        memory = InMemoryJobEngine(registry, Guard(), Clock())
+        first_spec = make_spec()
+        second_spec = first_spec.model_copy(update={"idempotency_key": "request-2"})
+        first = await memory.enqueue(first_spec)
+        second = await memory.enqueue(second_spec)
+        first_running = await memory._claim_one()
+        second_running = await memory._claim_one()
+        assert first_running is not None and second_running is not None
+
+        class Store:
+            specs = {first.job_id: first_spec, second.job_id: second_spec}
+            records = {record.job_id: record for record in (first_running, second_running)}
+
+            async def expired_with_sandbox(self, now, limit):
+                assert limit == 4
+                # The first failed row occupies this bounded page; later rows were not reaped.
+                return [(self.records[first.job_id], {})]
+
+            async def get_spec(self, job_id):
+                return self.specs[job_id]
+
+            async def mark_reap_failed(self, record, now):
+                self.records[record.job_id] = record.model_copy(
+                    update={"status": "retry_wait", "last_error_code": "reap_failed"}
+                )
+
+            async def fail_recovery(self, record, now, code):
+                raise AssertionError("sandbox is configured")
+
+            async def take_expired(self, now, limit, ids):
+                assert ids == []
+                return []
+
+        async def fail_reap(run_id, scope):
+            raise SandboxError("reap_failed")
+
+        sandbox = FakeSandbox(tmp_path / "postgres-sandbox", lambda *_: None, CredentialBroker(frozenset()))
+        sandbox.reap_run = fail_reap
+        store = Store()
+        engine = PostgresJobEngine(store, registry, Guard(), "worker", clock=Clock(), concurrency=1, sandbox=sandbox)
+        assert await engine.recover() == 0
+        assert store.records[second.job_id].status is JobStatus.RUNNING
+        assert store.records[second.job_id].last_error_code is None
 
     asyncio.run(run())

@@ -8,7 +8,7 @@ SCOPE = Scope(tenant_id="7f3c2b1e-5d4a-4c8b-9e6f-1a2b3c4d5e6f", project_id="2d9e
 
 
 def dirs(ws):
-    return list(ws.root.iterdir()) if ws.root.exists() else []
+    return [path for path in ws.root.iterdir() if not path.name.endswith(".owner")] if ws.root.exists() else []
 
 
 def test_destroyed_after_success(tmp_path):
@@ -21,6 +21,7 @@ def test_destroyed_after_success(tmp_path):
 
     asyncio.run(main())
     assert dirs(ws) == []
+    assert not list(ws.root.glob("*.owner"))
 
 
 def test_destroyed_after_exception(tmp_path):
@@ -33,6 +34,7 @@ def test_destroyed_after_exception(tmp_path):
     with pytest.raises(ValueError):
         asyncio.run(main())
     assert dirs(ws) == []
+    assert not list(ws.root.glob("*.owner"))
 
 
 def test_destroyed_after_cancel(tmp_path):
@@ -53,6 +55,7 @@ def test_destroyed_after_cancel(tmp_path):
 
     asyncio.run(main())
     assert dirs(ws) == []
+    assert not list(ws.root.glob("*.owner"))
 
 
 def test_destroy_failure_keeps_original_error_with_note(tmp_path, monkeypatch):
