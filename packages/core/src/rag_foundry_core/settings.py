@@ -52,6 +52,9 @@ class Settings(BaseSettings):
     # ADR-0009 D2. A secret: never logged or echoed. Only the psycopg 3 SQLAlchemy dialect is accepted.
     database_url: SecretStr | None = None
 
+    job_engine: Literal["postgres", "temporal"] = "postgres"
+    temporal_address: str | None = None
+
     @field_validator("provider_namespace")
     @classmethod
     def _validate_provider_namespace(cls, value: str) -> str:
@@ -98,6 +101,24 @@ class Settings(BaseSettings):
         if "?" in value or "#" in value:
             raise ValueError("ollama_base_url must not contain a query or fragment")
         return value[:-1] if value.endswith("/") else value
+
+    @field_validator("temporal_address")
+    @classmethod
+    def _validate_temporal_address(cls, value: str | None) -> str | None:
+        if value is None:
+            return value
+        if any(c.isspace() or ord(c) < 0x20 or ord(c) == 0x7F for c in value):
+            raise ValueError("temporal_address must be host:port without whitespace or control characters")
+        if "://" in value or "@" in value or any(c in value for c in "/?#"):
+            raise ValueError("temporal_address must be host:port without credentials or a scheme")
+        try:
+            parts = urlsplit(f"//{value}")
+            port = parts.port
+        except ValueError:
+            raise ValueError("temporal_address has an invalid host or port") from None
+        if not parts.hostname or port is None or not 1 <= port <= 65535 or parts.path:
+            raise ValueError("temporal_address must be a valid host:port")
+        return value
 
 
 def load_settings(env_file: str | None = None) -> Settings:

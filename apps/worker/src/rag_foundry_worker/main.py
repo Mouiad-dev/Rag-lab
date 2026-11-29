@@ -1,14 +1,26 @@
-"""Worker entrypoint. The loop does no work yet (job engine is P8.4)."""
+"""Worker entrypoint for configured durable job engines."""
 
 from __future__ import annotations
 
 import argparse
+import asyncio
 import logging
+import signal
+import sys
 import time
+import uuid
 from collections.abc import Sequence
+from datetime import UTC, datetime
 from pathlib import Path
 
-from rag_foundry_core.settings import load_settings
+from rag_foundry_core.settings import Settings, load_settings
+from rag_foundry_storage.sql.database import Database, open_database, run_db_main
+from rag_foundry_storage.sql.job_store import SqlJobStore
+from sqlalchemy.exc import OperationalError
+
+from rag_foundry_worker.jobs.ports import JobError
+from rag_foundry_worker.jobs.postgres import PostgresJobEngine, SqlScopeGuard
+from rag_foundry_worker.jobs.registry import JobRegistry
 
 logger = logging.getLogger("rag_foundry_worker")
 
@@ -25,6 +37,76 @@ def is_fresh(path: Path, max_age: float, now: float) -> bool:
 def _touch(path: Path | None) -> None:
     if path is not None:
         path.touch()
+
+
+async def _create_engine(settings: Settings, database: Database, registry: JobRegistry):
+    guard = SqlScopeGuard(database)
+
+    def clock() -> datetime:
+        return datetime.now(UTC)
+
+    if settings.job_engine == "postgres":
+        return PostgresJobEngine(
+            SqlJobStore(database),
+            registry,
+            guard,
+            worker_id=str(uuid.uuid4()),
+            poll_s=settings.worker_poll_seconds,
+            clock=clock,
+            sandbox=None,
+        )
+    from rag_foundry_worker.jobs.temporal import create_temporal_engine
+
+    return await create_temporal_engine(
+        registry,
+        guard,
+        clock,
+        address=settings.temporal_address,
+        sandbox=None,
+    )
+
+
+async def _heartbeat(stop: asyncio.Event, path: Path | None, poll_seconds: float) -> None:
+    while not stop.is_set():
+        try:
+            await asyncio.wait_for(stop.wait(), timeout=poll_seconds)
+        except TimeoutError:
+            _touch(path)
+
+
+async def _serve(settings: Settings, heartbeat_file: Path | None) -> None:
+    database_url = settings.database_url
+    if database_url is None:
+        raise JobError("database_url_missing", retryable=False)
+    if settings.job_engine == "temporal" and settings.temporal_address is None:
+        raise JobError("temporal_address_missing", retryable=False)
+
+    async with open_database(database_url) as database:
+        registry = JobRegistry()
+        engine = await _create_engine(settings, database, registry)
+        stop = asyncio.Event()
+        loop = asyncio.get_running_loop()
+        if hasattr(signal, "SIGTERM") and sys.platform != "win32":
+            try:
+                loop.add_signal_handler(signal.SIGTERM, stop.set)
+            except NotImplementedError:
+                pass
+
+        _touch(heartbeat_file)
+        heartbeat = asyncio.create_task(_heartbeat(stop, heartbeat_file, settings.worker_poll_seconds))
+        worker = asyncio.create_task(engine.run_worker(stop))
+        try:
+            await asyncio.shield(worker)
+        except asyncio.CancelledError:
+            # Runner cancels the main task on Ctrl-C; let the worker drain before the
+            # cancellation propagates and the database context disposes its engine.
+            stop.set()
+            await asyncio.shield(worker)
+            raise
+        finally:
+            stop.set()
+            heartbeat.cancel()
+            await asyncio.gather(heartbeat, return_exceptions=True)
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -60,8 +142,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.once:
         return 0
     try:
-        while True:
-            time.sleep(settings.worker_poll_seconds)
-            _touch(args.heartbeat_file)
+        run_db_main(_serve(settings, args.heartbeat_file))
     except KeyboardInterrupt:
         return 0
+    except JobError as exc:
+        logger.error("worker failed code=%s error=%s", exc.code, type(exc).__name__)
+        return 2
+    except (OperationalError, ConnectionError, TimeoutError, OSError) as exc:
+        logger.error("worker failed code=engine_unavailable error=%s", type(exc).__name__)
+        return 2
+    return 0

@@ -15,3 +15,15 @@ Status: proposed
 ## Consequences
 - The same job port and contract checks apply to all engine adapters. Engine-specific features remain in adapters.
 - This decision is proposed for owner review; it does not select a durable adapter implementation.
+
+## Evidence
+- tests/worker/test_main.py
+- tests/worker/jobs/test_memory_engine.py
+- tests/worker/jobs/test_postgres_engine_offline.py
+- tests/worker/jobs/test_postgres_engine_db.py
+- tests/worker/jobs/test_cron.py
+- tests/worker/jobs/test_sandbox_lifecycle_db.py
+- tests/worker/jobs/test_temporal_mapping.py
+- tests/worker/jobs/test_temporal_contract.py
+
+The database tests require `RAGF_TEST_DATABASE_URL`. The Temporal contract test is skipped when no live Temporal server is available.

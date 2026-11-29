@@ -32,6 +32,8 @@ class JobError(Exception):
             "sandbox_not_configured",
             "reap_failed",
             "engine_unavailable",
+            "database_url_missing",
+            "temporal_address_missing",
         }
     )
 
