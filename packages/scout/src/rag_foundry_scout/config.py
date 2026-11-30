@@ -4,8 +4,9 @@ import json
 from decimal import Decimal
 from pathlib import Path
 from typing import Literal
+from urllib.parse import urlparse
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
 
 
 class _StrictModel(BaseModel):
@@ -40,6 +41,7 @@ class GithubSources(_StrictModel):
     topics: tuple[str, ...]
     min_stars: int = Field(ge=0)
     lookback_days: int = Field(ge=1)
+    min_request_interval_seconds: int = Field(default=6, ge=0)
 
 
 class FeedSources(_StrictModel):
@@ -101,6 +103,17 @@ class ScoutConfig(_StrictModel):
             raise ScoutConfigError("triage_profile_not_implemented", "triage_model_profile is not implemented")
         return self
 
+    @model_validator(mode="after")
+    def _feed_hosts_allowed(self) -> "ScoutConfig":
+        allowed = set(self.allowed_outbound_domains)
+        for url in self.sources.feeds.allowlist:
+            parsed = urlparse(url)
+            if parsed.scheme != "https" or not parsed.hostname or parsed.hostname.lower() not in allowed:
+                raise ValueError(
+                    "feed_host_not_allowed: feed URLs must be absolute https URLs on allowed_outbound_domains"
+                )
+        return self
+
 
 def _tuplify(value: object) -> object:
     if isinstance(value, list):
@@ -126,5 +139,11 @@ def load_scout_config(path: str | Path) -> ScoutConfig:
         return ScoutConfig.model_validate(_tuplify(raw), strict=True)
     except ScoutConfigError:
         raise
+    except ValidationError as exc:
+        if any("feed_host_not_allowed" in str(error.get("msg", "")) for error in exc.errors()):
+            raise ScoutConfigError(
+                "feed_host_not_allowed", "feed URLs must be https on allowed_outbound_domains"
+            ) from exc
+        raise ValueError(f"invalid scout config: {exc}") from exc
     except Exception as exc:
         raise ValueError(f"invalid scout config: {exc}") from exc

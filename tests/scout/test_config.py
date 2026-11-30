@@ -2,7 +2,7 @@ import json
 from decimal import Decimal
 
 import pytest
-from rag_foundry_scout.config import ScoutConfig, ScoutConfigError, load_scout_config
+from rag_foundry_scout.config import ScoutConfig, ScoutConfigError, _tuplify, load_scout_config
 
 EXAMPLE = "config/scout.example.json"
 
@@ -63,3 +63,32 @@ def test_triage_profile_is_not_implemented(tmp_path) -> None:
     with pytest.raises(ScoutConfigError, match="triage_model_profile") as error:
         load_scout_config(path)
     assert error.value.code == "triage_profile_not_implemented"
+
+
+@pytest.mark.parametrize("feed_url", ["http://example.org/feed", "https://other.org/feed", "/relative/feed"])
+def test_feed_allowlist_requires_allowed_https_host(feed_url) -> None:
+    raw = json.loads(open(EXAMPLE, encoding="utf-8").read(), parse_float=Decimal)
+    raw.pop("_note")
+    raw["allowed_outbound_domains"].append("example.org")
+    raw["sources"]["feeds"]["allowlist"] = [feed_url]
+    with pytest.raises(ValueError, match="feed URLs"):
+        ScoutConfig.model_validate(_tuplify(raw), strict=True)
+
+
+def test_feed_allowlist_accepts_allowed_https_host() -> None:
+    raw = json.loads(open(EXAMPLE, encoding="utf-8").read(), parse_float=Decimal)
+    raw.pop("_note")
+    raw["allowed_outbound_domains"].append("example.org")
+    raw["sources"]["feeds"]["allowlist"] = ["https://example.org/feed.xml"]
+    config = ScoutConfig.model_validate(_tuplify(raw), strict=True)
+    assert config.sources.feeds.allowlist == ("https://example.org/feed.xml",)
+
+
+def test_load_scout_config_reports_feed_host_not_allowed_code(tmp_path) -> None:
+    raw = json.loads(open(EXAMPLE, encoding="utf-8").read())
+    raw["sources"]["feeds"]["allowlist"] = ["https://not-allowed.invalid/feed"]
+    path = tmp_path / "scout.json"
+    path.write_text(json.dumps(raw), encoding="utf-8")
+    with pytest.raises(ScoutConfigError) as error:
+        load_scout_config(path)
+    assert error.value.code == "feed_host_not_allowed"

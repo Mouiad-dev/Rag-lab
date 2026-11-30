@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom" xmlns:arxiv="http://arxiv.org/schemas/atom">
+  <entry>
+    <id>https://arxiv.org/abs/2601.01234v2</id>
+    <title>Retrieval Methods</title>
+    <summary>A useful summary.</summary>
+    <published>2026-11-29T10:00:00Z</published>
+    <arxiv:doi>10.1234/example</arxiv:doi>
+  </entry>
+</feed>

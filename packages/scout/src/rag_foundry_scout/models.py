@@ -87,6 +87,7 @@ class Finding(_Frozen):
     candidate: Candidate
     outcome: Literal["new", "duplicate", "triaged", "triage_invalid", "not_triaged"]
     near_duplicate: bool
+    nearest_ids: tuple[str, ...] = ()
     duplicate_of: str | None = None
     keys: tuple[str, ...] = ()
 
