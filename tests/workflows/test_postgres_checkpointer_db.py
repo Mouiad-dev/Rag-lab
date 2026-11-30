@@ -13,7 +13,17 @@ from rag_foundry_domain.errors import WorkflowError
 from rag_foundry_workflows import GraphRunner, NodeResult, WorkflowLimits, postgres_checkpointer
 
 _URL = os.environ.get("RAGF_TEST_DATABASE_URL")
-pytestmark = [pytest.mark.db, pytest.mark.skipif(not _URL, reason="RAGF_TEST_DATABASE_URL is not set")]
+try:
+    import langgraph.checkpoint.postgres  # noqa: F401
+
+    _EXTRA = True
+except ImportError:  # the optional `postgres` extra of rag-foundry-workflows is not installed
+    _EXTRA = False
+pytestmark = [
+    pytest.mark.db,
+    pytest.mark.skipif(not _URL, reason="RAGF_TEST_DATABASE_URL is not set"),
+    pytest.mark.skipif(not _EXTRA, reason="rag-foundry-workflows[postgres] extra is not installed"),
+]
 
 
 def run(coro_fn):

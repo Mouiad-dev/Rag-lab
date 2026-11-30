@@ -2194,6 +2194,7 @@ dependencies = [
 sql = [
     { name = "alembic" },
     { name = "psycopg", extra = ["binary"] },
+    { name = "rag-foundry-scout" },
     { name = "sqlalchemy", extra = ["asyncio"] },
 ]
 
@@ -2202,6 +2203,7 @@ requires-dist = [
     { name = "alembic", marker = "extra == 'sql'", specifier = "==1.20.0" },
     { name = "psycopg", extras = ["binary"], marker = "extra == 'sql'", specifier = "==3.3.6" },
     { name = "rag-foundry-domain", editable = "packages/domain" },
+    { name = "rag-foundry-scout", marker = "extra == 'sql'", editable = "packages/scout" },
     { name = "sqlalchemy", extras = ["asyncio"], marker = "extra == 'sql'", specifier = "==2.1.6" },
 ]
 provides-extras = ["sql"]

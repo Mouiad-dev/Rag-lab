@@ -25,11 +25,11 @@ class InMemoryScoutStore:
         self._rejected: dict[tuple[str, str], dict[str, str]] = {}
         self._audits: dict[tuple[tuple[str, str], str], DecisionAudit] = {}
 
-    def create_run(self, scope: Scope, run_id: str) -> None:
+    async def create_run(self, scope: Scope, run_id: str) -> None:
         with self._lock:
             self._runs[(_scope_key(scope), run_id)] = None
 
-    def finish_run(
+    async def finish_run(
         self,
         scope: Scope,
         run_id: str,
@@ -60,37 +60,39 @@ class InMemoryScoutStore:
             self._findings.setdefault(scope_key, []).extend(findings)
             for proposal in proposals:
                 self._proposals[(scope_key, proposal.proposal_id)] = proposal
-            self._seen.setdefault(scope_key, {}).update(seen_keys)
+            seen = self._seen.setdefault(scope_key, {})
+            for seen_key, finding_id in seen_keys.items():
+                seen.setdefault(seen_key, finding_id)  # first finder wins
 
-    def seen_keys(self, scope: Scope) -> Mapping[str, str]:
+    async def seen_keys(self, scope: Scope) -> Mapping[str, str]:
         with self._lock:
             return dict(self._seen.get(_scope_key(scope), {}))
 
-    def rejected_keys(self, scope: Scope) -> Mapping[str, str]:
+    async def rejected_keys(self, scope: Scope) -> Mapping[str, str]:
         with self._lock:
             return dict(self._rejected.get(_scope_key(scope), {}))
 
-    def list_runs(self, scope: Scope) -> tuple[ScoutReport, ...]:
+    async def list_runs(self, scope: Scope) -> tuple[ScoutReport, ...]:
         scope_key = _scope_key(scope)
         with self._lock:
             return tuple(report for (key, _), report in self._runs.items() if key == scope_key and report is not None)
 
-    def get_run(self, scope: Scope, run_id: str) -> ScoutReport | None:
+    async def get_run(self, scope: Scope, run_id: str) -> ScoutReport | None:
         with self._lock:
             return self._runs.get((_scope_key(scope), run_id))
 
-    def list_proposals(self, scope: Scope, status: str | None = None) -> tuple[Proposal, ...]:
+    async def list_proposals(self, scope: Scope, status: str | None = None) -> tuple[Proposal, ...]:
         scope_key = _scope_key(scope)
         with self._lock:
             proposals = (proposal for (key, _), proposal in self._proposals.items() if key == scope_key)
             return tuple(proposal for proposal in proposals if status is None or proposal.status == status)
 
-    def decision_audit(self, scope: Scope, proposal_id: str) -> DecisionAudit | None:
+    async def decision_audit(self, scope: Scope, proposal_id: str) -> DecisionAudit | None:
         """Latest decision record for a proposal in this scope (a deferred proposal keeps its last decision)."""
         with self._lock:
             return self._audits.get((_scope_key(scope), proposal_id))
 
-    def decide(
+    async def decide(
         self,
         scope: Scope,
         proposal_id: str,
@@ -98,6 +100,7 @@ class InMemoryScoutStore:
         reason: str | None,
         actor: str,
         now: datetime,
+        *,
         expected_status: ProposalStatus | None = None,
     ) -> DecideOutcome:
         """Compare-and-set under one lock; see the port docstring for outcome precedence."""

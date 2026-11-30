@@ -52,9 +52,9 @@ class ScoutStoreError(ValueError):
 
 @runtime_checkable
 class ScoutStore(Protocol):
-    def create_run(self, scope: Scope, run_id: str) -> None: ...
+    async def create_run(self, scope: Scope, run_id: str) -> None: ...
 
-    def finish_run(
+    async def finish_run(
         self,
         scope: Scope,
         run_id: str,
@@ -69,17 +69,17 @@ class ScoutStore(Protocol):
         report's)."""
         ...
 
-    def seen_keys(self, scope: Scope) -> Mapping[str, str]: ...
+    async def seen_keys(self, scope: Scope) -> Mapping[str, str]: ...
 
-    def rejected_keys(self, scope: Scope) -> Mapping[str, str]: ...
+    async def rejected_keys(self, scope: Scope) -> Mapping[str, str]: ...
 
-    def list_runs(self, scope: Scope) -> tuple[ScoutReport, ...]: ...
+    async def list_runs(self, scope: Scope) -> tuple[ScoutReport, ...]: ...
 
-    def get_run(self, scope: Scope, run_id: str) -> ScoutReport | None: ...
+    async def get_run(self, scope: Scope, run_id: str) -> ScoutReport | None: ...
 
-    def list_proposals(self, scope: Scope, status: str | None = None) -> tuple[Proposal, ...]: ...
+    async def list_proposals(self, scope: Scope, status: str | None = None) -> tuple[Proposal, ...]: ...
 
-    def decide(
+    async def decide(
         self,
         scope: Scope,
         proposal_id: str,
@@ -87,6 +87,7 @@ class ScoutStore(Protocol):
         reason: str | None,
         actor: str,
         now: datetime,
+        *,
         expected_status: ProposalStatus | None = None,
     ) -> DecideOutcome:
         """Compare-and-set the proposal status inside one critical section.

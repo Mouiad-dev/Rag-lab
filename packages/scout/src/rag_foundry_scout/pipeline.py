@@ -44,7 +44,7 @@ async def run_scout(
         raise ValueError("scout_budget_required")
     started = clock()
     run_id = str(uuid.uuid4())
-    store.create_run(scope, run_id)
+    await store.create_run(scope, run_id)
     max_fetch = config.budget.max_fetched_items
     max_triaged = config.budget.max_llm_triaged_items
     max_proposals = config.budget.max_proposals
@@ -60,7 +60,7 @@ async def run_scout(
     run_budget = budget
     assert run_budget is not None or chat is None
 
-    def finish(stop: str) -> ScoutReport:
+    async def finish(stop: str) -> ScoutReport:
         spent = usage_usd
         if chat is not None and run_budget is not None:
             spent = run_budget.snapshot().spent_usd
@@ -107,7 +107,7 @@ async def run_scout(
             findings=tuple(findings),
             proposals=() if failed else tuple(proposals),  # a failed run stores none, so the report lists none
         )
-        store.finish_run(scope, run_id, report, render_markdown(report), tuple(findings), stored_proposals, seen)
+        await store.finish_run(scope, run_id, report, render_markdown(report), tuple(findings), stored_proposals, seen)
         return report
 
     try:
@@ -135,8 +135,8 @@ async def run_scout(
         dedup_result = await dedup(
             unique_candidates,
             catalogue,
-            store.seen_keys(scope),
-            store.rejected_keys(scope),
+            await store.seen_keys(scope),
+            await store.rejected_keys(scope),
             scope=scope,
             run_id=run_id,
             dry_run=dry_run,
@@ -212,9 +212,9 @@ async def run_scout(
                 await heartbeat()
     except asyncio.CancelledError:
         # Task or job-engine cancellation is a BaseException: close the run as cancelled, keep partial results.
-        finish("cancelled")
+        await finish("cancelled")
         raise
     except Exception:
-        finish("failed")
+        await finish("failed")
         raise
-    return finish(stop_reason)
+    return await finish(stop_reason)

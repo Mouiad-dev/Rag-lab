@@ -111,11 +111,11 @@ def test_happy_path_persists_cited_proposed_report_and_skips_duplicate() -> None
     report, store = go([item, item], [reply(item)])
     assert report.stop_reason == "completed"
     assert report.proposals[0].status == "proposed"
-    assert store.list_proposals(SCOPE)[0].claims[0].source_url == item.source.url
+    assert asyncio.run(store.list_proposals(SCOPE))[0].claims[0].source_url == item.source.url
     assert report.counts["near_dup_skipped"] == 1
     assert report.counts["duplicates"] == 1
     assert [f.outcome for f in report.findings] == ["triaged", "duplicate"]
-    assert len(store.list_proposals(SCOPE)) == 1
+    assert len(asyncio.run(store.list_proposals(SCOPE))) == 1
 
 
 def test_invalid_structured_reply_is_finding_and_billed_usage_counts() -> None:
@@ -123,7 +123,7 @@ def test_invalid_structured_reply_is_finding_and_billed_usage_counts() -> None:
     assert report.findings[0].outcome == "triage_invalid"
     assert report.usage.input_tokens > 0
     assert report.usage.output_tokens > 0
-    assert not store.list_proposals(SCOPE)
+    assert not asyncio.run(store.list_proposals(SCOPE))
 
 
 def test_invalid_but_billed_replies_count_toward_caps() -> None:
@@ -151,7 +151,7 @@ def test_invalid_reply_variants_are_triage_invalid(override) -> None:
     report, store = go([item], [reply(item, **override)])
     assert report.findings[0].outcome == "triage_invalid"
     assert report.proposals == ()
-    assert not store.list_proposals(SCOPE)
+    assert not asyncio.run(store.list_proposals(SCOPE))
     assert report.usage.output_tokens > 0
 
 
@@ -170,8 +170,8 @@ def test_dry_run_with_chat_keeps_proposals_only_in_report() -> None:
     report, store = go([item], [reply(item)], dry_run=True)
     assert report.dry_run is True
     assert len(report.proposals) == 1
-    assert store.list_proposals(SCOPE) == ()
-    assert dict(store.seen_keys(SCOPE)) == {}
+    assert asyncio.run(store.list_proposals(SCOPE)) == ()
+    assert dict(asyncio.run(store.seen_keys(SCOPE))) == {}
 
 
 def test_chat_without_budget_is_rejected_before_fetch() -> None:
@@ -304,14 +304,14 @@ def test_heartbeat_awaited_between_items_in_every_branch() -> None:
 
 def test_unexpected_error_finishes_run_as_failed_and_reraises() -> None:
     class BrokenStore(InMemoryScoutStore):
-        def seen_keys(self, scope):
+        async def seen_keys(self, scope):
             raise RuntimeError("store down")
 
     store = BrokenStore()
     with pytest.raises(RuntimeError, match="store down"):
         go([candidate()], [], store=store)
-    assert [r.stop_reason for r in store.list_runs(SCOPE)] == ["failed"]
-    assert store.list_proposals(SCOPE) == ()
+    assert [r.stop_reason for r in asyncio.run(store.list_runs(SCOPE))] == ["failed"]
+    assert asyncio.run(store.list_proposals(SCOPE)) == ()
 
 
 def test_failure_after_a_proposal_stores_no_proposals_or_seen_keys() -> None:
@@ -327,11 +327,11 @@ def test_failure_after_a_proposal_stores_no_proposals_or_seen_keys() -> None:
     store = InMemoryScoutStore()
     with pytest.raises(RuntimeError, match="worker lost"):
         go(items, [reply(i) for i in items], store=store, heartbeat=heartbeat)
-    (run,) = store.list_runs(SCOPE)
+    (run,) = asyncio.run(store.list_runs(SCOPE))
     assert run.stop_reason == "failed"
     assert run.proposals == ()
-    assert store.list_proposals(SCOPE) == ()
-    assert dict(store.seen_keys(SCOPE)) == {}
+    assert asyncio.run(store.list_proposals(SCOPE)) == ()
+    assert dict(asyncio.run(store.seen_keys(SCOPE))) == {}
 
 
 def test_task_cancellation_closes_the_run_as_cancelled_and_reraises() -> None:
@@ -347,9 +347,9 @@ def test_task_cancellation_closes_the_run_as_cancelled_and_reraises() -> None:
     store = InMemoryScoutStore()
     with pytest.raises(asyncio.CancelledError):
         go(items, [reply(i) for i in items], store=store, heartbeat=heartbeat)
-    (run,) = store.list_runs(SCOPE)
+    (run,) = asyncio.run(store.list_runs(SCOPE))
     assert run.stop_reason == "cancelled"
-    assert len(store.list_proposals(SCOPE)) == 1
+    assert len(asyncio.run(store.list_proposals(SCOPE))) == 1
 
 
 class Recorder:

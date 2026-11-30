@@ -38,7 +38,8 @@ def test_sparse_persistence_scope_and_immutability(tmp_path):
             async with db.sessionmaker() as session, session.begin():
                 await session.execute(
                     text(
-                        "TRUNCATE job_events, job_schedules, jobs, "
+                        "TRUNCATE scout_seen_keys, scout_proposals, scout_findings, scout_runs, "
+                        "job_events, job_schedules, jobs, "
                         "runtime_setting_overrides, response_cache_sources, response_cache_entries, "
                         "kg_spans, kg_facts, kg_entities, knowledge_graphs, "
                         "tree_edges, tree_nodes, summary_trees, "

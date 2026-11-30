@@ -56,7 +56,12 @@ def clean_jobs(migrated):
         db = create_database(_url())
         try:
             async with db.sessionmaker() as session, session.begin():
-                await session.execute(text("TRUNCATE job_events, job_schedules, jobs"))
+                await session.execute(
+                    text(
+                        "TRUNCATE scout_seen_keys, scout_proposals, scout_findings, scout_runs, "
+                        "job_events, job_schedules, jobs"
+                    )
+                )
         finally:
             await db.dispose()
 
@@ -121,7 +126,7 @@ async def test_schema_migration_and_scope_filtered_reads():
         assert await store.get(row.job_id, other_scope) is None
         async with db.sessionmaker() as session:
             result = await session.execute(text("SELECT version_num FROM alembic_version"))
-            assert result.scalar_one() == "0015_jobs"
+            assert result.scalar_one() == "0016_scout"
             tables = await session.execute(
                 text("""SELECT count(*) FROM information_schema.tables
                 WHERE table_schema=current_schema() AND table_name IN ('jobs','job_events','job_schedules')""")

@@ -61,7 +61,11 @@ async def _database():
 
 async def _clear(db):
     async with db.sessionmaker() as session, session.begin():
-        await session.execute(text("TRUNCATE job_events, job_schedules, jobs"))
+        await session.execute(
+            text(
+                "TRUNCATE scout_seen_keys, scout_proposals, scout_findings, scout_runs, job_events, job_schedules, jobs"
+            )
+        )
 
 
 @run
