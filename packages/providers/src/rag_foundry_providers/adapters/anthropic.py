@@ -221,7 +221,10 @@ class AnthropicChatModel:
 
     def _payload(self, request: ChatRequest, *, stream: bool) -> dict[str, Any]:
         if request.response_schema is not None:
-            check_schema_subset(request.response_schema)
+            try:
+                check_schema_subset(request.response_schema)
+            except ValueError as exc:
+                raise UnsupportedRequestError(f"profile '{self.profile.id}': response_schema {exc}") from None
         if request.temperature is not None:
             raise UnsupportedRequestError(
                 f"profile '{self.profile.id}': temperature is not accepted by this API version; omit it"
@@ -373,6 +376,8 @@ class AnthropicChatModel:
                     valid = False
                     value = None
                 if not valid:
+                    if billed is None:
+                        raise self._bad()  # unbilled reply: no usage to keep
                     raise ProviderCallError(self.profile.id, "invalid_structured_output", usage=billed)
         except ProviderCallError as exc:
             exc.usage = billed

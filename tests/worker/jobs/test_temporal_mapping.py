@@ -279,6 +279,8 @@ def test_describe_mapping_uses_pending_activity_attempt_and_failure_type() -> No
 
 
 def test_failure_type_accepts_decoded_application_error() -> None:
+    if temporal._TEMPORAL_ERROR is not None:
+        pytest.skip("temporalio optional extra is not installed")
     error = temporal.ApplicationError("failed", type="handler_failed")
     assert temporal._failure_type(error) == "handler_failed"
 
@@ -320,6 +322,9 @@ def test_closed_failed_workflow_maps_close_failure(error_code: str) -> None:
 
 
 def test_schedule_action_uses_required_sdk_fields_and_retry_policy() -> None:
+    if temporal._TEMPORAL_ERROR is not None:
+        pytest.skip("temporalio optional extra is not installed")
+
     class Payload(BaseModel):
         value: int
 

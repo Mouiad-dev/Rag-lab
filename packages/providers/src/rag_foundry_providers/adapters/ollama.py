@@ -253,7 +253,10 @@ class OllamaChatModel:
 
     def _payload(self, request: ChatRequest, *, stream: bool) -> dict[str, Any]:
         if request.response_schema is not None:
-            check_schema_subset(request.response_schema)
+            try:
+                check_schema_subset(request.response_schema)
+            except ValueError as exc:
+                raise UnsupportedRequestError(f"profile '{self.profile.id}': response_schema {exc}") from None
         options: dict[str, Any] = {}
         if self.profile.capabilities.context_window is not None:
             options["num_ctx"] = self.profile.capabilities.context_window

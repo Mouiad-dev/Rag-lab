@@ -201,6 +201,47 @@ def test_anthropic_refusal_without_usage_is_bad_response(monkeypatch):
     assert exc.value.reason == "bad_response"
 
 
+def test_anthropic_invalid_json_without_usage_is_bad_response(monkeypatch):
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key")
+
+    def handler(request):
+        return httpx.Response(200, json={"content": [{"type": "text", "text": "{"}], "stop_reason": "end_turn"})
+
+    model = AnthropicChatModel(_structured(anthropic_haiku_profile()), transport=httpx.MockTransport(handler))
+    with pytest.raises(ProviderCallError) as exc:
+        asyncio.run(model.complete(_request()))
+    assert exc.value.reason == "bad_response"
+    assert exc.value.usage is None
+
+
+@pytest.mark.parametrize("adapter", ["ollama", "anthropic"])
+def test_out_of_subset_schema_is_unsupported_request_before_any_call(adapter, monkeypatch):
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key")
+    calls = []
+
+    def handler(request):
+        calls.append(request)
+        return httpx.Response(200, json={})
+
+    transport = httpx.MockTransport(handler)
+    if adapter == "ollama":
+        model = OllamaChatModel(_structured(ollama_chat_profile()), api_base="http://ollama.test", transport=transport)
+    else:
+        model = AnthropicChatModel(_structured(anthropic_haiku_profile()), transport=transport)
+    bad = ChatRequest(
+        messages=(ChatMessage(role="user", content="x"),),
+        response_schema={
+            "type": "object",
+            "properties": {"a": {"type": "string", "maxLength": 5}},
+            "required": ["a"],
+            "additionalProperties": False,
+        },
+    )
+    with pytest.raises(UnsupportedRequestError):
+        asyncio.run(model.complete(bad))
+    assert calls == []
+
+
 async def _test_ollama_schema_and_invalid_outputs_have_usage():
     captured = []
     reply = {
