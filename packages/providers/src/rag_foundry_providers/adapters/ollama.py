@@ -19,7 +19,13 @@ from rag_foundry_providers.adapters._ollama_http import (
     status_error,
 )
 from rag_foundry_providers.capabilities import Capabilities, Capability, ModelKind, ModelProfile
-from rag_foundry_providers.errors import CapabilityProblem, MissingCapabilityError, ProviderCallError, ProviderError
+from rag_foundry_providers.errors import (
+    CapabilityProblem,
+    MissingCapabilityError,
+    ProviderCallError,
+    ProviderError,
+    UnsupportedRequestError,
+)
 from rag_foundry_providers.messages import (
     ChatChunk,
     ChatRequest,
@@ -30,6 +36,7 @@ from rag_foundry_providers.messages import (
     TokenLogprob,
 )
 from rag_foundry_providers.ports import check_chat_request
+from rag_foundry_providers.structured import check_schema_subset, validate_instance
 from rag_foundry_providers.usage import (
     Clock,
     Operation,
@@ -223,8 +230,7 @@ class OllamaChatModel:
     """ChatModel on Ollama `POST /api/chat` (complete and NDJSON stream). No retries.
 
     Sends `think: false` (documented in api.md) so thinking text is never returned as the answer,
-    and `options.num_ctx` from the profile. Never sends `tools` or `format`; the constructor refuses
-    profiles that declare tool_calling, structured_output or vision.
+    and `options.num_ctx` from the profile. Structured requests use the API `format` schema field.
     """
 
     def __init__(
@@ -236,11 +242,7 @@ class OllamaChatModel:
         transport: Any = None,
         clock: Clock = time.perf_counter,
     ) -> None:
-        unsupported = [
-            name
-            for name in ("tool_calling", "structured_output", "vision")
-            if getattr(profile.capabilities, name) is True
-        ]
+        unsupported = [name for name in ("tool_calling", "vision") if getattr(profile.capabilities, name) is True]
         if unsupported:
             raise ProviderError(f"OllamaChatModel does not implement {unsupported} (profile '{profile.id}')")
         self.profile = profile
@@ -250,6 +252,8 @@ class OllamaChatModel:
         self._clock = clock
 
     def _payload(self, request: ChatRequest, *, stream: bool) -> dict[str, Any]:
+        if request.response_schema is not None:
+            check_schema_subset(request.response_schema)
         options: dict[str, Any] = {}
         if self.profile.capabilities.context_window is not None:
             options["num_ctx"] = self.profile.capabilities.context_window
@@ -265,6 +269,8 @@ class OllamaChatModel:
         }
         if options:
             payload["options"] = options
+        if request.response_schema is not None:
+            payload["format"] = request.response_schema
         return payload
 
     def _bad(self) -> ProviderCallError:
@@ -330,14 +336,27 @@ class OllamaChatModel:
             raise self._bad()
         text = self._content(body)
         finish = self._finish(body)
+        usage = self._usage(body, request, text, Operation.CHAT, start)
+        if request.response_schema is not None:
+            try:
+                value = json.loads(text, parse_constant=lambda _: (_ for _ in ()).throw(ValueError()))
+                valid = isinstance(value, dict) and validate_instance(request.response_schema, value)
+            except (ValueError, RecursionError):
+                valid = False
+                value = None
+            if not valid:
+                raise ProviderCallError(self.profile.id, "invalid_structured_output", usage=usage)
+            return ChatResult(text=text, structured=value, finish_reason=finish, usage=usage)
         return ChatResult(
             text=text,
             finish_reason=finish,
-            usage=self._usage(body, request, text, Operation.CHAT, start),
+            usage=usage,
         )
 
     async def stream(self, request: ChatRequest) -> AsyncIterator[ChatChunk]:
         check_chat_request(self.profile, request, streaming=True)
+        if request.response_schema is not None:
+            raise UnsupportedRequestError("structured output is not supported on streaming requests")
         httpx = load_httpx()
         start = self._clock()
         pid = self.profile.id

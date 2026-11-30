@@ -19,6 +19,12 @@ RERANK_SYSTEM_V1 = (
     "most relevant first."
 )
 RERANK_SYSTEM_V1_SHA256 = hashlib.sha256(RERANK_SYSTEM_V1.encode("utf-8")).hexdigest()
+RERANK_SCHEMA = {
+    "type": "object",
+    "properties": {"ranking": {"type": "array", "items": {"type": "string"}}},
+    "required": ["ranking"],
+    "additionalProperties": False,
+}
 REJECT_REASONS = ("invalid_model_output", "invalid_ranking", "unknown_id", "duplicate_id", "empty_ranking")
 
 
@@ -70,12 +76,7 @@ class LlmListwiseReranker:
                 for label, hit in zip(labels, result.hits, strict=True)
             ],
         }
-        schema = {
-            "type": "object",
-            "properties": {"ranking": {"type": "array", "items": {"type": "string"}}},
-            "required": ["ranking"],
-            "additionalProperties": False,
-        }
+        schema = RERANK_SCHEMA
         try:
             data, chat_result = await call_json(
                 chat,

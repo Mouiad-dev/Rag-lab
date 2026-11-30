@@ -12,7 +12,7 @@ from decimal import Decimal
 from typing import Any
 
 from rag_foundry_providers.capabilities import Capability, ModelKind, ModelProfile
-from rag_foundry_providers.errors import MissingCapabilityError
+from rag_foundry_providers.errors import MissingCapabilityError, ProviderCallError
 from rag_foundry_providers.messages import (
     ChatMessage,
     ChatRequest,
@@ -26,7 +26,12 @@ from rag_foundry_providers.usage import Operation, TokenSource, Usage
 
 _ARABIC = "مرحبا بالعالم"
 _TOOL = ToolSpec(name="lookup", description="Look something up.", parameters_schema={"type": "object"})
-_SCHEMA: dict[str, Any] = {"type": "object", "properties": {"answer": {"type": "string"}}}
+_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "properties": {"answer": {"type": "string"}},
+    "required": ["answer"],
+    "additionalProperties": False,
+}
 
 
 def _req(text: str = "hello world", **kwargs: Any) -> ChatRequest:
@@ -148,6 +153,13 @@ async def check_chat_structured(model: Any) -> None:
     _check_usage(result.usage, model.profile, Operation.CHAT)
     if not isinstance(result.structured, dict):
         _fail("structured output declared but result.structured is not a dict")
+    try:
+        await model.complete(_req(response_schema=_SCHEMA))
+    except ProviderCallError as exc:
+        if exc.reason != "invalid_structured_output" or exc.usage is None:
+            _fail("schema-violating structured reply must raise invalid_structured_output with usage")
+    else:
+        _fail("schema-violating structured reply did not raise invalid_structured_output")
 
 
 CHAT_CHECKS: tuple[Callable[[Any], Awaitable[None]], ...] = (

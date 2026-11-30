@@ -157,8 +157,6 @@ def test_invalid_values_and_dates():
     async def check():
         choices = ()
         for payload in (
-            {**NULLS, "document_refs": []},
-            {**NULLS, "media_types": []},
             {**NULLS, "created_from": "2025-03-02", "created_to": "2025-03-01"},
             {**NULLS, "created_from": "\u0662\u0660\u0662\u0665-01-01"},
         ):

@@ -12,6 +12,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from rag_foundry_domain.documents import MediaType
 from rag_foundry_domain.errors import QueryTransformError
 from rag_foundry_providers.messages import ChatMessage, ChatRequest
+from rag_foundry_providers.structured import complete_structured_or_invalid
 from rag_foundry_providers.usage import Usage
 from rag_foundry_techniques import Fidelity, PluginKind, PluginManifest, RetrievalResult
 
@@ -28,10 +29,11 @@ SELF_QUERY_PROMPT_SHA256 = hashlib.sha256(SELF_QUERY_SYSTEM_V1.encode("utf-8")).
 FILTER_SCHEMA = {
     "type": "object",
     "properties": {
-        "document_refs": {"type": ["array", "null"], "items": {"type": "string"}},
-        "media_types": {"type": ["array", "null"], "items": {"type": "string"}},
-        "created_from": {"type": ["string", "null"]},
-        "created_to": {"type": ["string", "null"]},
+        # Not set is an empty array / empty string (the subset has no nullable types); null is still accepted.
+        "document_refs": {"type": "array", "items": {"type": "string"}},
+        "media_types": {"type": "array", "items": {"type": "string"}},
+        "created_from": {"type": "string"},
+        "created_to": {"type": "string"},
     },
     "required": ["document_refs", "media_types", "created_from", "created_to"],
     "additionalProperties": False,
@@ -105,7 +107,7 @@ class SelfQuery:
             temperature=self.config.temperature,
             response_schema=FILTER_SCHEMA if chat.profile.capabilities.structured_output is True else None,
         )
-        result = await chat.complete(request)
+        result = await complete_structured_or_invalid(chat, request)
         raw = result.text[:500]
 
         def fail(code: str) -> SelfQueryResult:
@@ -130,6 +132,8 @@ class SelfQuery:
             return fail("unknown_filter_field")
         if set(data) != allowed:
             return fail("invalid_model_output")
+        # Empty array / empty string is the schema encoding of "not set" and behaves like null.
+        data = {k: (None if v == [] or v == "" else v) for k, v in data.items()}
         for key in allowed:
             value = data[key]
             values = value if isinstance(value, list) else (value,)

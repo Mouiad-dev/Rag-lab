@@ -77,11 +77,13 @@ _SCHEMA = {
                 "properties": {
                     "subject": {"type": "string"},
                     "predicate": {"type": "string"},
+                    # Empty string means "not set" (object for a property fact, value for a relation fact).
+                    # Integer literals are sent as digit strings; _literal parses them.
                     "object": {"type": "string"},
-                    "value": {"type": ["string", "integer"]},
+                    "value": {"type": "string"},
                     "quote": {"type": "string"},
                 },
-                "required": ["subject", "predicate", "quote"],
+                "required": ["subject", "predicate", "object", "value", "quote"],
                 "additionalProperties": False,
             },
         },
@@ -312,6 +314,10 @@ class KagGraphBuilder:
             if not isinstance(item, dict):
                 raise _Invalid("invalid_shape")
             obj, value = item.get("object"), item.get("value")
+            if obj == "":
+                obj = None
+            if value == "":
+                value = None
             if obj is not None:
                 obj = _text(obj, 500)
             if value is not None and (isinstance(value, bool) or not isinstance(value, (str, int))):

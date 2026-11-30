@@ -377,7 +377,7 @@ class MultiSourceWorkflow:
                         ctx.chat,
                         system=ROUTE_SYSTEM_V1,
                         payload=payload,
-                        schema=_ROUTE_SCHEMA,
+                        schema=None,  # polymorphic shape outside the structured subset; checked in code
                         max_output_tokens=cfg.route_tokens,
                         temperature=cfg.temperature,
                     )

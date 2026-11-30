@@ -201,7 +201,7 @@ class KagRetriever:
                 self._chat,
                 system=system,
                 payload=payload,
-                schema=_PLAN_SCHEMA,
+                schema=None,  # polymorphic shape outside the structured subset; checked in code
                 max_output_tokens=self.config.max_output_tokens,
                 temperature=self.config.temperature,
             )

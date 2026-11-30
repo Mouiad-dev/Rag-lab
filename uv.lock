@@ -24,6 +24,7 @@ members = [
     "rag-foundry-ingestion",
     "rag-foundry-providers",
     "rag-foundry-sandbox",
+    "rag-foundry-scout",
     "rag-foundry-storage",
     "rag-foundry-techniques",
     "rag-foundry-tools",
@@ -46,6 +47,7 @@ dev = [
     { name = "rag-foundry-ingestion", extras = ["html", "pdf"], editable = "packages/ingestion" },
     { name = "rag-foundry-providers", extras = ["ollama"], editable = "packages/providers" },
     { name = "rag-foundry-sandbox", editable = "packages/sandbox" },
+    { name = "rag-foundry-scout", editable = "packages/scout" },
     { name = "rag-foundry-storage", extras = ["sql"], editable = "packages/storage" },
     { name = "rag-foundry-techniques", editable = "packages/techniques" },
     { name = "rag-foundry-tools", editable = "packages/tools" },
@@ -2159,6 +2161,25 @@ dependencies = [
 requires-dist = [
     { name = "pydantic", specifier = ">=2.14.2" },
     { name = "rag-foundry-domain", editable = "packages/domain" },
+]
+
+[[package]]
+name = "rag-foundry-scout"
+version = "0.0.0"
+source = { editable = "packages/scout" }
+dependencies = [
+    { name = "pydantic" },
+    { name = "rag-foundry-domain" },
+    { name = "rag-foundry-providers" },
+    { name = "rag-foundry-techniques" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "pydantic", specifier = ">=2.14.2" },
+    { name = "rag-foundry-domain", editable = "packages/domain" },
+    { name = "rag-foundry-providers", editable = "packages/providers" },
+    { name = "rag-foundry-techniques", editable = "packages/techniques" },
 ]
 
 [[package]]

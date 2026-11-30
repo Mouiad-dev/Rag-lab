@@ -379,7 +379,7 @@ def test_full_stream_closes_response() -> None:
 
 def test_constructor_refuses_unsupported_capabilities() -> None:
     base = ollama_chat_profile()
-    for field in ("tool_calling", "structured_output", "vision"):
+    for field in ("tool_calling", "vision"):  # structured_output is implemented since P8.5-03b
         caps = base.capabilities.model_copy(update={field: True})
         profile = base.model_copy(update={"capabilities": caps})
         with pytest.raises(ProviderError, match=field):

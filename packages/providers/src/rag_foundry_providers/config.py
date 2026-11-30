@@ -33,11 +33,11 @@ AdapterName = Literal["fake", "ollama", "anthropic", "openai_compatible"]
 StageName = Literal["generator", "embedder", "reranker", "query_transform", "judge", "chunk_llm", "scout"]
 
 # Capabilities each adapter actually implements. A profile may not declare a flag True that its adapter lacks.
-# In P2.4 no adapter implements tool calling, structured output or vision.
+# Adapters that implement each gated capability.
 _IMPLEMENTED: dict[str, frozenset[str]] = {
     "fake": frozenset(),
-    "ollama": frozenset(),
-    "anthropic": frozenset(),
+    "ollama": frozenset({"structured_output"}),
+    "anthropic": frozenset({"structured_output"}),
     "openai_compatible": frozenset(),
 }
 _GATED_FLAGS = ("tool_calling", "structured_output", "vision")

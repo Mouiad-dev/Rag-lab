@@ -8,6 +8,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
 from rag_foundry_providers.messages import ChatMessage, ChatRequest
+from rag_foundry_providers.structured import complete_structured_or_invalid
 from rag_foundry_providers.usage import Usage
 
 from .dataset import KEY, _reject_constant, _unique_object, canonical_json
@@ -173,7 +174,7 @@ class LlmJudge:
             "type": "object",
             "properties": {
                 "label": {"type": "string", "enum": list(self.rubric.labels)},
-                "reason": {"type": "string", "maxLength": 500},
+                "reason": {"type": "string"},
             },
             "required": ["label", "reason"],
             "additionalProperties": False,
@@ -225,7 +226,7 @@ class LlmJudge:
             text = "".join(pieces)
             usage = tuple(usages)
         else:
-            result = await chat.complete(request)
+            result = await complete_structured_or_invalid(chat, request)
             text = result.text
             structured = result.structured
             length_cut = result.finish_reason == "length"

@@ -73,10 +73,11 @@ AGENT_SCHEMA = {
     "type": "object",
     "properties": {
         "action": {"type": "string", "enum": ["search", "answer", "abstain"]},
+        # tool and query are empty strings unless action is "search" (the subset has no optional properties).
         "tool": {"type": "string"},
         "query": {"type": "string"},
     },
-    "required": ["action"],
+    "required": ["action", "tool", "query"],
     "additionalProperties": False,
 }
 _MAX_QUERY_CHARS = 300
@@ -146,7 +147,10 @@ def _parse_action(data: Any, allowed: set[str]) -> tuple[str, str | None, str | 
         return None
     action = data.get("action")
     if action in ("answer", "abstain"):
-        return (action, None, None) if set(data) == {"action"} else None
+        extras = set(data) - {"action"}
+        if all(k in ("tool", "query") and data[k] == "" for k in extras):
+            return action, None, None
+        return None
     if action != "search" or set(data) != {"action", "tool", "query"}:
         return None
     tool, query = data["tool"], data["query"]

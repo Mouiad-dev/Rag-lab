@@ -12,6 +12,10 @@ class ProviderError(Exception):
     """Base class for provider errors."""
 
 
+class UnsupportedRequestError(ProviderError):
+    """The request cannot be sent to this model as asked. Raised before any HTTP call."""
+
+
 class UnknownProfileError(ProviderError):
     """A profile ID is not registered."""
 
@@ -134,6 +138,7 @@ ProviderCallReason = Literal[
     "overloaded",
     "server_error",
     "invalid_request",
+    "invalid_structured_output",
     "refused",
 ]
 

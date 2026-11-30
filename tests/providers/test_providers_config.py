@@ -191,6 +191,9 @@ def test_stage_target_must_exist():
 def test_unimplemented_capability_true_rejected(flag, index):
     d = base()
     d["profiles"][index]["capabilities"][flag] = True
+    if flag == "structured_output" and index in (1, 3):  # ollama and anthropic implement it since P8.5-03b
+        parse_providers_config(d)
+        return
     assert f"profiles.{index}.capabilities.{flag}" in locations(bad(d))
 
 

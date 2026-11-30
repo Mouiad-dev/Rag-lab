@@ -10,6 +10,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field
 from rag_foundry_domain.errors import QueryTransformError
 from rag_foundry_providers.messages import ChatMessage, ChatRequest, ChatResult
+from rag_foundry_providers.structured import complete_structured_or_invalid
 from rag_foundry_providers.usage import Usage
 from rag_foundry_techniques import RetrievalResult
 
@@ -74,7 +75,7 @@ async def call_json(chat, *, system, payload, schema, max_output_tokens, tempera
         temperature=temperature,
         response_schema=schema if chat.profile.capabilities.structured_output is True else None,
     )
-    result = await chat.complete(request)
+    result = await complete_structured_or_invalid(chat, request)
     from rag_foundry_chunking.model_based import parse_json_object
 
     data = result.structured if result.structured is not None else parse_json_object(result.text)

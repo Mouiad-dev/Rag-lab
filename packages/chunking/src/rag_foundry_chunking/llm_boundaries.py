@@ -12,6 +12,7 @@ from rag_foundry_domain.errors import PromptError
 from rag_foundry_domain.prompts import validate_loaded
 from rag_foundry_providers.capabilities import ModelKind
 from rag_foundry_providers.messages import ChatMessage, ChatRequest
+from rag_foundry_providers.structured import complete_structured_or_invalid
 from rag_foundry_techniques import ChunkInput, Fidelity, PluginKind, PluginManifest
 
 from rag_foundry_chunking.model_based import (
@@ -154,7 +155,7 @@ class LlmBoundaryChunker:
                     temperature=self.config.temperature,
                     response_schema=BREAKS_SCHEMA if ctx.chat.profile.capabilities.structured_output is True else None,
                 )
-                result = await ctx.chat.complete(request)
+                result = await complete_structured_or_invalid(ctx.chat, request)
                 calls += 1
                 usage.append(result.usage)
                 raw_responses.append(

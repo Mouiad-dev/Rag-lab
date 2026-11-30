@@ -210,7 +210,7 @@ async def plan_sql(
                 chat,
                 system=SQL_PLAN_SYSTEM_V1,
                 payload=payload,
-                schema=_PLAN_SCHEMA,
+                schema=None,  # polymorphic shape outside the structured subset; checked in code
                 max_output_tokens=plan_tokens,
                 temperature=temperature,
             )

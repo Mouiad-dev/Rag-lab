@@ -1,11 +1,11 @@
 {
-  "_note": "Illustrative design contract for ADR-0003, not an executable config yet. Schedule (Mon 06:00 UTC), USD 2 cap per run and enabled-by-default confirmed by the maintainer on 2026-10-26. propose_only = writes a report and proposed entries; never edits the catalogue, plan or code.",
+  "_note": "Loaded by load_scout_config. Schedule (Mon 06:00 UTC), USD 2 cap per run and enabled-by-default confirmed by the maintainer on 2026-10-26. propose_only = writes a report and proposed entries; never edits the catalogue, plan or code.",
   "schema_version": 1,
   "enabled": true,
   "schedule_cron": "0 6 * * 1",
   "timezone": "UTC",
   "mode": "propose_only",
-  "model_profile": "claude-opus",
+  "model_profile": "local-chat",
   "triage_model_profile": null,
   "fallback_without_model": "keyword_digest",
   "budget": {

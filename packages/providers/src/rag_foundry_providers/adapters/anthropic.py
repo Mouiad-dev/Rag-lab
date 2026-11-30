@@ -43,9 +43,15 @@ from rag_foundry_providers.adapters._anthropic_http import (
 )
 from rag_foundry_providers.adapters._ollama_http import load_httpx, map_http_error
 from rag_foundry_providers.capabilities import Capabilities, ModelKind, ModelProfile
-from rag_foundry_providers.errors import ProviderCallError, ProviderCallReason, ProviderError
+from rag_foundry_providers.errors import (
+    ProviderCallError,
+    ProviderCallReason,
+    ProviderError,
+    UnsupportedRequestError,
+)
 from rag_foundry_providers.messages import ChatChunk, ChatRequest, ChatResult
 from rag_foundry_providers.ports import check_chat_request
+from rag_foundry_providers.structured import check_schema_subset, validate_instance
 from rag_foundry_providers.usage import (
     Clock,
     Operation,
@@ -142,10 +148,6 @@ def anthropic_sonnet_profile(id: str = "anthropic-sonnet") -> ModelProfile:
     return anthropic_chat_profile(id, SONNET_MODEL)
 
 
-class UnsupportedRequestError(ProviderError):
-    """The request cannot be sent to this model as asked. Raised before any HTTP call."""
-
-
 # Error event / body types from https://platform.claude.com/docs/en/api/errors (retrieved 2026-11-02).
 _ERROR_TYPE_REASON: dict[str, ProviderCallReason] = {
     "invalid_request_error": "invalid_request",
@@ -189,11 +191,7 @@ class AnthropicChatModel:
         transport: Any = None,
         clock: Clock = time.perf_counter,
     ) -> None:
-        unsupported = [
-            name
-            for name in ("tool_calling", "structured_output", "vision")
-            if getattr(profile.capabilities, name) is True
-        ]
+        unsupported = [name for name in ("tool_calling", "vision") if getattr(profile.capabilities, name) is True]
         if unsupported:
             raise ProviderError(f"AnthropicChatModel does not implement {unsupported} (profile '{profile.id}')")
         if default_max_tokens is not None and default_max_tokens <= 0:
@@ -222,6 +220,8 @@ class AnthropicChatModel:
         return ProviderCallError(self.profile.id, "bad_response")
 
     def _payload(self, request: ChatRequest, *, stream: bool) -> dict[str, Any]:
+        if request.response_schema is not None:
+            check_schema_subset(request.response_schema)
         if request.temperature is not None:
             raise UnsupportedRequestError(
                 f"profile '{self.profile.id}': temperature is not accepted by this API version; omit it"
@@ -254,6 +254,8 @@ class AnthropicChatModel:
                 payload["system"] = system_text
         if self._info is not None:
             payload["thinking"] = dict(self._info.thinking)
+        if request.response_schema is not None:
+            payload["output_config"] = {"format": {"type": "json_schema", "schema": request.response_schema}}
         if stream:
             payload["stream"] = True
         return payload
@@ -343,6 +345,10 @@ class AnthropicChatModel:
         # Build usage first: a billed 200 that fails below (refusal, tool_use, ...) carries it on the error.
         billed = self._try_usage(body.get("usage"), Operation.CHAT, start)
         try:
+            if request.response_schema is not None and body.get("stop_reason") in ("refusal", "max_tokens"):
+                if billed is None:
+                    raise self._bad()
+                raise ProviderCallError(self.profile.id, "invalid_structured_output", usage=billed)
             content = body.get("content")
             if not isinstance(content, list):
                 raise self._bad()
@@ -359,12 +365,22 @@ class AnthropicChatModel:
                 else:  # tool_use, server tool blocks, unknown: tools are off
                     raise self._bad()
             finish = self._finish(body.get("stop_reason"))
+            if request.response_schema is not None:
+                try:
+                    value = json.loads("".join(parts), parse_constant=lambda _: (_ for _ in ()).throw(ValueError()))
+                    valid = isinstance(value, dict) and validate_instance(request.response_schema, value)
+                except (ValueError, RecursionError):
+                    valid = False
+                    value = None
+                if not valid:
+                    raise ProviderCallError(self.profile.id, "invalid_structured_output", usage=billed)
         except ProviderCallError as exc:
             exc.usage = billed
             raise
         if billed is None:
             raise self._bad()
-        return ChatResult(text="".join(parts), finish_reason=finish, usage=billed)
+        structured = value if request.response_schema is not None else None
+        return ChatResult(text="".join(parts), structured=structured, finish_reason=finish, usage=billed)
 
     def _error_event(self, obj: dict[str, Any]) -> ProviderCallError:
         err = obj.get("error")
@@ -374,6 +390,8 @@ class AnthropicChatModel:
 
     async def stream(self, request: ChatRequest) -> AsyncIterator[ChatChunk]:
         check_chat_request(self.profile, request, streaming=True)
+        if request.response_schema is not None:
+            raise UnsupportedRequestError("structured output is not supported on streaming requests")
         payload = self._payload(request, stream=True)
         httpx = load_httpx()
         start = self._clock()

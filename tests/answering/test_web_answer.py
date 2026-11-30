@@ -186,10 +186,7 @@ def test_invalid_json_and_explicit_abstention():
 
 @pytest.mark.parametrize(
     "response",
-    (
-        '{"sentences":[],"abstain":true}',
-        '{"sentences":[],"unexpected":true}',
-    ),
+    ('{"sentences":[],"unexpected":true}',),
 )
 def test_invalid_top_level_reply_keys_abstain_as_invalid_model_output(response):
     answer = asyncio.run(
@@ -328,3 +325,10 @@ def test_arabic_question_and_snippet_round_trip():
     assert payload["question"] == question
     assert payload["sources"][0]["snippet"] == snippet
     assert answer.sentences[0].text == sentence
+
+
+def test_schema_mode_abstain_shape_is_explicit_abstention():
+    supplied = build_sources((_result(1, snippet="support"),))
+    both = asyncio.run(WebAnswerGenerator().answer("question", supplied, chat=_chat('{"sentences":[],"abstain":true}')))
+    assert both.status == "abstained"
+    assert both.reason == "no_supported_web_answer"

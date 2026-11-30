@@ -5,7 +5,9 @@ No network, no keys, no randomness, no wall-clock time. Token counts are
 built here is marked `TokenSource.ESTIMATED`.
 """
 
+import copy
 import hashlib
+import json
 import math
 import re
 import struct
@@ -14,7 +16,12 @@ from decimal import Decimal
 from typing import Literal
 
 from rag_foundry_providers.capabilities import Capabilities, Capability, ModelKind, ModelProfile
-from rag_foundry_providers.errors import CapabilityProblem, MissingCapabilityError
+from rag_foundry_providers.errors import (
+    CapabilityProblem,
+    MissingCapabilityError,
+    ProviderCallError,
+    UnsupportedRequestError,
+)
 from rag_foundry_providers.messages import (
     ChatChunk,
     ChatRequest,
@@ -27,6 +34,7 @@ from rag_foundry_providers.messages import (
     TokenLogprob,
 )
 from rag_foundry_providers.ports import check_chat_request
+from rag_foundry_providers.structured import check_schema_subset, validate_instance
 from rag_foundry_providers.usage import (
     Clock,
     Operation,
@@ -175,6 +183,47 @@ class FakeChatModel:
             self.profile, Operation.CHAT_STREAM, self._input_tokens(request), _tokens(text), self._clock, start
         )
         yield ChatChunk(delta=pieces[-1], usage=usage)
+
+
+class ScriptedStructuredChat(FakeChatModel):
+    """Fake structured-output adapter that consumes scripted dictionaries in order.
+
+    String entries deliberately represent malformed JSON. Ordinary requests retain the
+    deterministic FakeChatModel behavior and do not consume the script.
+    """
+
+    def __init__(
+        self, profile: ModelProfile, responses: Sequence[dict[str, object] | str], *, clock: Clock | None = None
+    ) -> None:
+        if profile.declared(Capability.STRUCTURED_OUTPUT) is not True:
+            raise ValueError("profile must declare structured_output")
+        super().__init__(profile, clock=clock)
+        self._responses = tuple(responses)
+        self._response_index = 0
+
+    async def complete(self, request: ChatRequest) -> ChatResult:
+        check_chat_request(self.profile, request, streaming=False)
+        if request.response_schema is None:
+            return await super().complete(request)
+        check_schema_subset(request.response_schema)
+        start = self._clock()
+        if self._response_index >= len(self._responses):
+            raise RuntimeError("structured response script exhausted")
+        response = self._responses[self._response_index]
+        self._response_index += 1
+        text = response if isinstance(response, str) else json.dumps(response, separators=(",", ":"))
+        usage = _usage(self.profile, Operation.CHAT, self._input_tokens(request), _tokens(text), self._clock, start)
+        valid = isinstance(response, dict) and validate_instance(request.response_schema, response)
+        if not valid:
+            raise ProviderCallError(self.profile.id, "invalid_structured_output", usage=usage)
+        return ChatResult(text=text, structured=copy.deepcopy(response), finish_reason="stop", usage=usage)
+
+    async def stream(self, request: ChatRequest) -> AsyncIterator[ChatChunk]:
+        check_chat_request(self.profile, request, streaming=True)
+        if request.response_schema is not None:
+            raise UnsupportedRequestError("structured output is not supported on streaming requests")
+        async for chunk in super().stream(request):
+            yield chunk
 
 
 class FakeEmbeddingModel:

@@ -114,7 +114,8 @@ BRIDGE_SCHEMA = {
         "passage": {"type": "string"},
         "answer": {"type": "string"},
     },
-    "required": ["found"],
+    # passage and answer are empty strings when found is false (the subset has no optional properties).
+    "required": ["found", "passage", "answer"],
     "additionalProperties": False,
 }
 _PLACEHOLDER = re.compile(r"\{(h[1-9][0-9]?)\}", re.ASCII)
@@ -396,7 +397,9 @@ class MultiHopRetrievalWorkflow:
                             raise
                         invalid = True
                     else:
-                        if data.get("found") is False and set(data) == {"found"}:
+                        if data.get("found") is False and all(
+                            k in ("passage", "answer") and data[k] == "" for k in set(data) - {"found"}
+                        ):
                             pass
                         else:
                             found_ = _bridge_span(data, top, cfg.bridge_max_chars)

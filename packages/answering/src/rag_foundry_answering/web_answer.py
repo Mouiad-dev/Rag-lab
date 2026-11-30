@@ -39,6 +39,7 @@ WEB_ANSWER_SCHEMA = {
         },
         "abstain": {"type": "boolean"},
     },
+    "required": ["sentences", "abstain"],
     "additionalProperties": False,
 }
 
@@ -157,6 +158,13 @@ class WebAnswerGenerator:
                 raise
             return self._abstain("invalid_model_output")
 
+        # Schema-mode replies carry both keys (the subset has no optional properties): abstain true with no
+        # sentences, or abstain false with the sentences. Reduce them to the one-key text-mode shapes.
+        if isinstance(data, dict) and set(data) == {"sentences", "abstain"}:
+            if data["abstain"] is True and data["sentences"] == []:
+                data = {"abstain": True}
+            elif data["abstain"] is False:
+                data = {"sentences": data["sentences"]}
         if (
             not isinstance(data, dict)
             or set(data) - {"sentences", "abstain"}
