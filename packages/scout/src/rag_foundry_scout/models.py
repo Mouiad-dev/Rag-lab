@@ -90,6 +90,7 @@ class Finding(_Frozen):
     nearest_ids: tuple[str, ...] = ()
     duplicate_of: str | None = None
     keys: tuple[str, ...] = ()
+    keyword_score: int = Field(default=0, ge=0)
 
 
 class ProposalDraft(_Frozen):
@@ -156,6 +157,7 @@ class ScoutReport(_Frozen):
     finished_at: datetime
     stop_reason: str
     counts: dict[str, int]
+    caps: dict[str, str | int] = Field(default_factory=dict)
     usage: ScoutUsage
     findings: tuple[Finding, ...] = ()
     proposals: tuple[Proposal, ...] = ()
