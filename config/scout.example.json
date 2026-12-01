@@ -1,5 +1,5 @@
 {
-  "_note": "Loaded by load_scout_config. Schedule (Mon 06:00 UTC), USD 2 cap per run and enabled-by-default confirmed by the maintainer on 2026-10-26. propose_only = writes a report and proposed entries; never edits the catalogue, plan or code.",
+  "_note": "Loaded by load_scout_config. Schedule (Mon 06:00 UTC), USD 2 cap per run and enabled-by-default confirmed by the maintainer on 2026-10-26. The schedule is seeded by the worker unless RAG_FOUNDRY_SCOUT_SCHEDULE=0 (owner D-SCHEDULE 2026-11-30), and only once RAG_FOUNDRY_SCOUT_CONFIG is set. Default triage profile is local-chat (Ollama, no keys); the paid anthropic-haiku profile is opt-in. propose_only = writes a report and proposed entries; never edits the catalogue, plan or code.",
   "schema_version": 1,
   "enabled": true,
   "schedule_cron": "0 6 * * 1",

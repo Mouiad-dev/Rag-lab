@@ -1,7 +1,7 @@
 # ADR-0003: In-app Tech Scout
 
 Date: 2026-10-26
-Status: accepted (implementation at roadmap P8.5; schedule and budget defaults need user confirmation)
+Status: accepted (implemented at roadmap P8.5; schedule and budget defaults confirmed by the owner on 2026-11-30, see Implementation (P8.5))
 
 ## Context
 Retrieval and knowledge techniques change quickly. Users want the app to notice new techniques weekly, compare them with the catalogue and roadmap, and propose additions, without an agent changing the plan or code on its own.
@@ -30,3 +30,26 @@ Retrieval and knowledge techniques change quickly. Users want the app to notice 
 
 ## Evidence
 Check arXiv API and GitHub search API terms and rate limits at P8.5. Measure dedup precision on a hand-labelled set of past findings before enabling weekly runs by default.
+
+## Implementation (P8.5)
+
+Status stays accepted. Code is in `packages/scout`, `apps/worker` (`scout.run`, schedule, dry-run CLI) and the review API. Not run live yet (owner deferred live runs until Phase 8 is done); see `docs/evidence/P8.5/`.
+
+Owner decisions of 2026-11-30:
+- D-SCOPE: every run, finding, proposal and key is scoped to (tenant, project).
+- D-MODEL: the Opus default in Decision point 2 was replaced by the local profile `local-chat` (Ollama `gemma4:e4b`, structured output). The paid `anthropic-haiku` profile is opt-in. No unpriced Opus default.
+- D-SCHEDULE: the weekly schedule is ON by default; `RAG_FOUNDRY_SCOUT_SCHEDULE=0` disables it. The owner chose this before the hand-labelled dedup precision set exists, although the Evidence section asked for the set first. The Scout still only runs once `RAG_FOUNDRY_SCOUT_CONFIG` is set. The labelled set stays an open item.
+- D-SOURCES: arXiv API, GitHub search (optional `GITHUB_TOKEN`, env only) and feeds are approved; the feed host allowlist starts empty.
+- D-DRYRUN: dry-run findings are stored but never count as seen, so a later run does not skip them.
+- O3: the USD cap is per scheduled run across all attempts; a failure after the first model call is not retried. Known gap: a worker crash or lost lease after spend starts a new attempt with a fresh budget, so one fire can exceed the cap (open item; the default triage model is local, so no paid spend).
+- O1: the provider adapters changed to support structured output (P8.5-03b).
+- D-MIGRATION: migration `0016_scout` approved (P8.5-05).
+- D-API-AUTH: the review API is approved; decisions record the dev actor `local-dev` until real authentication (P10.1) (P8.5-07).
+
+Terms and limits checked by the orchestrator on 2026-12-01:
+- arXiv API terms of use, https://info.arxiv.org/help/api/tou.html: legacy API, at most one request every 3 s, one connection at a time, no circumventing limits.
+- arXiv API user manual, https://info.arxiv.org/help/api/user-manual.html: 3 s delay between calls; at most 2000 results per slice.
+- GitHub Terms of Service, https://docs.github.com/en/site-policy/github-terms/github-terms-of-service, section H (API Terms): excessive requests can suspend access; do not share tokens to evade limits.
+- GitHub search API, https://docs.github.com/en/rest/search/search: 30 requests per minute authenticated, 10 unauthenticated; 1000 results per query.
+
+Config defaults: arXiv interval 3 s, GitHub 6 s, feeds 1 s.
