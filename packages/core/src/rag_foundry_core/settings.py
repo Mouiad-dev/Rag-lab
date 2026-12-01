@@ -21,7 +21,7 @@ from pathlib import Path
 from typing import Literal
 from urllib.parse import urlsplit
 
-from pydantic import Field, SecretStr, field_validator
+from pydantic import AliasChoices, Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -50,6 +50,15 @@ class Settings(BaseSettings):
     runtime_config_path: Path | None = None
     scout_config_path: Path | None = None
     providers_config_path: Path | None = None
+    scout_schedule_enabled: bool = Field(
+        True,
+        validation_alias=AliasChoices("RAG_FOUNDRY_SCOUT_SCHEDULE", "scout_schedule_enabled"),
+    )
+    # None: fall back to the repo-relative config/techniques.json when it exists (source checkout only).
+    techniques_catalogue_path: Path | None = Field(
+        None,
+        validation_alias=AliasChoices("RAG_FOUNDRY_TECHNIQUES_CATALOGUE", "techniques_catalogue_path"),
+    )
 
     # ADR-0009 D2. A secret: never logged or echoed. Only the psycopg 3 SQLAlchemy dialect is accepted.
     database_url: SecretStr | None = None
@@ -126,9 +135,18 @@ class Settings(BaseSettings):
 def load_settings(env_file: str | None = None) -> Settings:
     """Load settings; ``env_file`` is only read when given explicitly."""
     prefix = Settings.model_config["env_prefix"]
-    unknown = sorted(
-        k for k in os.environ if k.upper().startswith(prefix) and k[len(prefix) :].lower() not in Settings.model_fields
-    )
+    aliases = {
+        alias
+        for field in Settings.model_fields.values()
+        for alias in (
+            field.validation_alias.choices
+            if isinstance(field.validation_alias, AliasChoices)
+            else (field.validation_alias,)
+        )
+        if isinstance(alias, str)
+    }
+    valid_env_names = {f"{prefix}{name}".upper() for name in Settings.model_fields} | {name.upper() for name in aliases}
+    unknown = sorted(k for k in os.environ if k.upper().startswith(prefix) and k.upper() not in valid_env_names)
     if unknown:
         raise ValueError(f"Unknown {prefix}* environment variables: {', '.join(unknown)}")
     return Settings(_env_file=env_file)

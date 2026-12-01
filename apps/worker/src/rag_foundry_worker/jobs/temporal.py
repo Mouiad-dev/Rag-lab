@@ -30,6 +30,7 @@ try:
         Client,
         Schedule,
         ScheduleActionStartWorkflow,
+        ScheduleAlreadyRunningError,
         ScheduleOverlapPolicy,
         SchedulePolicy,
         ScheduleSpec,
@@ -52,6 +53,9 @@ except ModuleNotFoundError as exc:  # pragma: no cover - exercised without the o
     if exc.name != "temporalio":
         raise
     _TEMPORAL_ERROR = exc
+    _SCHEDULE_ALREADY_RUNNING_ERRORS: tuple[type[BaseException], ...] = ()
+else:
+    _SCHEDULE_ALREADY_RUNNING_ERRORS = (ScheduleAlreadyRunningError,)
 
 
 def _require_temporal() -> None:
@@ -330,6 +334,15 @@ class TemporalJobEngine(JobEngine):
                 ),
                 memo={"scope": action_request["scope"]},
             )
+        except _SCHEDULE_ALREADY_RUNNING_ERRORS:
+            self._schedule_states[schedule_id] = _ScheduleState(schedule_id, scope, cron, first_fire)
+            return {
+                "schedule_id": schedule_id,
+                "scope": scope,
+                "cron": cron,
+                "job_type": job_type,
+                "payload": payload,
+            }
         except Exception:
             raise JobError("job_store_unavailable") from None
         self._schedule_states[schedule_id] = _ScheduleState(schedule_id, scope, cron, first_fire)

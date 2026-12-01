@@ -12,17 +12,30 @@ import uuid
 from collections.abc import Sequence
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 
 from rag_foundry_core.settings import Settings, load_settings
+from rag_foundry_domain import LOCAL_DEV_SCOPE
+from rag_foundry_scout.config import ScoutConfig, load_scout_config
 from rag_foundry_storage.sql.database import Database, open_database, run_db_main
 from rag_foundry_storage.sql.job_store import SqlJobStore
+from rag_foundry_techniques.catalogue import load_catalogue
 from sqlalchemy.exc import OperationalError
 
+from rag_foundry_worker.catalogue_path import resolve_catalogue_path
 from rag_foundry_worker.jobs.ports import JobError
 from rag_foundry_worker.jobs.postgres import PostgresJobEngine, SqlScopeGuard
 from rag_foundry_worker.jobs.registry import JobRegistry
+from rag_foundry_worker.scout_job import ScoutJobHandler, ScoutJobRuntime
+from rag_foundry_worker.scout_schedule import ensure_scout_schedule
 
 logger = logging.getLogger("rag_foundry_worker")
+
+
+async def _seed_scout_schedule_if_enabled(settings: Settings, config: ScoutConfig | None, engine: Any) -> None:
+    if not settings.scout_schedule_enabled or config is None or not config.enabled:
+        return
+    await ensure_scout_schedule(settings.job_engine, engine, LOCAL_DEV_SCOPE, config.schedule_cron)
 
 
 def is_fresh(path: Path, max_age: float, now: float) -> bool:
@@ -83,7 +96,26 @@ async def _serve(settings: Settings, heartbeat_file: Path | None) -> None:
 
     async with open_database(database_url) as database:
         registry = JobRegistry()
+        catalogue = None
+        scout_config = None
+        if settings.scout_config_path is not None:
+            try:
+                catalogue = load_catalogue(resolve_catalogue_path(settings.techniques_catalogue_path))
+                scout_config = load_scout_config(settings.scout_config_path)
+            except Exception:
+                raise JobError("scout_config_invalid", retryable=False) from None
+
+            def scout_runtime(_ctx):
+                return ScoutJobRuntime(
+                    scout_config_path=settings.scout_config_path,
+                    providers_config_path=settings.providers_config_path,
+                    catalogue=catalogue,
+                    database=database,
+                )
+
+            registry.register("scout.run", ScoutJobHandler(scout_runtime))
         engine = await _create_engine(settings, database, registry)
+        await _seed_scout_schedule_if_enabled(settings, scout_config, engine)
         stop = asyncio.Event()
         loop = asyncio.get_running_loop()
         if hasattr(signal, "SIGTERM") and sys.platform != "win32":
