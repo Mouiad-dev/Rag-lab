@@ -104,6 +104,8 @@ async def check_store(store_factory: Callable[[], object]) -> None:
     )
     assert await store.get_run(a, run_id) == _report(a, run_id)
     assert await store.list_runs(b) == () and await store.get_run(b, run_id) is None
+    assert await store.get_run_markdown(a, run_id) == "# report"
+    assert await store.get_run_markdown(b, run_id) is None
     assert await store.list_proposals(b) == () and await store.seen_keys(b) == {} and await store.rejected_keys(b) == {}
     assert await store.seen_keys(a) == {"doi:10.1/example": "finding-1"}
     try:

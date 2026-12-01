@@ -231,6 +231,20 @@ class SqlScoutStore:
         return await work()
 
     @_guarded
+    async def get_run_markdown(self, scope: Scope, run_id: str) -> str | None:
+        async def work():
+            async with self._db.uow(read_only=True) as uow:
+                result = await uow.session.execute(
+                    text("""SELECT report_md FROM scout_runs
+                    WHERE run_id=:id AND tenant_id=:t AND project_id=:p"""),
+                    {"id": run_id, **_scope(scope)},
+                )
+                row = result.mappings().first()
+                return None if row is None else row["report_md"]
+
+        return await work()
+
+    @_guarded
     async def list_proposals(self, scope: Scope, status: str | None = None) -> tuple[Proposal, ...]:
         async def work():
             async with self._db.uow(read_only=True) as uow:

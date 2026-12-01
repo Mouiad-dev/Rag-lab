@@ -1,0 +1,260 @@
+"""Tech Scout review API coverage with an in-memory store and one optional SQL smoke test."""
+
+import asyncio
+import hashlib
+import os
+import sys
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+from pydantic import SecretStr
+from rag_foundry_api.deps import get_scout_store
+from rag_foundry_api.main import create_app
+from rag_foundry_core.settings import Settings
+from rag_foundry_domain import LOCAL_DEV_SCOPE
+from rag_foundry_domain.testing import make_scope
+from rag_foundry_scout.memory import InMemoryScoutStore
+from rag_foundry_scout.models import Claim, Proposal, ProposalDraft, ScoutReport, ScoutUsage
+from rag_foundry_scout.ports import DecideOutcome
+from rag_foundry_storage.sql.database import create_database
+from rag_foundry_storage.sql.migrate import run_migrations
+from rag_foundry_storage.sql.uow import ensure_local_scope
+from rag_foundry_techniques.catalogue import TechniqueEntry
+
+PROJECT = LOCAL_DEV_SCOPE.project_id
+BASE = f"/api/v1/projects/{PROJECT}/scout"
+ROOT = Path(__file__).resolve().parents[2]
+_URL = os.environ.get("RAGF_TEST_DATABASE_URL")
+
+
+def _report(run_id="run-1", started=None):
+    started = started or datetime(2026, 1, 1, tzinfo=UTC)
+    return ScoutReport(
+        run_id=run_id,
+        scope=LOCAL_DEV_SCOPE,
+        dry_run=False,
+        started_at=started,
+        finished_at=started + timedelta(minutes=1),
+        stop_reason="completed",
+        counts={"proposals": 1},
+        usage=ScoutUsage(),
+    )
+
+
+def _proposal(status="proposed", pid="SP-0123456789ab"):
+    return Proposal(
+        proposal_id=pid,
+        scope=LOCAL_DEV_SCOPE,
+        finding_id="finding-1",
+        status=status,
+        draft=ProposalDraft(
+            id="DRAFT-1",
+            name="<script>alert('title')</script>",
+            category="retrieval",
+            family="reranking",
+            phase=8,
+            roadmap_step="P8.5",
+            legacy_milestone="",
+            status="proposed",
+            catalog_status="proposed",
+            mechanism="rerank candidates",
+            acceptance="improves ranking",
+            requirements_note="",
+            primary_source="https://example.com/first",
+            date_added="2026-01-01",
+            implementation_path=None,
+            evidence_path=None,
+            production_eligible=False,
+        ),
+        claims=(Claim(text="claim", source_url="https://example.com/first"),),
+    )
+
+
+async def _seed(store, proposals=None, runs=True):
+    proposals = tuple(proposals) if proposals is not None else (_proposal(),)
+    if runs:
+        report = _report()
+        await store.create_run(LOCAL_DEV_SCOPE, report.run_id)
+        await store.finish_run(LOCAL_DEV_SCOPE, report.run_id, report, "# Scout report", (), tuple(proposals), {})
+    else:
+        for proposal in proposals:
+            report = _report(run_id=f"run-{proposal.proposal_id}")
+            await store.create_run(LOCAL_DEV_SCOPE, report.run_id)
+            await store.finish_run(LOCAL_DEV_SCOPE, report.run_id, report, "", (), (proposal,), {})
+
+
+def _body(response):
+    """Error body without the per-request id, for identical-404 comparisons."""
+    body = response.json()
+    body["error"].pop("request_id", None)
+    return body
+
+
+def _client(store):
+    app = create_app(Settings(environment="test"))
+    app.dependency_overrides[get_scout_store] = lambda: store
+    return TestClient(app)
+
+
+def _run(coro):
+    factory = asyncio.SelectorEventLoop if sys.platform == "win32" else None
+    with asyncio.Runner(loop_factory=factory) as runner:
+        return runner.run(coro)
+
+
+@pytest.fixture(autouse=True)
+def catalogue_is_unchanged():
+    path = ROOT / "config/techniques.json"
+    before = hashlib.sha256(path.read_bytes()).hexdigest()
+    yield
+    assert hashlib.sha256(path.read_bytes()).hexdigest() == before
+
+
+def test_scout_runs_and_proposals_are_listed_with_plain_title_and_scope():
+    store = InMemoryScoutStore()
+    _run(_seed(store))
+    newer = _report("run-2", datetime(2026, 1, 2, tzinfo=UTC))
+    _run(store.create_run(LOCAL_DEV_SCOPE, newer.run_id))
+    _run(store.finish_run(LOCAL_DEV_SCOPE, newer.run_id, newer, "# Newer report", (), (), {}))
+    client = _client(store)
+
+    runs = client.get(f"{BASE}/runs")
+    detail = client.get(f"{BASE}/runs/run-1")
+    proposals = client.get(f"{BASE}/proposals?status=proposed")
+    assert runs.status_code == detail.status_code == proposals.status_code == 200
+    assert [run["run_id"] for run in runs.json()] == ["run-2", "run-1"]
+    assert detail.json()["markdown"] == "# Scout report"
+    title = proposals.json()[0]["draft"]["name"]
+    assert title == "<script>alert('title')</script>"
+    assert "&lt;script&gt;" not in proposals.text
+    assert client.get(f"/api/v1/projects/{make_scope().project_id}/scout/runs").status_code == 404
+
+
+def test_out_of_scope_project_and_missing_run_are_404():
+    client = _client(InMemoryScoutStore())
+    missing_project = client.get(f"/api/v1/projects/{make_scope().project_id}/scout/runs")
+    missing_run = client.get(f"{BASE}/runs/no-such-run")
+    assert missing_project.status_code == missing_run.status_code == 404
+    assert _body(missing_project) == _body(missing_run)
+    assert missing_project.json()["error"]["code"] == "not_found"
+
+
+def test_other_project_is_404_on_every_route_and_changes_nothing():
+    store = InMemoryScoutStore()
+    _run(_seed(store))
+    client = _client(store)
+    other = f"/api/v1/projects/{make_scope().project_id}/scout"
+    missing_here = _body(client.get(f"{BASE}/runs/no-such-run"))
+    responses = [
+        client.get(f"{other}/runs/run-1"),
+        client.get(f"{other}/proposals"),
+        client.post(f"{other}/proposals/SP-0123456789ab/decision", json={"decision": "accept"}),
+        client.get(f"{other}/proposals/SP-0123456789ab/catalogue-patch"),
+    ]
+    for response in responses:
+        assert response.status_code == 404
+        assert _body(response) == missing_here
+    assert [p.status for p in _run(store.list_proposals(LOCAL_DEV_SCOPE))] == ["proposed"]
+    assert _run(store.decision_audit(LOCAL_DEV_SCOPE, "SP-0123456789ab")) is None
+
+
+def test_patch_is_409_for_proposed_and_deferred():
+    store = InMemoryScoutStore()
+    _run(_seed(store, runs=False))
+    client = _client(store)
+    patch_url = f"{BASE}/proposals/SP-0123456789ab/catalogue-patch"
+    proposed = client.get(patch_url)
+    assert proposed.status_code == 409 and proposed.json()["error"]["code"] == "proposal_not_accepted"
+    client.post(f"{BASE}/proposals/SP-0123456789ab/decision", json={"decision": "defer"})
+    deferred = client.get(patch_url)
+    assert deferred.status_code == 409 and deferred.json()["error"]["code"] == "proposal_not_accepted"
+
+
+def test_accept_records_local_actor_and_patch_matches_catalogue_fields():
+    store = InMemoryScoutStore()
+    _run(_seed(store))
+    client = _client(store)
+    response = client.post(f"{BASE}/proposals/SP-0123456789ab/decision", json={"decision": "accept"})
+    assert response.status_code == 200 and response.json()["status"] == "accepted"
+    audit = _run(store.decision_audit(LOCAL_DEV_SCOPE, "SP-0123456789ab"))
+    assert audit.actor == "local-dev" and audit.decision == "accepted"
+
+    patch_response = client.get(f"{BASE}/proposals/SP-0123456789ab/catalogue-patch")
+    assert patch_response.status_code == 200
+    value = patch_response.json()[0]["value"]
+    assert set(value) == set(TechniqueEntry.model_fields)
+    assert value["id"] is None
+    assert value["catalog_status"] == "accepted" and value["status"] == "planned"
+    assert value["primary_source"] == "https://example.com/first"
+    assert value["date_added"] == audit.decided_at.date().isoformat()
+
+
+def test_reject_validation_decision_conflict_and_defer_then_accept():
+    store = InMemoryScoutStore()
+    _run(_seed(store, runs=False))
+    client = _client(store)
+    proposal_url = f"{BASE}/proposals/SP-0123456789ab/decision"
+    assert client.post(proposal_url, json={"decision": "reject"}).status_code == 422
+    assert client.post(proposal_url, json={"decision": "reject", "reason": "x" * 1001}).status_code == 422
+    assert client.post(proposal_url, json={"decision": "accept", "unexpected": 1}).status_code == 422
+    assert client.post(proposal_url, json={"decision": "reject", "reason": "duplicate"}).status_code == 200
+    second = client.post(proposal_url, json={"decision": "accept"})
+    assert second.status_code == 409 and second.json()["error"]["code"] == "proposal_already_decided"
+    assert client.get(f"{BASE}/proposals/SP-0123456789ab/catalogue-patch").status_code == 409
+
+    deferred = _proposal(pid="SP-abcdef012345")
+    _run(_seed(store, (deferred,), runs=False))
+    defer_url = f"{BASE}/proposals/SP-abcdef012345/decision"
+    assert client.post(defer_url, json={"decision": "defer"}).json()["status"] == "deferred"
+    assert client.post(defer_url, json={"decision": "accept"}).json()["status"] == "accepted"
+
+
+def test_lost_race_maps_to_conflict():
+    class LostRaceStore(InMemoryScoutStore):
+        async def decide(self, *args, **kwargs):
+            return DecideOutcome.LOST_RACE
+
+    store = LostRaceStore()
+    _run(_seed(store, runs=False))
+    response = _client(store).post(f"{BASE}/proposals/SP-0123456789ab/decision", json={"decision": "accept"})
+    assert response.status_code == 409
+    assert response.json()["error"]["code"] == "proposal_decision_conflict"
+
+
+def test_runs_limit_is_capped_by_validation_and_catalogue_file_is_unchanged():
+    catalogue = ROOT / "config/techniques.json"
+    before = hashlib.sha256(catalogue.read_bytes()).hexdigest()
+    store = InMemoryScoutStore()
+    _run(_seed(store))
+    client = _client(store)
+    assert client.get(f"{BASE}/runs?limit=51").status_code == 422
+    newer = _report("run-2", datetime(2026, 1, 2, tzinfo=UTC))
+    _run(store.create_run(LOCAL_DEV_SCOPE, newer.run_id))
+    _run(store.finish_run(LOCAL_DEV_SCOPE, newer.run_id, newer, "", (), (), {}))
+    assert len(client.get(f"{BASE}/runs").json()) == 2
+    limited = client.get(f"{BASE}/runs?limit=1")
+    assert limited.status_code == 200 and [run["run_id"] for run in limited.json()] == ["run-2"]
+    client.get(f"{BASE}/runs")
+    client.get(f"{BASE}/proposals")
+    client.post(f"{BASE}/proposals/SP-0123456789ab/decision", json={"decision": "defer"})
+    assert hashlib.sha256(catalogue.read_bytes()).hexdigest() == before
+
+
+@pytest.mark.db
+@pytest.mark.skipif(not _URL, reason="RAGF_TEST_DATABASE_URL is not set")
+def test_sql_scout_store_runs_after_fresh_migration():
+    from rag_foundry_storage.sql.scout_store import SqlScoutStore
+
+    assert _URL
+    url = SecretStr(_URL)
+    run_migrations(url, "upgrade", "head")
+    db = create_database(url)
+    try:
+        _run(ensure_local_scope(db.uow, LOCAL_DEV_SCOPE))
+        store = SqlScoutStore(db)
+        assert isinstance(_run(store.list_runs(LOCAL_DEV_SCOPE)), tuple)
+        assert isinstance(_run(store.list_proposals(LOCAL_DEV_SCOPE)), tuple)
+    finally:
+        _run(db.dispose())

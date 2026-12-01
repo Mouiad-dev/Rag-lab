@@ -9,6 +9,7 @@ from rag_foundry_answering.runner import LocalRunner
 from rag_foundry_core.settings import Settings
 from rag_foundry_ingestion.anchor_service import AnchorService
 from rag_foundry_ingestion.intake import IntakeService
+from rag_foundry_scout.ports import ScoutStore
 
 from rag_foundry_api.container import AppContainer
 
@@ -36,7 +37,12 @@ def get_run_service(container: ContainerDep):
     return container.runs if container else None
 
 
+def get_scout_store(container: ContainerDep):
+    return container.scout if container else None
+
+
 SettingsDep = Annotated[Settings, Depends(get_settings)]
 IntakeDep = Annotated[IntakeService | None, Depends(get_intake_service)]
 AnchorsDep = Annotated[AnchorService | None, Depends(get_anchor_service)]
 RunsDep = Annotated[LocalRunner | None, Depends(get_run_service)]
+ScoutStoreDep = Annotated[ScoutStore | None, Depends(get_scout_store)]

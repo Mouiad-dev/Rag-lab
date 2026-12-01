@@ -12,6 +12,7 @@ from rag_foundry_domain import LOCAL_DEV_SCOPE
 from rag_foundry_domain.runtime_settings import RuntimeSettings
 from rag_foundry_ingestion.anchor_service import AnchorService
 from rag_foundry_ingestion.intake import IntakeService
+from rag_foundry_scout.ports import ScoutStore
 
 
 @dataclass(frozen=True)
@@ -20,6 +21,7 @@ class AppContainer:
     intake: IntakeService | None
     anchors: AnchorService | None
     runs: LocalRunner | None
+    scout: ScoutStore | None = None
 
 
 @asynccontextmanager
@@ -33,6 +35,7 @@ async def open_container(
 
     from rag_foundry_storage.local_store import LocalObjectStore
     from rag_foundry_storage.sql.database import create_database
+    from rag_foundry_storage.sql.scout_store import SqlScoutStore
     from rag_foundry_storage.sql.uow import ensure_local_scope
 
     database = create_database(settings.database_url)
@@ -48,8 +51,9 @@ async def open_container(
             base=base,
             file_keys=file_keys,
         )
+        scout = SqlScoutStore(database)
         if settings.environment in ("dev", "test"):
             await ensure_local_scope(factory, LOCAL_DEV_SCOPE)
-        yield AppContainer(settings, intake, anchors, runs)
+        yield AppContainer(settings, intake, anchors, runs, scout)
     finally:
         await database.dispose()

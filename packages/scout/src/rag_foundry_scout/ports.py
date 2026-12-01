@@ -9,7 +9,7 @@ from typing import Literal, Protocol, runtime_checkable
 from pydantic import BaseModel, ConfigDict, field_validator
 from rag_foundry_domain import Scope
 
-from rag_foundry_scout.models import Candidate, Finding, Proposal, ScoutReport
+from rag_foundry_scout.models import Candidate, DecisionAudit, Finding, Proposal, ScoutReport
 
 ProposalStatus = Literal["proposed", "accepted", "rejected", "deferred"]
 
@@ -77,6 +77,8 @@ class ScoutStore(Protocol):
 
     async def get_run(self, scope: Scope, run_id: str) -> ScoutReport | None: ...
 
+    async def get_run_markdown(self, scope: Scope, run_id: str) -> str | None: ...
+
     async def list_proposals(self, scope: Scope, status: str | None = None) -> tuple[Proposal, ...]: ...
 
     async def decide(
@@ -98,3 +100,5 @@ class ScoutStore(Protocol):
         `expected_status=None` any of proposed/deferred may be decided.
         """
         ...
+
+    async def decision_audit(self, scope: Scope, proposal_id: str) -> DecisionAudit | None: ...

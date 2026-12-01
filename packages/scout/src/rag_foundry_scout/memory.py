@@ -81,6 +81,10 @@ class InMemoryScoutStore:
         with self._lock:
             return self._runs.get((_scope_key(scope), run_id))
 
+    async def get_run_markdown(self, scope: Scope, run_id: str) -> str | None:
+        with self._lock:
+            return self._markdown.get((_scope_key(scope), run_id))
+
     async def list_proposals(self, scope: Scope, status: str | None = None) -> tuple[Proposal, ...]:
         scope_key = _scope_key(scope)
         with self._lock:
