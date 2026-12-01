@@ -73,7 +73,7 @@ class ScoutConfig(_StrictModel):
     schedule_cron: str
     timezone: Literal["UTC"]
     mode: Literal["propose_only"]
-    model_profile: str
+    model_profile: str | None
     triage_model_profile: str | None
     fallback_without_model: Literal["keyword_digest"]
     budget: ScoutBudget

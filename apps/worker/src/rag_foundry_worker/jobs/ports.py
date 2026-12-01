@@ -34,6 +34,13 @@ class JobError(Exception):
             "engine_unavailable",
             "database_url_missing",
             "temporal_address_missing",
+            "scout_config_invalid",
+            "scout_profile_unknown",
+            "scout_model_lacks_structured_output",
+            "scout_providers_config_missing",
+            "scout_failed_after_spend",
+            "scout_store_failed",
+            "scout_run_failed",
         }
     )
 

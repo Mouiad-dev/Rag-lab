@@ -2259,7 +2259,9 @@ dependencies = [
     { name = "rag-foundry-indexing" },
     { name = "rag-foundry-ingestion", extra = ["html", "pdf"] },
     { name = "rag-foundry-providers", extra = ["ollama"] },
+    { name = "rag-foundry-scout" },
     { name = "rag-foundry-storage", extra = ["sql"] },
+    { name = "rag-foundry-techniques" },
 ]
 
 [package.optional-dependencies]
@@ -2276,7 +2278,9 @@ requires-dist = [
     { name = "rag-foundry-indexing", editable = "packages/indexing" },
     { name = "rag-foundry-ingestion", extras = ["pdf", "html"], editable = "packages/ingestion" },
     { name = "rag-foundry-providers", extras = ["ollama"], editable = "packages/providers" },
+    { name = "rag-foundry-scout", editable = "packages/scout" },
     { name = "rag-foundry-storage", extras = ["sql"], editable = "packages/storage" },
+    { name = "rag-foundry-techniques", editable = "packages/techniques" },
     { name = "temporalio", marker = "extra == 'temporal'", specifier = "==1.37.0" },
 ]
 provides-extras = ["temporal"]
