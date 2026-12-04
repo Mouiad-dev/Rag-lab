@@ -8,11 +8,16 @@ from decimal import Decimal
 import httpx
 import pytest
 from rag_foundry_providers import TokenSource
-from rag_foundry_providers.adapters.ollama import OllamaChatModel, ollama_chat_profile
+from rag_foundry_providers.adapters.ollama import OllamaChatModel, ollama_chat_profile, ollama_model_capabilities
 from rag_foundry_providers.contract_checks import CHAT_CHECKS, DETERMINISTIC_CHAT_CHECKS
-from rag_foundry_providers.errors import MissingCapabilityError, ProviderCallError, ProviderError
+from rag_foundry_providers.errors import (
+    MissingCapabilityError,
+    ProviderCallError,
+    ProviderError,
+    UnsupportedRequestError,
+)
 from rag_foundry_providers.ledger import UsageLedger
-from rag_foundry_providers.messages import ChatMessage, ChatRequest, ToolSpec
+from rag_foundry_providers.messages import ChatMessage, ChatRequest, ToolCall, ToolSpec
 from rag_foundry_providers.usage import Operation
 
 ARABIC = "مرحبا بالعالم"
@@ -72,6 +77,7 @@ def test_profile_defaults() -> None:
     caps = ollama_chat_profile().capabilities
     assert caps.context_window == 8192 and caps.streaming is True and caps.local is True
     assert (caps.tool_calling, caps.structured_output, caps.vision) == (False, False, False)
+    assert ollama_chat_profile(tool_calling=True).capabilities.tool_calling is True
 
 
 @pytest.mark.parametrize("stream", [False, True])
@@ -379,7 +385,7 @@ def test_full_stream_closes_response() -> None:
 
 def test_constructor_refuses_unsupported_capabilities() -> None:
     base = ollama_chat_profile()
-    for field in ("tool_calling", "vision"):  # structured_output is implemented since P8.5-03b
+    for field in ("vision",):  # structured_output since P8.5-03b, tool_calling since P8.6-04
         caps = base.capabilities.model_copy(update={field: True})
         profile = base.model_copy(update={"capabilities": caps})
         with pytest.raises(ProviderError, match=field):
@@ -410,3 +416,139 @@ def test_stream_with_malformed_api_base_maps_to_bad_response():
         asyncio.run(consume())
     assert info.value.reason == "bad_response"
     assert "[::1" not in str(info.value)
+
+
+# --- tool calling (P8.6-04) ---
+
+_TOOL = ToolSpec(name="lookup", description="Look up a thing", parameters_schema={"type": "object"})
+
+
+def _tool_model(handler) -> OllamaChatModel:
+    return OllamaChatModel(
+        ollama_chat_profile(tool_calling=True),
+        api_base="http://localhost:11434",
+        transport=httpx.MockTransport(handler),
+    )
+
+
+def _tool_reply(calls: list, **extra) -> dict:
+    body = _final(extra)
+    body["message"] = {"role": "assistant", "content": "", "tool_calls": calls}
+    return body
+
+
+@pytest.mark.parametrize("check", CHAT_CHECKS, ids=[c.__name__ for c in CHAT_CHECKS])
+def test_chat_contract_with_tool_calling_profile(check) -> None:
+    asyncio.run(check(_tool_model(_ok())))
+
+
+def test_tool_payload_and_tool_messages() -> None:
+    seen: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return httpx.Response(200, json=_final(content="done"))
+
+    call = ToolCall(id="call_9", name="lookup", arguments={"q": "x"})
+    request = ChatRequest(
+        messages=(
+            ChatMessage(role="user", content="hi"),
+            ChatMessage(role="assistant", content="", tool_calls=(call,)),
+            ChatMessage(role="tool", content="result", tool_call_id="call_9", tool_name="lookup"),
+        ),
+        tools=(_TOOL,),
+    )
+    asyncio.run(_tool_model(handler).complete(request))
+    body = json.loads(seen[0].content)
+    function = {"name": "lookup", "description": "Look up a thing", "parameters": {"type": "object"}}
+    assert body["tools"] == [{"type": "function", "function": function}]
+    assert body["messages"][1] == {
+        "role": "assistant",
+        "content": "",
+        "tool_calls": [{"function": {"name": "lookup", "arguments": {"q": "x"}}}],
+    }
+    assert body["messages"][2] == {"role": "tool", "content": "result", "tool_name": "lookup"}
+    assert "format" not in body
+
+
+def test_tool_call_reply_with_done_reason_stop() -> None:
+    reply = _tool_reply(
+        [
+            {"id": "srv_1", "function": {"index": 0, "name": "lookup", "arguments": {"q": "a"}}},
+            {"function": {"name": "lookup", "arguments": '{"q": "b"}'}},
+        ]
+    )
+    result = asyncio.run(_tool_model(lambda r: httpx.Response(200, json=reply)).complete(_req(tools=(_TOOL,))))
+    assert result.finish_reason == "tool_calls"
+    assert result.tool_calls == (
+        ToolCall(id="srv_1", name="lookup", arguments={"q": "a"}),
+        ToolCall(id="call_1", name="lookup", arguments={"q": "b"}),
+    )
+    assert result.usage.input_tokens == 26
+
+
+@pytest.mark.parametrize(
+    "call",
+    [
+        {"function": {"name": "other", "arguments": {}}},
+        {"function": {"name": "lookup", "arguments": [1]}},
+        {"function": {"name": "lookup", "arguments": "not json"}},
+        {"function": {"name": "lookup"}},
+        {"name": "lookup"},
+    ],
+)
+def test_bad_tool_call_is_bad_response_with_usage(call) -> None:
+    reply = _tool_reply([call])
+    with pytest.raises(ProviderCallError) as info:
+        asyncio.run(_tool_model(lambda r: httpx.Response(200, json=reply)).complete(_req(tools=(_TOOL,))))
+    assert info.value.reason == "bad_response"
+    assert info.value.usage is not None and info.value.usage.input_tokens == 26
+
+
+def test_tools_without_calls_keep_done_reason_rules() -> None:
+    ok = _tool_model(lambda r: httpx.Response(200, json=_final(content="plain")))
+    assert asyncio.run(ok.complete(_req(tools=(_TOOL,)))).finish_reason == "stop"
+    bad = _tool_model(lambda r: httpx.Response(200, json=_final({"done_reason": "weird"}, content="x")))
+    with pytest.raises(ProviderCallError) as info:
+        asyncio.run(bad.complete(_req(tools=(_TOOL,))))
+    assert info.value.reason == "bad_response"
+
+
+def test_tools_with_schema_and_stream_with_tools_refused() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        raise AssertionError("no request expected")
+
+    base = ollama_chat_profile(tool_calling=True)
+    caps = base.capabilities.model_copy(update={"structured_output": True})
+    model = OllamaChatModel(
+        base.model_copy(update={"capabilities": caps}),
+        api_base="http://localhost:11434",
+        transport=httpx.MockTransport(handler),
+    )
+    with pytest.raises(UnsupportedRequestError):
+        asyncio.run(model.complete(_req(tools=(_TOOL,), response_schema={"type": "object"})))
+
+    async def go() -> None:
+        async for _ in model.stream(_req(tools=(_TOOL,))):
+            pass
+
+    with pytest.raises(UnsupportedRequestError):
+        asyncio.run(go())
+
+
+def test_model_capabilities_via_api_show() -> None:
+    seen: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return httpx.Response(200, json={"capabilities": ["completion", "tools"]})
+
+    caps = asyncio.run(
+        ollama_model_capabilities("http://localhost:11434", "gemma4:e4b", transport=httpx.MockTransport(handler))
+    )
+    assert caps == frozenset({"completion", "tools"})
+    assert seen[0].url.path == "/api/show" and json.loads(seen[0].content) == {"model": "gemma4:e4b"}
+    for body in ({}, {"capabilities": "tools"}, {"capabilities": [1]}):
+        transport = httpx.MockTransport(lambda r, b=body: httpx.Response(200, json=b))
+        with pytest.raises(ProviderCallError):
+            asyncio.run(ollama_model_capabilities("http://localhost:11434", "m", transport=transport))

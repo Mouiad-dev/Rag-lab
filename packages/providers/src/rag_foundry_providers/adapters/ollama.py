@@ -2,6 +2,15 @@
 
 Request and response fields follow https://github.com/ollama/ollama/blob/v0.40.13/docs/api.md
 (`POST /api/embed`, `POST /api/chat`), read 2026-11-02.
+
+Tool calling (P8.6-04) verified 2026-12-04 against https://github.com/ollama/ollama/blob/main/docs/api.md
+and a real Ollama 0.40.19 server: request `tools` = [{"type": "function", "function": {name, description,
+parameters}}]; reply `message.tool_calls[].function.{name, arguments}` with `arguments` an object (an `id`
+is returned by 0.40.19 but not documented); `done_reason` is "stop" when tools are called; assistant
+`tool_calls` are echoed back as {"function": {name, arguments}} and results sent as
+{"role": "tool", "content", "tool_name"}; `POST /api/show` returns `capabilities` (a list, containing
+"tools" for gemma4:e4b; observed on the server, not described in api.md). `think: false` is accepted with
+tools. `format` together with tools is not documented, so the adapter refuses that combination.
 """
 
 import json
@@ -28,12 +37,14 @@ from rag_foundry_providers.errors import (
 )
 from rag_foundry_providers.messages import (
     ChatChunk,
+    ChatMessage,
     ChatRequest,
     ChatResult,
     EmbeddingResult,
     RawCompletionRequest,
     RawCompletionResult,
     TokenLogprob,
+    ToolCall,
 )
 from rag_foundry_providers.ports import check_chat_request
 from rag_foundry_providers.structured import check_schema_subset, validate_instance
@@ -159,13 +170,19 @@ DEFAULT_CHAT_CONTEXT = 8192
 
 
 def ollama_chat_profile(
-    id: str = "local-chat", model: str = "gemma4:e4b", *, context_window: int = DEFAULT_CHAT_CONTEXT
+    id: str = "local-chat",
+    model: str = "gemma4:e4b",
+    *,
+    context_window: int = DEFAULT_CHAT_CONTEXT,
+    tool_calling: bool = False,
 ) -> ModelProfile:
     """Profile for gemma4:e4b on Ollama chat.
 
     `context_window` is the effective window sent as `options.num_ctx` (default 8192; the model
-    maximum is 131072). tool_calling, structured_output and vision are declared False even though
-    the model card lists tools and vision: this adapter does not implement them in P2.2 (P2.4).
+    maximum is 131072). Tools are implemented by the adapter: pass `tool_calling=True` only for a model
+    whose `/api/show` capabilities include `tools` (see `ollama_model_capabilities`); the default stays
+    False. `structured_output` is implemented too but is declared through config/profile updates, not
+    here. Vision is not implemented and stays False.
     """
     zero = Decimal("0")  # no per-token fee; hardware cost not modelled
     return ModelProfile(
@@ -175,7 +192,7 @@ def ollama_chat_profile(
         kind=ModelKind.CHAT,
         capabilities=Capabilities(
             streaming=True,
-            tool_calling=False,
+            tool_calling=tool_calling,
             structured_output=False,
             vision=False,
             local=True,
@@ -201,6 +218,24 @@ def ollama_raw_completion_profile(
         cost_per_mtok_in=zero,
         cost_per_mtok_out=zero,
     )
+
+
+async def ollama_model_capabilities(
+    api_base: str, model: str, *, timeout_s: float = 10, transport: Any = None
+) -> frozenset[str]:
+    """Capabilities a model reports on `POST /api/show` (for example `tools`, `vision`)."""
+    body = await post_json(
+        api_base,
+        "/api/show",
+        {"model": model},
+        timeout_s=timeout_s,
+        transport=transport,
+        profile_id=model,
+    )
+    caps = body.get("capabilities")
+    if not isinstance(caps, list) or not all(isinstance(c, str) for c in caps):
+        raise ProviderCallError(model, "bad_response")
+    return frozenset(caps)
 
 
 def _count(value: Any) -> int | None:
@@ -242,7 +277,7 @@ class OllamaChatModel:
         transport: Any = None,
         clock: Clock = time.perf_counter,
     ) -> None:
-        unsupported = [name for name in ("tool_calling", "vision") if getattr(profile.capabilities, name) is True]
+        unsupported = [name for name in ("vision",) if getattr(profile.capabilities, name) is True]
         if unsupported:
             raise ProviderError(f"OllamaChatModel does not implement {unsupported} (profile '{profile.id}')")
         self.profile = profile
@@ -257,6 +292,8 @@ class OllamaChatModel:
                 check_schema_subset(request.response_schema)
             except ValueError as exc:
                 raise UnsupportedRequestError(f"profile '{self.profile.id}': response_schema {exc}") from None
+        if request.tools and request.response_schema is not None:
+            raise UnsupportedRequestError(f"profile '{self.profile.id}': tools with response_schema are not supported")
         options: dict[str, Any] = {}
         if self.profile.capabilities.context_window is not None:
             options["num_ctx"] = self.profile.capabilities.context_window
@@ -266,7 +303,7 @@ class OllamaChatModel:
             options["temperature"] = request.temperature
         payload: dict[str, Any] = {
             "model": self.profile.model,
-            "messages": [{"role": m.role, "content": m.content} for m in request.messages],
+            "messages": [self._message(m) for m in request.messages],
             "stream": stream,
             "think": False,
         }
@@ -274,7 +311,50 @@ class OllamaChatModel:
             payload["options"] = options
         if request.response_schema is not None:
             payload["format"] = request.response_schema
+        if request.tools:
+            payload["tools"] = [
+                {
+                    "type": "function",
+                    "function": {"name": t.name, "description": t.description, "parameters": t.parameters_schema},
+                }
+                for t in request.tools
+            ]
         return payload
+
+    @staticmethod
+    def _message(m: ChatMessage) -> dict[str, Any]:
+        out: dict[str, Any] = {"role": m.role, "content": m.content}
+        if m.tool_calls:
+            out["tool_calls"] = [{"function": {"name": c.name, "arguments": c.arguments}} for c in m.tool_calls]
+        if m.tool_name is not None:
+            out["tool_name"] = m.tool_name
+        return out
+
+    def _tool_calls(self, obj: dict[str, Any], request: ChatRequest, usage: Usage) -> tuple[ToolCall, ...]:
+        raw = obj["message"].get("tool_calls")
+        if raw is None:
+            return ()
+        declared = {t.name for t in request.tools}
+        if not isinstance(raw, list):
+            raise ProviderCallError(self.profile.id, "bad_response", usage=usage)
+        calls: list[ToolCall] = []
+        for i, item in enumerate(raw):
+            function = item.get("function") if isinstance(item, dict) else None
+            if not isinstance(function, dict):
+                raise ProviderCallError(self.profile.id, "bad_response", usage=usage)
+            name = function.get("name")
+            args = function.get("arguments")
+            if isinstance(args, str):
+                try:
+                    args = json.loads(args)
+                except (ValueError, RecursionError):
+                    args = None
+            if not isinstance(name, str) or name not in declared or not isinstance(args, dict):
+                raise ProviderCallError(self.profile.id, "bad_response", usage=usage)
+            server_id = item.get("id")
+            call_id = server_id if isinstance(server_id, str) and server_id else f"call_{i}"
+            calls.append(ToolCall(id=call_id, name=name, arguments=args))
+        return tuple(calls)
 
     def _bad(self) -> ProviderCallError:
         return ProviderCallError(self.profile.id, "bad_response")
@@ -338,6 +418,11 @@ class OllamaChatModel:
         if "error" in body or body.get("done") is not True:
             raise self._bad()
         text = self._content(body)
+        if request.tools:
+            tool_usage = self._usage(body, request, text, Operation.CHAT, start)
+            calls = self._tool_calls(body, request, tool_usage)
+            if calls:
+                return ChatResult(text=text, tool_calls=calls, finish_reason="tool_calls", usage=tool_usage)
         finish = self._finish(body)
         usage = self._usage(body, request, text, Operation.CHAT, start)
         if request.response_schema is not None:
@@ -360,6 +445,8 @@ class OllamaChatModel:
         check_chat_request(self.profile, request, streaming=True)
         if request.response_schema is not None:
             raise UnsupportedRequestError("structured output is not supported on streaming requests")
+        if request.tools:
+            raise UnsupportedRequestError("tools are not supported on streaming requests")
         httpx = load_httpx()
         start = self._clock()
         pid = self.profile.id

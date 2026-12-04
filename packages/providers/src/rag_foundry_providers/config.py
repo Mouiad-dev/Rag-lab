@@ -36,7 +36,7 @@ StageName = Literal["generator", "embedder", "reranker", "query_transform", "jud
 # Adapters that implement each gated capability.
 _IMPLEMENTED: dict[str, frozenset[str]] = {
     "fake": frozenset(),
-    "ollama": frozenset({"structured_output"}),
+    "ollama": frozenset({"structured_output", "tool_calling"}),
     "anthropic": frozenset({"structured_output"}),
     "openai_compatible": frozenset(),
 }

@@ -14,7 +14,7 @@
     {"id": "fake-chat", "provider": "fake", "model": "fake-chat", "kind": "chat",
      "capabilities": {"streaming": true, "local": true}},
     {"id": "local-chat", "provider": "ollama", "model": "gemma4:e4b", "kind": "chat",
-     "capabilities": {"streaming": true, "structured_output": true, "local": true}},
+     "capabilities": {"streaming": true, "tool_calling": true, "structured_output": true, "local": true}},
     {"id": "local-embed", "provider": "ollama", "model": "bge-m3", "kind": "embedding",
      "capabilities": {"embedding_dim": 1024, "token_embeddings": false, "multivector": false, "local": true}},
     {"id": "anthropic-haiku", "provider": "anthropic", "model": "claude-haiku-5-5", "kind": "chat",

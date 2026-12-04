@@ -30,6 +30,7 @@ from rag_foundry_providers.adapters.ollama import (
     OllamaEmbeddingModel,
     ollama_chat_profile,
     ollama_embedding_profile,
+    ollama_model_capabilities,
 )
 from rag_foundry_providers.ledger import RecordingEmbeddingModel, UsageLedger
 from rag_foundry_providers.messages import ChatMessage, ChatRequest
@@ -105,8 +106,9 @@ def _hostile_source(scope):
     return FunctionToolSource("desks", scope, {"lookup": (descriptor, lookup)}, InMemoryApprovalStore(), lambda: NOW)
 
 
-def _chat(settings):
-    return OllamaChatModel(ollama_chat_profile(model="gemma4:e4b"), api_base=settings.ollama_base_url, timeout_s=600)
+def _chat(settings, *, tool_calling=False):
+    profile = ollama_chat_profile(model="gemma4:e4b", tool_calling=tool_calling)
+    return OllamaChatModel(profile, api_base=settings.ollama_base_url, timeout_s=600)
 
 
 async def _warm(settings, embedder):
@@ -286,8 +288,9 @@ def test_r36_live():
 
     if not supervisor_available():
         pytest.skip("optional extra rag-foundry-answering[multiagent] is not installed")
-    if not ollama_chat_profile(model="gemma4:e4b").capabilities.tool_calling:
-        pytest.skip("the local Ollama chat profile does not declare tool_calling; R36 needs a tool-calling chat model")
+    capabilities = asyncio.run(ollama_model_capabilities(load_settings().ollama_base_url, "gemma4:e4b"))
+    if "tools" not in capabilities:
+        pytest.skip("gemma4:e4b does not report the 'tools' capability; R36 needs a tool-calling chat model")
 
     questions = (
         MIXED_Q,
@@ -299,7 +302,7 @@ def test_r36_live():
         loop = asyncio.get_running_loop()
         with tempfile.TemporaryDirectory() as tmp:
             settings, scope, dense, source = await _env(tmp)
-            chat = _chat(settings)
+            chat = _chat(settings, tool_calling=True)
             sql_binding = {"sales": SqlBinding(source, CATALOG)}
             single_workflow = MultiSourceWorkflow(
                 MultiSourceConfig(sources=(DOCS, SALES), max_sources=2, limits=LIMITS)
