@@ -15,6 +15,7 @@ if _URL:
     from rag_foundry_domain.graphs import EntityGraph, GraphSpan
     from rag_foundry_domain.index_testing import make_chunk, make_new_index_version
     from rag_foundry_domain.knowledge import EntityTypeDef, KnowledgeGraph, KnowledgeSchema
+    from rag_foundry_domain.pipeline_testing import make_new_pipeline
     from rag_foundry_domain.prompts import PromptTemplate, prompt_sha256
     from rag_foundry_domain.representations import RepresentationSet
     from rag_foundry_domain.settings_store import NewSettingOverride
@@ -240,6 +241,17 @@ async def test_read_only_uow_rejects_every_repository_write():
                     "activate": uow.prompts.activate("grounded", template.id, activated_by="test", decision_ref="test"),
                 },
                 "settings": {"append": uow.settings.append(setting)},
+                "pipelines": {
+                    "create": uow.pipelines.create(scope, make_new_pipeline("ro"), actor="test"),
+                    "add_revision": uow.pipelines.add_revision(
+                        scope,
+                        "00000000-0000-4000-8000-000000000001",
+                        make_new_pipeline("ro"),
+                        expected_revision=1,
+                        actor="test",
+                    ),
+                    "delete": uow.pipelines.delete(scope, "00000000-0000-4000-8000-000000000001"),
+                },
             }
             assert {repo: frozenset(calls) for repo, calls in methods.items()} == WRITE_METHODS
             for calls in methods.values():

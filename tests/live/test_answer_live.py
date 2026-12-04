@@ -60,7 +60,8 @@ def test_live_answer_fixture(tmp_path):
             async with maker() as session, session.begin():
                 await session.execute(
                     text(
-                        "TRUNCATE scout_seen_keys, scout_proposals, scout_findings, scout_runs, "
+                        "TRUNCATE saved_pipeline_revisions, saved_pipelines, "
+                        "scout_seen_keys, scout_proposals, scout_findings, scout_runs, "
                         "job_events, job_schedules, jobs, "
                         "runtime_setting_overrides, response_cache_sources, response_cache_entries, "
                         "kg_spans, kg_facts, kg_entities, knowledge_graphs, "
