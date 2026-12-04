@@ -24,6 +24,7 @@ from rag_foundry_providers.ledger import RecordingChatModel, RecordingEmbeddingM
 from rag_foundry_providers.ports import ChatModel, EmbeddingModel
 from rag_foundry_providers.resilience import ResilientChatModel, ResilientEmbeddingModel, RetryPolicy
 
+from rag_foundry_answering.events import AnswerSink
 from rag_foundry_answering.gate import default_min_score
 from rag_foundry_answering.prompt import validate_template
 from rag_foundry_answering.service import AnswerConfig, AnswerService, RunPrompts
@@ -66,6 +67,23 @@ def ollama_model_factory(base_url: str, *, adapters: AdapterRegistry | None = No
     return factory
 
 
+class RunSlot:
+    """One reserved unit of the runner's shared concurrency limit; `release()` is idempotent."""
+
+    def __init__(self, runner: "LocalRunner") -> None:
+        self._runner = runner
+        self._released = False
+
+    @property
+    def released(self) -> bool:
+        return self._released
+
+    def release(self) -> None:
+        if not self._released:
+            self._released = True
+            self._runner._active -= 1
+
+
 class LocalRunner:
     def __init__(
         self,
@@ -87,25 +105,57 @@ class LocalRunner:
         self._max_concurrent = base.run.max_concurrent
         self._active = 0
 
-    async def run(self, scope: Scope, request: RunRequest) -> RunResponse:
-        """A disconnect does not cancel a run; its slot is held through completion or deadline (cancel at P8.4)."""
+    def reserve(self) -> RunSlot:
+        """Take one slot of the single concurrency limit shared by sync and streamed runs."""
         if self._active >= self._max_concurrent:
             raise RunError("too_many_runs")
         self._active += 1
+        return RunSlot(self)
+
+    @staticmethod
+    def _check_request(request: RunRequest):
+        retriever_cls = _RETRIEVERS.get(request.technique_id)
+        if retriever_cls is None:
+            raise RunError("unsupported_technique")
+        if request.technique_id == "R02" and request.index_version_id is None:
+            raise RunError("index_version_required")
+        if request.technique_id != "R02" and request.index_version_id is not None:
+            raise RunError("index_version_not_allowed")
+        return retriever_cls
+
+    async def precheck(self, scope: Scope, request: RunRequest) -> None:
+        """Raise the errors `run` would raise for the technique and index, before any run starts."""
+        self._check_request(request)
+        if request.technique_id == "R02":
+            async with self._uow(read_only=True) as uow:
+                await self._ready_version(uow, scope, request)
+
+    @staticmethod
+    async def _ready_version(uow, scope: Scope, request: RunRequest):
+        version = await uow.indexes.get_index_version(scope, request.index_version_id)
+        if version.state is not IndexState.READY:
+            raise IndexingError("not_ready")
+        return version
+
+    async def run(
+        self,
+        scope: Scope,
+        request: RunRequest,
+        *,
+        sink: AnswerSink | None = None,
+        run_id: str | None = None,
+        slot: RunSlot | None = None,
+    ) -> RunResponse:
+        """A disconnect does not cancel a run; its slot is held through completion or deadline (cancel at P8.4)."""
+        if slot is not None and slot.released:
+            raise RuntimeError("run slot already released")
+        slot = slot if slot is not None else self.reserve()
         try:
-            retriever_cls = _RETRIEVERS.get(request.technique_id)
-            if retriever_cls is None:
-                raise RunError("unsupported_technique")
+            retriever_cls = self._check_request(request)
             version = None
-            if request.technique_id == "R02" and request.index_version_id is None:
-                raise RunError("index_version_required")
-            if request.technique_id != "R02" and request.index_version_id is not None:
-                raise RunError("index_version_not_allowed")
             async with self._uow(read_only=True) as uow:
                 if request.technique_id == "R02":
-                    version = await uow.indexes.get_index_version(scope, request.index_version_id)
-                    if version.state is not IndexState.READY:
-                        raise IndexingError("not_ready")
+                    version = await self._ready_version(uow, scope, request)
                 snap = await RuntimeSettingsService(
                     self._base, file_keys=self._file_keys, repo=uow.settings
                 ).run_snapshot(scope)
@@ -163,6 +213,8 @@ class LocalRunner:
                         ),
                         prompts=run_prompts,
                         settings_sha256=snap.sha256(),
+                        sink=sink,
+                        run_id=run_id,
                     )
             except TimeoutError:
                 # Only the run deadline maps to run_timeout; other timeouts keep their own type.
@@ -181,4 +233,4 @@ class LocalRunner:
             _LOG.info("run status=error error=%s code=%s", type(exc).__name__, getattr(exc, "code", None))
             raise
         finally:
-            self._active -= 1
+            slot.release()

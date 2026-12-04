@@ -249,6 +249,7 @@ class RunError(IntakeError):
         "non_local_model",
         "too_many_runs",
         "run_timeout",
+        "stream_incomplete",
         "cag_overflow",
         "cag_too_many_chunks",
         "cag_nonce_conflict",
