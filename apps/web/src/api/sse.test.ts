@@ -228,3 +228,59 @@ describe("subscribeEvents", () => {
     expect(statuses.at(-1)).toBe("failed");
   });
 });
+
+describe("subscribeEvents consumer and abort handling", () => {
+  it("ends as failed and cancels the body when onEvent throws", async () => {
+    const cancel = vi.fn();
+    const body = new ReadableStream<Uint8Array>({
+      start(c) {
+        c.enqueue(new TextEncoder().encode("id: 1\ndata: a\n\n"));
+      },
+      cancel,
+    });
+    const fetchImpl = vi.fn(async () => new Response(body, { status: 200 }));
+    const statuses: SseStatus[] = [];
+    await subscribeEvents({
+      url: "http://x/events",
+      fetchImpl: fetchImpl as unknown as typeof fetch,
+      signal: new AbortController().signal,
+      isTerminal: () => false,
+      onEvent: () => {
+        throw new Error("consumer bug");
+      },
+      onStatus: (s) => statuses.push(s),
+    });
+    expect(cancel).toHaveBeenCalledTimes(1);
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    expect(statuses.at(-1)).toBe("failed");
+  });
+
+  it("ignores an id containing NUL", async () => {
+    expect(parseAll(["id: 1\u00002\ndata: x\n\n"])).toEqual([{ type: "message", data: "x" }]);
+  });
+
+  it("abort during a pending read stops with no further fetch", async () => {
+    const cancel = vi.fn();
+    const body = new ReadableStream<Uint8Array>({
+      pull: () => new Promise<void>(() => undefined),
+      cancel,
+    });
+    const fetchImpl = vi.fn(async () => new Response(body, { status: 200 }));
+    const ctl = new AbortController();
+    const statuses: SseStatus[] = [];
+    const run = subscribeEvents({
+      url: "http://x/events",
+      fetchImpl: fetchImpl as unknown as typeof fetch,
+      signal: ctl.signal,
+      isTerminal: () => false,
+      onEvent: () => undefined,
+      onStatus: (s) => statuses.push(s),
+    });
+    await new Promise((r) => setTimeout(r, 20));
+    ctl.abort();
+    await run;
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    expect(cancel).toHaveBeenCalled();
+    expect(statuses.at(-1)).toBe("closed");
+  });
+});

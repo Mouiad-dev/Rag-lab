@@ -2,7 +2,7 @@
 // Framing follows WHATWG server-sent events; resume uses Last-Event-ID (ADR-0029 D3).
 
 export interface SseFrame {
-  /** Value of the `id` field for this frame, when present. */
+  /** The `id` field of this frame only (not carried over from earlier frames). */
   id?: string;
   /** Value of the `event` field; "message" when absent. */
   type: string;
@@ -162,6 +162,7 @@ export async function subscribeEvents(opts: SubscribeOptions): Promise<void> {
   let lastSeq = lastId !== undefined && NUMERIC.test(lastId) ? Number(lastId) : -1;
   let failures = 0;
   let terminal = false;
+  let consumerFailed = false;
 
   onStatus("connecting");
   while (!signal.aborted) {
@@ -171,17 +172,19 @@ export async function subscribeEvents(opts: SubscribeOptions): Promise<void> {
       if (lastId !== undefined) headers["Last-Event-ID"] = lastId;
       const response = await fetchImpl(url, { headers, signal });
       if (response.status >= 400 && response.status < 500) {
+        response.body?.cancel().catch(() => undefined);
         onStatus("failed");
         return;
       }
       if (!response.ok || response.body === null) {
+        response.body?.cancel().catch(() => undefined);
         throw new Error(`SSE request failed with status ${response.status}`);
       }
       onStatus("open");
       const reader = response.body.getReader();
       const decoder = new TextDecoder("utf-8");
       const parser = createSseParser((frame) => {
-        if (terminal) return;
+        if (terminal || consumerFailed) return;
         if (frame.id !== undefined && NUMERIC.test(frame.id)) {
           const seq = Number(frame.id);
           if (seq <= lastSeq) return;
@@ -189,24 +192,40 @@ export async function subscribeEvents(opts: SubscribeOptions): Promise<void> {
           lastId = frame.id;
         }
         sawFrame = true;
-        onEvent(frame);
-        if (isTerminal(frame.type)) terminal = true;
+        try {
+          onEvent(frame);
+          if (isTerminal(frame.type)) terminal = true;
+        } catch {
+          // Consumer bug: end the subscription; never log event data.
+          consumerFailed = true;
+        }
       });
+      const onAbort = () => {
+        reader.cancel().catch(() => undefined);
+      };
+      signal.addEventListener("abort", onAbort);
+      let normalEnd = false;
       try {
-        while (!terminal) {
+        while (!terminal && !consumerFailed) {
           const { done, value } = await reader.read();
-          if (done) break;
+          if (done) {
+            normalEnd = true;
+            break;
+          }
           parser.push(decoder.decode(value, { stream: true }));
         }
-        if (!terminal) parser.push(decoder.decode());
+        if (!terminal && !consumerFailed) parser.push(decoder.decode());
         parser.end();
       } finally {
-        if (terminal || signal.aborted) {
-          reader.cancel().catch(() => undefined);
-        }
+        signal.removeEventListener("abort", onAbort);
+        if (!normalEnd) reader.cancel().catch(() => undefined);
       }
     } catch {
       // Network or stream error: fall through to the reconnect path.
+    }
+    if (consumerFailed) {
+      onStatus("failed");
+      return;
     }
     if (terminal || signal.aborted) break;
     // A clean end without a terminal event (e.g. server dropped a slow
