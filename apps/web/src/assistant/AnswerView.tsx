@@ -2,7 +2,13 @@ import type { ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 import { sourceLink } from "../documents/sourceLink.ts";
-import type { Evidence, RunResponse, RunView } from "./runState.ts";
+import {
+  ABSTENTION_REASONS,
+  KNOWN_ERRORS,
+  type Evidence,
+  type RunResponse,
+  type RunView,
+} from "./runState.ts";
 
 const MARKER_GROUP = /\[(S[1-9][0-9]?(?:\s*,\s*S[1-9][0-9]?)*)\]/g;
 
@@ -74,9 +80,9 @@ function EvidencePanel({ evidence }: { evidence: Evidence[] }) {
 }
 
 export default function AnswerView({ run }: { run: RunView }) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const errorText = (code: string) =>
-    i18n.exists(`assistant.error.${code}`)
+    (KNOWN_ERRORS as readonly string[]).includes(code)
       ? t(`assistant.error.${code}`)
       : t("assistant.error.generic");
   const response = run.response;
@@ -114,7 +120,7 @@ export default function AnswerView({ run }: { run: RunView }) {
           {abstained ? (
             <p role="status">
               {t("assistant.abstained")}{" "}
-              {reason !== null && reason !== undefined && i18n.exists(`assistant.abstain.${reason}`)
+              {reason !== null && reason !== undefined && ABSTENTION_REASONS.includes(reason)
                 ? t(`assistant.abstain.${reason}`)
                 : t("assistant.abstain.generic")}
             </p>

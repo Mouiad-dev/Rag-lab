@@ -5,19 +5,9 @@ import type { ApiClient } from "../api/client.ts";
 import { subscribeEvents } from "../api/sse.ts";
 import { PROJECT_ID } from "../config.ts";
 import AnswerView from "./AnswerView.tsx";
-import { initialRun, isTerminalType, parseRunEvent, runReducer } from "./runState.ts";
+import { KNOWN_ERRORS, initialRun, isTerminalType, parseRunEvent, runReducer } from "./runState.ts";
 
 export const MAX_QUESTION_CODE_POINTS = 2000;
-
-const KNOWN_ERRORS = new Set([
-  "too_many_runs",
-  "provider_unavailable",
-  "run_timeout",
-  "streamed_runs_single_process",
-  "stream_incomplete",
-  "non_local_model",
-  "not_found",
-]);
 
 const API_BASE: string = import.meta.env.VITE_API_BASE_URL ?? "";
 
@@ -26,7 +16,8 @@ function errorCode(error: unknown, status: number): string {
     const inner = (error as { error: unknown }).error;
     if (typeof inner === "object" && inner !== null && "code" in inner) {
       const code = (inner as { code: unknown }).code;
-      if (typeof code === "string" && KNOWN_ERRORS.has(code)) return code;
+      if (typeof code === "string" && (KNOWN_ERRORS as readonly string[]).includes(code))
+        return code;
     }
   }
   return status === 404 ? "not_found" : "generic";
@@ -84,6 +75,7 @@ export default function AssistantPage({ client }: { client: ApiClient }) {
   const [cancelling, setCancelling] = useState(false);
   const [cancelFailed, setCancelFailed] = useState(false);
   const controller = useRef<AbortController | null>(null);
+  const seqRef = useRef<number | null>(null);
 
   const versions = useQuery({
     queryKey: ["index-versions", projectId],
@@ -101,6 +93,7 @@ export default function AssistantPage({ client }: { client: ApiClient }) {
   const attach = useCallback(
     (runId: string, lastSeq: number | null) => {
       controller.current?.abort();
+      seqRef.current = lastSeq;
       const ctl = new AbortController();
       controller.current = ctl;
       const current = () => controller.current === ctl;
@@ -119,6 +112,7 @@ export default function AssistantPage({ client }: { client: ApiClient }) {
           if (isTerminalType(event.type)) {
             clearStored(projectId);
           } else if (frame.id !== undefined && /^[0-9]+$/.test(frame.id)) {
+            seqRef.current = Number(frame.id);
             writeStored(projectId, { run_id: runId, lastSeq: Number(frame.id) });
           }
           dispatch({ kind: "event", event });
@@ -185,31 +179,35 @@ export default function AssistantPage({ client }: { client: ApiClient }) {
       dispatch({ kind: "start_failed", code: started.code });
       return;
     }
+    seqRef.current = null;
     writeStored(projectId, { run_id: started.runId, lastSeq: null });
     dispatch({ kind: "attached", runId: started.runId });
     attach(started.runId, null);
   }
 
   async function cancel() {
-    if (run.runId === null || cancelling) return;
+    const runId = run.runId;
+    const ctl = controller.current;
+    if (runId === null || cancelling) return;
     setCancelling(true);
     setCancelFailed(false);
     try {
       const { data, error } = await client.POST(
         "/api/v1/projects/{project_id}/runs/{run_id}/cancel",
-        { params: { path: { project_id: projectId, run_id: run.runId } } },
+        { params: { path: { project_id: projectId, run_id: runId } } },
       );
+      if (controller.current !== ctl) return;
       if (error || !data) {
         setCancelFailed(true);
       } else if (data.status === "run_cancelled") {
-        controller.current?.abort();
+        ctl?.abort();
         controller.current = null;
         clearStored(projectId);
-        dispatch({ kind: "cancelled_locally" });
+        dispatch({ kind: "cancelled_locally", runId });
       }
       // Otherwise the run already ended; its terminal event arrives on the stream.
     } catch {
-      setCancelFailed(true);
+      if (controller.current === ctl) setCancelFailed(true);
     } finally {
       setCancelling(false);
     }
@@ -269,7 +267,7 @@ export default function AssistantPage({ client }: { client: ApiClient }) {
         >
           {run.phase === "starting" ? t("assistant.starting") : t("assistant.ask")}
         </button>{" "}
-        {run.phase === "running" && run.conn !== "failed" && (
+        {run.phase === "running" && (
           <button
             type="button"
             disabled={cancelling}
@@ -278,6 +276,16 @@ export default function AssistantPage({ client }: { client: ApiClient }) {
             }}
           >
             {t("assistant.cancel")}
+          </button>
+        )}{" "}
+        {run.phase === "running" && run.conn === "failed" && run.runId !== null && (
+          <button
+            type="button"
+            onClick={() => {
+              if (run.runId !== null) attach(run.runId, seqRef.current);
+            }}
+          >
+            {t("assistant.reconnect")}
           </button>
         )}
       </p>

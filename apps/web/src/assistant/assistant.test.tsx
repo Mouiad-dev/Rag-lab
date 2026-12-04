@@ -165,8 +165,8 @@ function versions0() {
 interface Rest {
   starts: unknown[];
   cancels: string[];
-  startReply: () => Response;
-  cancelReply: () => Response;
+  startReply: () => Response | Promise<Response>;
+  cancelReply: () => Response | Promise<Response>;
 }
 
 function setup(opts: Partial<Pick<Rest, "startReply" | "cancelReply">> = {}) {
@@ -500,4 +500,119 @@ test("Arabic flips dir and the question length is enforced in code points", asyn
   fireEvent.click(screen.getByRole("button", { name: /Switch language/ }));
   expect(document.documentElement.dir).toBe("rtl");
   expect(await screen.findByRole("heading", { name: ar["assistant.title"] })).toBeInTheDocument();
+});
+
+function storeRun(lastSeq: number | null = 5) {
+  window.sessionStorage.setItem(
+    `rf.assistant.${PROJECT_A}`,
+    JSON.stringify({ run_id: RUN, lastSeq }),
+  );
+}
+
+const notFoundStream = () => new Response("", { status: 404 });
+
+test("after a failed stream Cancel is still shown and calls the cancel route", async () => {
+  storeRun();
+  stubSse(() => notFoundStream());
+  const { rest } = setup();
+  await screen.findByText(en["assistant.conn.failed"]);
+  fireEvent.click(screen.getByRole("button", { name: en["assistant.cancel"] }));
+  await screen.findByText(en["assistant.cancelled"]);
+  expect(rest.cancels).toHaveLength(1);
+});
+
+test("Reconnect re-subscribes with the last seen seq", async () => {
+  storeRun(5);
+  const calls = stubSse((_call, n) =>
+    n === 1 ? notFoundStream() : fixedStream(frame(6, "run_completed", { response: response() })),
+  );
+  setup();
+  await screen.findByText(en["assistant.conn.failed"]);
+  fireEvent.click(screen.getByRole("button", { name: en["assistant.reconnect"] }));
+  await screen.findByTestId("answer");
+  expect(calls).toHaveLength(2);
+  expect(calls[1]?.lastEventId).toBe("5");
+  expect(screen.queryByRole("button", { name: en["assistant.reconnect"] })).not.toBeInTheDocument();
+});
+
+test("a late cancel reply of an old run does not touch a newer run", async () => {
+  const lives = [liveStream(), liveStream()];
+  stubSse((_call, n) => (lives[n - 1] ?? liveStream()).response);
+  let release: (r: Response) => void = () => undefined;
+  const pending = new Promise<Response>((resolve) => {
+    release = resolve;
+  });
+  let started = 0;
+  const { rest } = setup({
+    startReply: () => json({ run_id: `run-${++started}` }, 202),
+    cancelReply: () => pending,
+  });
+  await ask();
+  const cancel = await screen.findByRole("button", { name: en["assistant.cancel"] });
+  fireEvent.click(cancel);
+  await waitFor(() => {
+    expect(rest.cancels).toHaveLength(1);
+  });
+  lives[0]?.push(frame(1, "run_completed", { response: response() }));
+  await screen.findByTestId("answer");
+  fireEvent.change(screen.getByLabelText(en["assistant.question.label"]), {
+    target: { value: "second" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: en["assistant.ask"] }));
+  await waitFor(() => {
+    expect(rest.starts).toHaveLength(2);
+  });
+  await screen.findByRole("button", { name: en["assistant.cancel"] });
+  await act(async () => {
+    release(json({ run_id: "run-1", status: "run_cancelled" }));
+    await pending;
+  });
+  expect(screen.queryByText(en["assistant.cancelled"])).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: en["assistant.cancel"] })).toBeInTheDocument();
+  lives[1]?.push(frame(1, "answer_delta", { text: "still alive" }));
+  expect(await screen.findByTestId("draft")).toHaveTextContent("still alive");
+});
+
+test("stream_incomplete as a run_failed code shows its message", async () => {
+  stubSse(() =>
+    fixedStream(frame(1, "run_failed", { code: "stream_incomplete", retryable: true })),
+  );
+  setup();
+  await ask();
+  expect(await screen.findByText(en["assistant.error.stream_incomplete"])).toBeInTheDocument();
+});
+
+test("an unknown run_failed code falls back to the generic message", async () => {
+  stubSse(() => fixedStream(frame(1, "run_failed", { code: "constructor", retryable: false })));
+  setup();
+  await ask();
+  expect(await screen.findByText(en["assistant.error.generic"])).toBeInTheDocument();
+});
+
+test("a citation with no anchors stays plain text", async () => {
+  stubSse(() =>
+    fixedStream(
+      frame(1, "run_completed", {
+        response: response({ citations: [{ marker: "S1", anchors: [] }] }),
+      }),
+    ),
+  );
+  setup();
+  await ask();
+  const answer = await screen.findByTestId("answer");
+  expect(within(answer).queryByRole("link")).not.toBeInTheDocument();
+  expect(answer.textContent).toContain("[S1]");
+});
+
+test("the stored run holds only run_id and lastSeq", async () => {
+  const live = liveStream();
+  stubSse(() => live.response);
+  setup();
+  await ask();
+  await screen.findByRole("button", { name: en["assistant.cancel"] });
+  live.push(frame(4, "stage", { name: "retrieving" }));
+  await screen.findByText(en["assistant.stage.retrieving"]);
+  const stored = JSON.parse(window.sessionStorage.getItem(`rf.assistant.${PROJECT_A}`) ?? "{}");
+  expect(Object.keys(stored).sort()).toEqual(["lastSeq", "run_id"]);
+  expect(stored).toEqual({ run_id: RUN, lastSeq: 4 });
 });

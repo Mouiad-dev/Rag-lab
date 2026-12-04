@@ -21,6 +21,26 @@ export interface RunView {
   conn: SseStatus | null;
 }
 
+export const KNOWN_ERRORS = [
+  "too_many_runs",
+  "provider_unavailable",
+  "run_timeout",
+  "streamed_runs_single_process",
+  "stream_incomplete",
+  "non_local_model",
+  "not_found",
+] as const;
+
+export const ABSTENTION_REASONS = [
+  "no_evidence",
+  "low_score",
+  "model_declined",
+  "truncated_output",
+  "uncited_answer",
+  "invalid_citation",
+  "citation_unresolved",
+] as const;
+
 export const initialRun: RunView = {
   runId: null,
   phase: "idle",
@@ -40,7 +60,7 @@ export type RunAction =
   | { kind: "start_failed"; code: string }
   | { kind: "event"; event: RunEvent }
   | { kind: "conn"; status: SseStatus }
-  | { kind: "cancelled_locally" };
+  | { kind: "cancelled_locally"; runId: string };
 
 const EVENT_TYPES = new Set([
   "run_started",
@@ -88,7 +108,7 @@ export function runReducer(state: RunView, action: RunAction): RunView {
     case "conn":
       return { ...state, conn: action.status };
     case "cancelled_locally":
-      if (isTerminalPhase(state.phase)) return state;
+      if (state.runId !== action.runId || isTerminalPhase(state.phase)) return state;
       return { ...state, phase: "cancelled", draft: "" };
     case "event": {
       if (isTerminalPhase(state.phase)) return state;
