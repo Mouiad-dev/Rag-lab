@@ -260,3 +260,10 @@ def test_no_database_is_503(env):
     for response in responses:
         assert response.status_code == 503
         assert response.json()["error"]["code"] == "storage_unavailable"
+
+
+def test_nul_in_name_is_422_and_nothing_stored(env):
+    response = _create(env, "bad\u0000name")
+    assert response.status_code == 422
+    assert response.json()["error"]["code"] == "validation_error"
+    assert env.client.get(_url()).json() == []

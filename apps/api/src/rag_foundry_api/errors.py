@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import uuid
+from collections.abc import Mapping
+from typing import Any
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
@@ -61,9 +63,19 @@ async def _http_exception(_: Request, exc: Exception) -> JSONResponse:
     return error_response(exc.status_code, f"http_{exc.status_code}", "request failed")
 
 
+def _is_too_large(err: Mapping[str, Any]) -> bool:
+    loc = err.get("loc") or ()
+    return (
+        err.get("type") == "value_error"
+        and str((err.get("ctx") or {}).get("error")) == "pipeline_too_large"
+        and bool(loc)
+        and loc[0] == "body"
+    )
+
+
 async def _validation_error(_: Request, exc: Exception) -> JSONResponse:
     assert isinstance(exc, RequestValidationError)
-    if any(str(err.get("msg", "")).endswith("pipeline_too_large") for err in exc.errors()):
+    if any(_is_too_large(err) for err in exc.errors()):
         return error_response(422, "pipeline_too_large", "pipeline too large")
     return error_response(422, "validation_error", "request validation failed")
 

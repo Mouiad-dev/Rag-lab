@@ -61,3 +61,13 @@ def test_pipeline_error_codes():
 
 def test_make_new_pipeline_is_valid():
     assert make_new_pipeline("x").name == "x"
+
+
+def test_control_characters_rejected():
+    for bad in ("a\x00b", "a\nb", "a\tb", "a\x1fb"):
+        with pytest.raises(ValueError):
+            _new(name=bad)
+    for bad in ("a\x00b", "a\x1bb"):
+        with pytest.raises(ValueError):
+            _new(description=bad)
+    assert _new(description="line1\n\tline2")
