@@ -28,6 +28,7 @@ def test_expected_commands_and_runners():
         "ubuntu-latest",
         "windows-latest",
         "npm ci",
+        "npm run check:api",
         "working-directory: apps/web",
     ):
         assert needle in TEXT, needle
