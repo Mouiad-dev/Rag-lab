@@ -327,27 +327,78 @@ function setupAt(search: string, handler: Handler = viewHandler) {
       <App client={client} history={history} pollMs={10} />
     </QueryClientProvider>,
   );
+  return history;
 }
 
+// Block 1 is short (3 code points); block 2 has an emoji inside the 2..6 range.
+const SHORT1 = "\u{1F600}xy";
+const LONG2 = "ab\u{1F600}cdef";
+const TWO = `${SHORT1}\n${LONG2}`;
+const twoBody = {
+  ...summary,
+  canonical_text: TWO,
+  blocks: [block("b1", 0, 0, 3), block("b2", 1, 4, 4 + Array.from(LONG2).length)],
+};
+const twoHandler: Handler = (req) =>
+  new URL(req.url).pathname.endsWith(`/views/${VIEW}`) ? json(twoBody) : json({ results: [] });
+
 test("deep link highlights exactly the block 2 text by code points", async () => {
-  setupAt(`?view=${VIEW}&block=b2&start=2&end=6`);
-  await screen.findByText(BLOCK1);
+  setupAt(`?view=${VIEW}&block=b2&start=2&end=6`, twoHandler);
+  await screen.findByText(SHORT1);
   const mark = await waitFor(() => {
     const m = document.querySelector("mark");
     expect(m).not.toBeNull();
     return m as HTMLElement;
   });
-  expect(mark.textContent).toBe(Array.from(BLOCK2).slice(2, 6).join(""));
-  expect(mark.parentElement?.textContent).toBe(BLOCK2);
+  expect(mark.textContent).toBe(Array.from(LONG2).slice(2, 6).join(""));
+  expect(mark.textContent).toContain("\u{1F600}");
+  expect(mark.parentElement?.textContent).toBe(LONG2);
   expect(document.querySelectorAll("mark")).toHaveLength(1);
-  expect(screen.getByText(BLOCK1)).toBeInTheDocument();
-  expect(screen.getByText(BLOCK1).querySelector("mark")).toBeNull();
+  expect(screen.getByText(SHORT1).querySelector("mark")).toBeNull();
 });
 
 test("deep link past the block length shows out of bounds and no mark", async () => {
-  setupAt(`?view=${VIEW}&block=b1&start=2&end=40`);
+  setupAt(`?view=${VIEW}&block=b1&start=2&end=6`, twoHandler);
   expect(await screen.findByText(en["inspector.reason.range_out_of_bounds"])).toBeInTheDocument();
   expect(document.querySelectorAll("mark")).toHaveLength(0);
+});
+
+test("a second deep link in the same version beats a manual highlight", async () => {
+  const history = setupAt(`?view=${VIEW}&block=b2&start=2&end=6`, (req) => {
+    if (req.method === "POST") {
+      return json({
+        results: [{ anchor_id: "a1", status: "exact", exact: "xy", block_id: "b1" }],
+      });
+    }
+    return twoHandler(req);
+  });
+  await waitFor(() => {
+    expect(document.querySelector("mark")?.textContent).toBe(
+      Array.from(LONG2).slice(2, 6).join(""),
+    );
+  });
+  paste({ anchors: [anchor(1, 3)] });
+  await waitFor(() => {
+    expect(document.querySelector("mark")?.textContent).toBe("xy");
+  });
+  await history.push(`/documents/${DOC}/versions/${VER}?view=${VIEW}&block=b2&start=0&end=2`);
+  await waitFor(() => {
+    expect(document.querySelectorAll("mark")).toHaveLength(1);
+    expect(document.querySelector("mark")?.textContent).toBe("ab");
+  });
+});
+
+test("a deep link to another view in the same version switches the inspector", async () => {
+  const history = setupAt(`?view=${VIEW}&block=b1`, (req) =>
+    new URL(req.url).pathname.endsWith(`/views/${OTHER_VIEW}`)
+      ? json({ error: { code: "not_found", message: "m", request_id: "r", retryable: false } }, 404)
+      : twoHandler(req),
+  );
+  expect(await screen.findByText(SHORT1)).toHaveAttribute("data-outlined", "true");
+  await history.push(`/documents/${DOC}/versions/${VER}?view=${OTHER_VIEW}&block=b1`);
+  await waitFor(() => {
+    expect(screen.getByText(en["error.load"])).toBeInTheDocument();
+  });
 });
 
 test("deep link to an unknown block shows out of bounds", async () => {

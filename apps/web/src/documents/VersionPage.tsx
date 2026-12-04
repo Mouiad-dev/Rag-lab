@@ -31,6 +31,17 @@ export default function VersionPage({
   const queryClient = useQueryClient();
   const [jobId, setJobId] = useState<string | null>(null);
   const [inspectId, setInspectId] = useState<string | null>(initialView ?? null);
+  // A new deep link (e.g. a citation click) in the same version switches the inspector.
+  const [seenView, setSeenView] = useState(initialView);
+  if (seenView !== initialView) {
+    setSeenView(initialView);
+    if (initialView !== undefined) setInspectId(initialView);
+  }
+  const target = inspectId === initialView ? initialTarget : undefined;
+  // Keying on the target remounts the inspector, so a manual highlight never hides a newer link.
+  const targetKey = target
+    ? `${target.blockId}:${String(target.start ?? "")}:${String(target.end ?? "")}`
+    : "";
 
   const versions = useQuery({
     queryKey: ["versions", PROJECT_ID, documentId],
@@ -192,10 +203,10 @@ export default function VersionPage({
       )}
       {inspectId !== null && (
         <SourceInspector
-          key={inspectId}
+          key={`${inspectId}|${targetKey}`}
           client={client}
           viewId={inspectId}
-          initialTarget={inspectId === initialView ? initialTarget : undefined}
+          initialTarget={target}
         />
       )}
     </section>
