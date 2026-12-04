@@ -12,6 +12,7 @@ from rag_foundry_domain import (
     Scope,
     StagedObject,
 )
+from rag_foundry_domain.ports import DocumentSummary
 from rag_foundry_domain.uow import UnitOfWorkFactory
 
 from rag_foundry_ingestion.media import ContentInspector, parse_media_type, validate_filename
@@ -76,6 +77,14 @@ class IntakeService:
     async def get_version(self, scope: Scope, document_id: str, version_id: str) -> DocumentVersion:
         async with self._uow(read_only=True) as uow:
             return await uow.documents.get_version(scope, document_id, version_id)
+
+    async def list_documents(self, scope: Scope, *, offset: int = 0, limit: int = 50) -> list[DocumentSummary]:
+        async with self._uow(read_only=True) as uow:
+            return await uow.documents.list_documents(scope, offset=offset, limit=limit)
+
+    async def list_versions(self, scope: Scope, document_id: str) -> list[DocumentVersion]:
+        async with self._uow(read_only=True) as uow:
+            return await uow.documents.list_versions(scope, document_id)
 
     async def _discard_quietly(self, staged: StagedObject) -> None:
         try:

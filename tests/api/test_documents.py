@@ -92,6 +92,52 @@ def test_no_object_key_in_responses(client):
     assert "object_key" not in client.post(DOCS, files=_file(b"x")).text
 
 
+def test_list_documents_and_versions(client):
+    empty = client.get(DOCS)
+    assert empty.status_code == 200
+    assert empty.json() == {"items": [], "offset": 0, "limit": 50}
+
+    first = client.post(DOCS, files=_file(b"first"))
+    second = client.post(DOCS, files=_file(b"second", "b.txt"))
+    assert first.status_code == second.status_code == 201
+    first_id = first.json()["document_id"]
+    second_id = second.json()["document_id"]
+    v2 = client.post(f"{DOCS}/{first_id}/versions", files=_file(b"first revised"))
+    assert v2.status_code == 201 and v2.json()["version_number"] == 2
+
+    listing = client.get(DOCS).json()
+    assert listing["offset"] == 0 and listing["limit"] == 50
+    assert [item["document_id"] for item in listing["items"]] == [first_id, second_id]
+    assert [item["latest_version_number"] for item in listing["items"]] == [2, 1]
+    expected_fields = {"document_id", "display_name", "created_at", "latest_version_number"}
+    assert all(set(item) == expected_fields for item in listing["items"])
+
+    versions = client.get(f"{DOCS}/{first_id}/versions")
+    assert versions.status_code == 200
+    assert [item["version_number"] for item in versions.json()] == [1, 2]
+    assert all(item["deduplicated"] is False for item in versions.json())
+    assert all("object_key" not in item for item in versions.json())
+
+
+@pytest.mark.parametrize("params", [{"limit": 0}, {"limit": 101}, {"offset": -1}])
+def test_list_documents_rejects_invalid_paging(client, params):
+    response = client.get(DOCS, params=params)
+    assert _assert_envelope(response, 422)["code"] == "validation_error"
+
+
+def test_list_versions_unknown_and_other_project_document_match(client):
+    uploaded = client.post(DOCS, files=_file(b"scoped document"))
+    document_id = uploaded.json()["document_id"]
+    unknown = client.get(f"{DOCS}/{uuid.uuid4()}/versions")
+    out_of_scope = client.get(f"/api/v1/projects/{OTHER_PROJECT}/documents/{document_id}/versions")
+    assert unknown.status_code == out_of_scope.status_code == 404
+    # identical body except the per-request ID, which must stay unique
+    a, b = unknown.json()["error"], out_of_scope.json()["error"]
+    assert a.pop("request_id") != b.pop("request_id")
+    assert a == b and unknown.headers.get("content-type") == out_of_scope.headers.get("content-type")
+    assert _assert_envelope(unknown, 404)["code"] == "not_found"
+
+
 def test_arabic_filename_round_trip(client):
     name = "\u0645\u0644\u0641 \u0639\u0631\u0628\u064a.txt"
     r = client.post(DOCS, files=_file("\u0645\u0631\u062d\u0628\u0627".encode(), name))

@@ -5,9 +5,10 @@ from __future__ import annotations
 from collections.abc import AsyncIterator
 from datetime import datetime
 
-from fastapi import FastAPI, Request, Response
+from fastapi import FastAPI, Query, Request, Response
 from pydantic import BaseModel
 from rag_foundry_domain import DocumentVersion, IntakeOutcome, NotFoundError
+from rag_foundry_domain.ports import DocumentSummary
 from starlette.datastructures import UploadFile
 from starlette.exceptions import HTTPException
 
@@ -29,6 +30,12 @@ class VersionResponse(BaseModel):
     original_filename: str
     created_at: datetime
     deduplicated: bool
+
+
+class DocumentListResponse(BaseModel):
+    items: list[DocumentSummary]
+    offset: int
+    limit: int
 
 
 def _to_response(document_id: str, v: DocumentVersion, deduplicated: bool) -> VersionResponse:
@@ -107,14 +114,44 @@ async def get_version(document_id: str, version_id: str, auth: Auth, service: In
     raise NotFoundError()
 
 
+async def list_documents(
+    project_id: str,
+    auth: Auth,
+    service: IntakeDep,
+    offset: int = Query(default=0, ge=0),
+    limit: int = Query(default=50, ge=1, le=100),
+) -> DocumentListResponse:
+    service = _service(service)
+    items = await service.list_documents(auth.scope_for(project_id), offset=offset, limit=limit)
+    return DocumentListResponse(items=items, offset=offset, limit=limit)
+
+
+async def list_versions(project_id: str, document_id: str, auth: Auth, service: IntakeDep) -> list[VersionResponse]:
+    service = _service(service)
+    versions = await service.list_versions(auth.scope_for(project_id), document_id)
+    return [_to_response(document_id, version, False) for version in versions]
+
+
 def register_document_routes(app: FastAPI) -> None:
     """Added with add_api_route (not include_router) so app.routes keeps plain route objects with a path."""
     prefix = "/api/v1"
     app.add_api_route(f"{prefix}/projects/{{project_id}}/documents", upload_document, methods=["POST"], status_code=201)
     app.add_api_route(
+        f"{prefix}/projects/{{project_id}}/documents",
+        list_documents,
+        methods=["GET"],
+        response_model=DocumentListResponse,
+    )
+    app.add_api_route(
         f"{prefix}/projects/{{project_id}}/documents/{{document_id}}/versions",
         upload_version,
         methods=["POST"],
         status_code=201,
+    )
+    app.add_api_route(
+        f"{prefix}/projects/{{project_id}}/documents/{{document_id}}/versions",
+        list_versions,
+        methods=["GET"],
+        response_model=list[VersionResponse],
     )
     app.add_api_route(f"{prefix}/documents/{{document_id}}/versions/{{version_id}}", get_version, methods=["GET"])

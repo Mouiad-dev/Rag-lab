@@ -18,6 +18,7 @@ from rag_foundry_domain import (
     Scope,
     new_id,
 )
+from rag_foundry_domain.ports import DocumentSummary
 from sqlalchemy import func, insert, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -117,6 +118,43 @@ class SqlDocumentRepository:
     async def get_document(self, scope: Scope, document_id: str) -> Document:
         async with read(self._session) as session:
             return _document(await self._document_row(session, scope, document_id))
+
+    async def list_documents(self, scope: Scope, *, offset: int = 0, limit: int = 50) -> list[DocumentSummary]:
+        latest_versions = (
+            select(
+                DocumentVersionRow.document_id.label("document_id"),
+                func.max(DocumentVersionRow.version_number).label("latest_version_number"),
+            )
+            .where(
+                DocumentVersionRow.tenant_id == scope.tenant_id,
+                DocumentVersionRow.project_id == scope.project_id,
+            )
+            .group_by(DocumentVersionRow.document_id)
+            .subquery()
+        )
+        async with read(self._session) as session:
+            rows = (
+                await session.execute(
+                    select(DocumentRow, latest_versions.c.latest_version_number)
+                    .outerjoin(latest_versions, latest_versions.c.document_id == DocumentRow.id)
+                    .where(
+                        DocumentRow.tenant_id == scope.tenant_id,
+                        DocumentRow.project_id == scope.project_id,
+                    )
+                    .order_by(DocumentRow.created_at, DocumentRow.id)
+                    .offset(offset)
+                    .limit(limit)
+                )
+            ).all()
+            return [
+                DocumentSummary(
+                    document_id=str(row.id),
+                    display_name=row.display_name,
+                    created_at=row.created_at.astimezone(UTC),
+                    latest_version_number=latest_version_number or 0,
+                )
+                for row, latest_version_number in rows
+            ]
 
     async def create_document_or_get(self, scope: Scope, new: NewVersion, *, display_name: str) -> IntakeOutcome:
         async with write(self._session) as session:

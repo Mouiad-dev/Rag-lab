@@ -28,7 +28,7 @@ from rag_foundry_domain.extraction import (
     ExtractionView,
     NewExtraction,
 )
-from rag_foundry_domain.ports import DocumentRepository, ExtractionRepository
+from rag_foundry_domain.ports import DocumentRepository, DocumentSummary, ExtractionRepository
 
 Clock = Callable[[], datetime]
 
@@ -117,6 +117,25 @@ class InMemoryDocumentRepository:
 
     async def get_document(self, scope: Scope, document_id: str) -> Document:
         return self._require_document(scope, document_id)
+
+    async def list_documents(self, scope: Scope, *, offset: int = 0, limit: int = 50) -> list[DocumentSummary]:
+        documents = sorted(
+            (
+                doc
+                for doc in self._documents.values()
+                if (doc.tenant_id, doc.project_id) == (scope.tenant_id, scope.project_id)
+            ),
+            key=lambda doc: (doc.created_at, doc.id),
+        )
+        return [
+            DocumentSummary(
+                document_id=doc.id,
+                display_name=doc.display_name,
+                created_at=doc.created_at,
+                latest_version_number=max(v.version_number for v in self._versions_of(doc.id)),
+            )
+            for doc in documents[offset : offset + limit]
+        ]
 
     async def create_document_or_get(self, scope: Scope, new: NewVersion, *, display_name: str) -> IntakeOutcome:
         async with self._lock:
@@ -285,9 +304,36 @@ async def check_cross_scope_reads_not_found(factory: RepoFactory) -> None:
         ]
         if any(m != unknown for m in messages):
             _fail(f"out-of-scope ({label}) errors must be indistinguishable from unknown IDs")
+        if await repo.list_documents(other) != []:
+            _fail(f"list_documents across {label} must not return another scope's documents")
     await _expect_not_found(repo.get_version(scope, doc_id, new_id()), "unknown version")
     if len(await repo.list_versions(scope, doc_id)) != 1:
         _fail("a refused cross-scope write must not change the document")
+
+
+async def check_document_listing_order_paging_and_latest_version(factory: RepoFactory) -> None:
+    scope = make_scope()
+    repo = await factory([scope])
+    first = await repo.create_document_or_get(scope, make_new_version("list-a"), display_name="a")
+    await asyncio.sleep(_PAUSE)
+    second = await repo.create_document_or_get(scope, make_new_version("list-b"), display_name="b")
+    await asyncio.sleep(_PAUSE)
+    third = await repo.create_document_or_get(scope, make_new_version("list-c"), display_name="c")
+    ordered = await repo.list_documents(scope, limit=10)
+    expected = [first.document.id, second.document.id, third.document.id]
+    if [item.document_id for item in ordered] != expected:
+        _fail("list_documents must order by created_at, then id")
+    if [item.latest_version_number for item in ordered] != [1, 1, 1]:
+        _fail("a new document must list with latest_version_number 1")
+    if [item.document_id for item in await repo.list_documents(scope, offset=1, limit=1)] != expected[1:2]:
+        _fail("list_documents offset and limit must page the ordered results")
+    if [item.document_id for item in await repo.list_documents(scope, offset=3, limit=1)] != []:
+        _fail("list_documents past the end must return an empty page")
+    await repo.add_version_or_get(scope, second.document.id, make_new_version("list-b-v2"))
+    refreshed = await repo.list_documents(scope, limit=10)
+    versions = {item.document_id: item.latest_version_number for item in refreshed}
+    if versions != {first.document.id: 1, second.document.id: 2, third.document.id: 1}:
+        _fail("list_documents must report the latest version after a new version is added")
 
 
 async def check_same_bytes_other_project_separate_document(factory: RepoFactory) -> None:
@@ -397,6 +443,7 @@ REPOSITORY_CHECKS = (
     check_reupload_v1_bytes_returns_v1,
     check_changed_bytes_new_version,
     check_version_numbers_sequential,
+    check_document_listing_order_paging_and_latest_version,
     check_cross_scope_reads_not_found,
     check_same_bytes_other_project_separate_document,
     check_unknown_project,

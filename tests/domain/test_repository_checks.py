@@ -145,6 +145,12 @@ class _MutableRecords(InMemoryDocumentRepository):
         )
 
 
+class _StaleLatestVersion(InMemoryDocumentRepository):
+    async def list_documents(self, scope, *, offset=0, limit=50):
+        items = await super().list_documents(scope, offset=offset, limit=limit)
+        return [item.model_copy(update={"latest_version_number": 1}) for item in items]
+
+
 BROKEN = {
     "check_same_bytes_dedup_within_project": _NoDedup,
     "check_earliest_version_wins": _LatestWins,
@@ -159,6 +165,7 @@ BROKEN = {
     "check_concurrent_same_bytes_dedup": _RacyDedup,
     "check_version_id_under_other_document_not_found": _VersionAnyDocument,
     "check_malformed_ids_not_found": _MalformedIdRaises,
+    "check_document_listing_order_paging_and_latest_version": _StaleLatestVersion,
 }
 
 

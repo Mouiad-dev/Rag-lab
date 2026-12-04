@@ -1,6 +1,7 @@
 """Ports for object storage and document persistence. Implementations live elsewhere."""
 
 from collections.abc import AsyncIterable, AsyncIterator
+from datetime import datetime
 from typing import Annotated, Literal, Protocol, runtime_checkable
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -51,6 +52,16 @@ class ObjectStore(Protocol):
         ...
 
 
+class DocumentSummary(BaseModel):
+    """Safe, compact metadata for one document in a project listing."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+    document_id: str
+    display_name: str
+    created_at: datetime
+    latest_version_number: int
+
+
 @runtime_checkable
 class DocumentRepository(Protocol):
     """Unknown and out-of-scope IDs raise the same NotFoundError. Dedup is atomic inside the repository."""
@@ -58,6 +69,8 @@ class DocumentRepository(Protocol):
     async def project_exists(self, scope: Scope) -> bool: ...
 
     async def get_document(self, scope: Scope, document_id: str) -> Document: ...
+
+    async def list_documents(self, scope: Scope, *, offset: int = 0, limit: int = 50) -> list[DocumentSummary]: ...
 
     async def create_document_or_get(self, scope: Scope, new: NewVersion, *, display_name: str) -> IntakeOutcome:
         """Dedup by sha256 within the project; several matches return the earliest-created version
