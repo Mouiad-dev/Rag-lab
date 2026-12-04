@@ -139,6 +139,49 @@
         "title": "AnchorResolveResponse",
         "type": "object"
       },
+      "AnswerDeltaEvent": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "contract_version": {
+            "default": "1.1",
+            "title": "Contract Version",
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/DeltaData"
+          },
+          "run_id": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Run Id",
+            "type": "string"
+          },
+          "seq": {
+            "minimum": 1.0,
+            "title": "Seq",
+            "type": "integer"
+          },
+          "type": {
+            "const": "answer_delta",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "run_id",
+          "seq",
+          "at",
+          "type",
+          "data"
+        ],
+        "title": "AnswerDeltaEvent",
+        "type": "object"
+      },
       "ApiModel": {
         "additionalProperties": false,
         "properties": {
@@ -214,6 +257,46 @@
         "title": "ApiModel",
         "type": "object"
       },
+      "ApprovalData": {
+        "additionalProperties": false,
+        "properties": {
+          "approval_id": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Approval Id",
+            "type": "string"
+          },
+          "source_id": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Source Id",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "pending",
+              "denied",
+              "expired"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "tool": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Tool",
+            "type": "string"
+          }
+        },
+        "required": [
+          "approval_id",
+          "source_id",
+          "tool",
+          "status"
+        ],
+        "title": "ApprovalData",
+        "type": "object"
+      },
       "ApprovalDecisionRequest": {
         "additionalProperties": false,
         "properties": {
@@ -236,6 +319,49 @@
           "args_sha256"
         ],
         "title": "ApprovalDecisionRequest",
+        "type": "object"
+      },
+      "ApprovalRequiredEvent": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "contract_version": {
+            "default": "1.1",
+            "title": "Contract Version",
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/ApprovalData"
+          },
+          "run_id": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Run Id",
+            "type": "string"
+          },
+          "seq": {
+            "minimum": 1.0,
+            "title": "Seq",
+            "type": "integer"
+          },
+          "type": {
+            "const": "approval_required",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "run_id",
+          "seq",
+          "at",
+          "type",
+          "data"
+        ],
+        "title": "ApprovalRequiredEvent",
         "type": "object"
       },
       "ApprovalView": {
@@ -335,6 +461,30 @@
           "decided_at"
         ],
         "title": "ApprovalView",
+        "type": "object"
+      },
+      "CancelledRun": {
+        "additionalProperties": false,
+        "properties": {
+          "run_id": {
+            "title": "Run Id",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "run_cancelled",
+              "run_completed",
+              "run_failed"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "run_id",
+          "status"
+        ],
+        "title": "CancelledRun",
         "type": "object"
       },
       "Candidate": {
@@ -793,6 +943,19 @@
         "title": "Claim",
         "type": "object"
       },
+      "CompletedData": {
+        "additionalProperties": false,
+        "properties": {
+          "response": {
+            "$ref": "#/components/schemas/RunResponse"
+          }
+        },
+        "required": [
+          "response"
+        ],
+        "title": "CompletedData",
+        "type": "object"
+      },
       "DecisionRequest": {
         "additionalProperties": false,
         "properties": {
@@ -822,6 +985,22 @@
           "decision"
         ],
         "title": "DecisionRequest",
+        "type": "object"
+      },
+      "DeltaData": {
+        "additionalProperties": false,
+        "properties": {
+          "text": {
+            "maxLength": 4000,
+            "minLength": 1,
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "title": "DeltaData",
         "type": "object"
       },
       "DocumentListResponse": {
@@ -879,6 +1058,13 @@
           "latest_version_number"
         ],
         "title": "DocumentSummary",
+        "type": "object"
+      },
+      "EmptyData": {
+        "additionalProperties": false,
+        "description": "Payload of ``run_started`` and ``run_cancelled``.",
+        "properties": {},
+        "title": "EmptyData",
         "type": "object"
       },
       "EndpointView": {
@@ -977,6 +1163,82 @@
           "anchors"
         ],
         "title": "Evidence",
+        "type": "object"
+      },
+      "EvidenceData": {
+        "additionalProperties": false,
+        "properties": {
+          "evidence": {
+            "$ref": "#/components/schemas/Evidence"
+          }
+        },
+        "required": [
+          "evidence"
+        ],
+        "title": "EvidenceData",
+        "type": "object"
+      },
+      "EvidenceEvent": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "contract_version": {
+            "default": "1.1",
+            "title": "Contract Version",
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/EvidenceData"
+          },
+          "run_id": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Run Id",
+            "type": "string"
+          },
+          "seq": {
+            "minimum": 1.0,
+            "title": "Seq",
+            "type": "integer"
+          },
+          "type": {
+            "const": "evidence",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "run_id",
+          "seq",
+          "at",
+          "type",
+          "data"
+        ],
+        "title": "EvidenceEvent",
+        "type": "object"
+      },
+      "FailedData": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "pattern": "^[a-z_]{1,64}$",
+            "title": "Code",
+            "type": "string"
+          },
+          "retryable": {
+            "title": "Retryable",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "code",
+          "retryable"
+        ],
+        "title": "FailedData",
         "type": "object"
       },
       "Finding": {
@@ -2201,6 +2463,92 @@
         "title": "RetrievalPreviewResponse",
         "type": "object"
       },
+      "RunCancelledEvent": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "contract_version": {
+            "default": "1.1",
+            "title": "Contract Version",
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/EmptyData"
+          },
+          "run_id": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Run Id",
+            "type": "string"
+          },
+          "seq": {
+            "minimum": 1.0,
+            "title": "Seq",
+            "type": "integer"
+          },
+          "type": {
+            "const": "run_cancelled",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "run_id",
+          "seq",
+          "at",
+          "type",
+          "data"
+        ],
+        "title": "RunCancelledEvent",
+        "type": "object"
+      },
+      "RunCompletedEvent": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "contract_version": {
+            "default": "1.1",
+            "title": "Contract Version",
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/CompletedData"
+          },
+          "run_id": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Run Id",
+            "type": "string"
+          },
+          "seq": {
+            "minimum": 1.0,
+            "title": "Seq",
+            "type": "integer"
+          },
+          "type": {
+            "const": "run_completed",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "run_id",
+          "seq",
+          "at",
+          "type",
+          "data"
+        ],
+        "title": "RunCompletedEvent",
+        "type": "object"
+      },
       "RunDetail": {
         "additionalProperties": false,
         "properties": {
@@ -2217,6 +2565,92 @@
           "markdown"
         ],
         "title": "RunDetail",
+        "type": "object"
+      },
+      "RunEvent": {
+        "description": "One streamed run event; the wire shape is the flat object (discriminated on ``type``).",
+        "discriminator": {
+          "mapping": {
+            "answer_delta": "#/components/schemas/AnswerDeltaEvent",
+            "approval_required": "#/components/schemas/ApprovalRequiredEvent",
+            "evidence": "#/components/schemas/EvidenceEvent",
+            "run_cancelled": "#/components/schemas/RunCancelledEvent",
+            "run_completed": "#/components/schemas/RunCompletedEvent",
+            "run_failed": "#/components/schemas/RunFailedEvent",
+            "run_started": "#/components/schemas/RunStartedEvent",
+            "stage": "#/components/schemas/StageEvent"
+          },
+          "propertyName": "type"
+        },
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/RunStartedEvent"
+          },
+          {
+            "$ref": "#/components/schemas/StageEvent"
+          },
+          {
+            "$ref": "#/components/schemas/EvidenceEvent"
+          },
+          {
+            "$ref": "#/components/schemas/AnswerDeltaEvent"
+          },
+          {
+            "$ref": "#/components/schemas/ApprovalRequiredEvent"
+          },
+          {
+            "$ref": "#/components/schemas/RunCompletedEvent"
+          },
+          {
+            "$ref": "#/components/schemas/RunFailedEvent"
+          },
+          {
+            "$ref": "#/components/schemas/RunCancelledEvent"
+          }
+        ],
+        "title": "RunEvent"
+      },
+      "RunFailedEvent": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "contract_version": {
+            "default": "1.1",
+            "title": "Contract Version",
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/FailedData"
+          },
+          "run_id": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Run Id",
+            "type": "string"
+          },
+          "seq": {
+            "minimum": 1.0,
+            "title": "Seq",
+            "type": "integer"
+          },
+          "type": {
+            "const": "run_failed",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "run_id",
+          "seq",
+          "at",
+          "type",
+          "data"
+        ],
+        "title": "RunFailedEvent",
         "type": "object"
       },
       "RunPins": {
@@ -2469,6 +2903,49 @@
           "usage"
         ],
         "title": "RunResponse",
+        "type": "object"
+      },
+      "RunStartedEvent": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "contract_version": {
+            "default": "1.1",
+            "title": "Contract Version",
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/EmptyData"
+          },
+          "run_id": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Run Id",
+            "type": "string"
+          },
+          "seq": {
+            "minimum": 1.0,
+            "title": "Seq",
+            "type": "integer"
+          },
+          "type": {
+            "const": "run_started",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "run_id",
+          "seq",
+          "at",
+          "type",
+          "data"
+        ],
+        "title": "RunStartedEvent",
         "type": "object"
       },
       "RunStatus": {
@@ -2982,6 +3459,68 @@
         "title": "SourceRef",
         "type": "object"
       },
+      "StageData": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "enum": [
+              "retrieving",
+              "generating",
+              "checking_citations"
+            ],
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "StageData",
+        "type": "object"
+      },
+      "StageEvent": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "contract_version": {
+            "default": "1.1",
+            "title": "Contract Version",
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/StageData"
+          },
+          "run_id": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Run Id",
+            "type": "string"
+          },
+          "seq": {
+            "minimum": 1.0,
+            "title": "Seq",
+            "type": "integer"
+          },
+          "type": {
+            "const": "stage",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "run_id",
+          "seq",
+          "at",
+          "type",
+          "data"
+        ],
+        "title": "StageEvent",
+        "type": "object"
+      },
       "StageRef": {
         "additionalProperties": false,
         "properties": {
@@ -3002,6 +3541,20 @@
           "technique_id"
         ],
         "title": "StageRef",
+        "type": "object"
+      },
+      "StartedRun": {
+        "additionalProperties": false,
+        "properties": {
+          "run_id": {
+            "title": "Run Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "run_id"
+        ],
+        "title": "StartedRun",
         "type": "object"
       },
       "StrategyRequest": {
@@ -4770,6 +5323,208 @@
           }
         },
         "summary": "Create Run"
+      }
+    },
+    "/api/v1/projects/{project_id}/runs/{run_id}/cancel": {
+      "post": {
+        "operationId": "cancel_run_api_v1_projects__project_id__runs__run_id__cancel_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CancelledRun"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Cancel Run"
+      }
+    },
+    "/api/v1/projects/{project_id}/runs/{run_id}/events": {
+      "get": {
+        "description": "Server-sent events of one run: replay after ``Last-Event-ID`` (or ``?after=``), then live events.\n\nEach frame has ``id`` = seq, ``event`` = the event type and ``data`` = the ``RunEvent`` JSON; a ping\ncomment follows every 15 seconds of silence. ``answer_delta`` events are never stored, so a replay after\nthe live grace window has seq gaps and no draft text. A terminal event ends the stream. A client\ndisconnect does not cancel the run.\n\nA stream that ends WITHOUT a terminal event (a slow reader whose subscriber queue overflowed) is not a\nfailure: the client reconnects with ``Last-Event-ID`` set to the last seq it received.",
+        "operationId": "stream_events_api_v1_projects__project_id__runs__run_id__events_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Resume after this seq; Last-Event-ID wins.",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Resume after this seq; Last-Event-ID wins.",
+              "title": "After"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Last-Event-ID",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Last-Event-Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/event-stream": {
+                "itemSchema": {
+                  "properties": {
+                    "data": {
+                      "contentMediaType": "application/json",
+                      "contentSchema": {
+                        "$ref": "#/components/schemas/RunEvent"
+                      },
+                      "type": "string"
+                    },
+                    "event": {
+                      "type": "string"
+                    },
+                    "id": {
+                      "type": "string"
+                    },
+                    "retry": {
+                      "minimum": 0,
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Stream Events"
+      }
+    },
+    "/api/v1/projects/{project_id}/runs:stream": {
+      "post": {
+        "operationId": "start_run_api_v1_projects__project_id__runs_stream_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RunRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StartedRun"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Start Run"
       }
     },
     "/api/v1/projects/{project_id}/scout/proposals": {

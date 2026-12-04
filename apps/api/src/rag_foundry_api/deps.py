@@ -21,6 +21,7 @@ from rag_foundry_techniques.registry import TechniqueRegistry
 
 from rag_foundry_api.container import AppContainer, IndexingTechniques
 from rag_foundry_api.errors import api_error
+from rag_foundry_api.run_hub import RunHub
 
 
 def get_settings(request: Request) -> Settings:
@@ -44,6 +45,10 @@ def get_anchor_service(container: ContainerDep):
 
 def get_run_service(container: ContainerDep):
     return container.runs if container else None
+
+
+def get_run_hub(container: ContainerDep):
+    return container.run_hub if container else None
 
 
 def get_scout_store(container: ContainerDep):
@@ -107,6 +112,7 @@ SettingsDep = Annotated[Settings, Depends(get_settings)]
 IntakeDep = Annotated[IntakeService | None, Depends(get_intake_service)]
 AnchorsDep = Annotated[AnchorService | None, Depends(get_anchor_service)]
 RunsDep = Annotated[LocalRunner | None, Depends(get_run_service)]
+RunHubDep = Annotated[RunHub | None, Depends(get_run_hub)]
 ScoutStoreDep = Annotated[ScoutStore | None, Depends(get_scout_store)]
 JobsDep = Annotated[JobQueue | None, Depends(get_job_queue)]
 ExtractionDep = Annotated[ExtractionService | None, Depends(get_extraction_service)]
