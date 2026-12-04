@@ -64,6 +64,7 @@ from rag_foundry_answering._workflow_common import _abstain_output, _count, _lis
 from rag_foundry_answering.chat_port_model import ChatPortChatModel
 from rag_foundry_answering.multi_answer import MultiSourceAnswer, SourceEvidence, SourceFailure
 from rag_foundry_answering.multi_source import (
+    _APPROVAL_PRIORITY,
     _CITE_RE,
     _EVIDENCE_BUDGET,
     _OUTPUT_LIMIT,
@@ -131,6 +132,7 @@ class SpecialistSpec(BaseModel):
     kind: Literal["corpus", "sql", "tool"]
     description: str = Field(max_length=120)
     tool: str | None = Field(default=None, pattern=r"^[a-z][a-z0-9_]{0,47}$")
+    read_only: bool = True  # False = a write tool, which must sit behind ApprovingToolSource
 
     @field_validator("description")
     @classmethod
@@ -146,7 +148,9 @@ class SpecialistSpec(BaseModel):
         return self
 
     def source(self) -> SourceSpec:
-        return SourceSpec(id=self.id, type=self.kind, description=self.description, tool=self.tool)
+        return SourceSpec(
+            id=self.id, type=self.kind, description=self.description, tool=self.tool, read_only=self.read_only
+        )
 
 
 class MultiAgentConfig(BaseModel):
@@ -196,6 +200,7 @@ class MultiAgentAnswer(BaseModel):
     status: Literal["answered", "abstained"]
     reason: str | None
     multi: MultiSourceAnswer | None
+    approvals: tuple[str, ...] = ()  # approval request ids that block the run (ids only)
     subtasks: tuple[SubtaskReport, ...]
     disagreements: tuple[str, ...]
     warnings: tuple[str, ...]
@@ -343,7 +348,9 @@ def _merge_results(results: list[dict[str, Any]]) -> dict[str, Any]:
             for index, result in enumerate(results)
         }
         failures = [
-            SourceFailure(source_id=f["source_id"], code=f["code"]) for result in results for f in result["failed"]
+            SourceFailure(source_id=f["source_id"], code=f["code"], approval_id=f.get("approval_id"))
+            for result in results
+            for f in result["failed"]
         ]
     except (KeyError, TypeError, ValueError):
         return {"reason": "specialist_results_invalid", "multi": None, "disagreements": [], "warnings": []}
@@ -376,6 +383,13 @@ def _merge_results(results: list[dict[str, Any]]) -> dict[str, Any]:
         "warnings": warnings,
         "results": results,
     }
+    blocking = [
+        r.get("reason") for r in results if r["status"] == "abstained" and r.get("reason") in _APPROVAL_PRIORITY
+    ]
+    if blocking:  # an approval gap ends the run; no partial answer from the other specialists
+        out["reason"] = min(blocking, key=_APPROVAL_PRIORITY.index)
+        out["approvals"] = sorted({str(i) for r in results for i in r.get("approvals", [])})
+        return out
     if unknown_marker:
         out["reason"] = "missing_citation"
         return out
@@ -543,12 +557,23 @@ class MultiAgentWorkflow:
                 "input_tokens": totals.input_tokens,
                 "output_tokens": totals.output_tokens,
             }
+            if result.multi is not None and result.multi.approvals:
+                out.update(
+                    approvals=list(result.multi.approvals),
+                    failed=[
+                        {"source_id": f.source_id, "code": f.code, "approval_id": f.approval_id}
+                        for f in result.multi.sources_failed
+                    ],
+                )
             if result.status == "answered" and result.multi is not None:
                 kept, trimmed = _fit(list(result.multi.evidence), _EVIDENCE_BUDGET // cfg.max_subtasks)
                 out.update(
                     answer=result.multi.answer,
                     evidence=[item.model_dump(mode="json") for item in kept],
-                    failed=[{"source_id": f.source_id, "code": f.code} for f in result.multi.sources_failed],
+                    failed=[
+                        {"source_id": f.source_id, "code": f.code, "approval_id": f.approval_id}
+                        for f in result.multi.sources_failed
+                    ],
                     trimmed=trimmed,
                 )
             return out
@@ -669,6 +694,7 @@ class MultiAgentWorkflow:
                 "warnings": warnings,
             }
             if merged["multi"] is None:
+                agent["approvals"] = list(merged.get("approvals", []))
                 return abstain(state, str(merged["reason"]), {}, agent)
             multi: MultiSourceAnswer = merged["multi"]
             agent["multi"] = json.loads(multi.model_copy(update={"warnings": tuple(warnings)}).model_dump_json())
@@ -798,7 +824,13 @@ class MultiAgentWorkflow:
                 status="answered", reason=None, multi=MultiSourceAnswer.model_validate(multi_raw), **common
             )
         if state.output is not None:
-            return MultiAgentAnswer(status="abstained", reason=state.output.get("reason"), multi=None, **common)
+            return MultiAgentAnswer(
+                status="abstained",
+                reason=state.output.get("reason"),
+                multi=None,
+                approvals=tuple(str(item) for item in agent.get("approvals", [])),
+                **common,
+            )
         if state.status == "budget_exhausted":
             stop = "budget_exhausted"
         elif state.status == "cancelled":

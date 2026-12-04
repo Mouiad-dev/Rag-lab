@@ -1,12 +1,11 @@
 import asyncio
 import json
 import sys
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
 from _scripted_chat import ScriptedChatModel
-from pydantic import ValidationError
 from rag_foundry_answering.multi_source import (
     MULTI_ANSWER_SYSTEM_V1,
     ROUTE_SYSTEM_V1,
@@ -17,11 +16,19 @@ from rag_foundry_answering.multi_source import (
 from rag_foundry_answering.sql_retrieval import SQL_PLAN_SYSTEM_V1
 from rag_foundry_answering.web_policy import WebFallbackPolicy, WebGate, minimise_web_query
 from rag_foundry_domain.errors import WorkflowError
+from rag_foundry_domain.uow_testing import InMemoryUnitOfWorkFactory
 from rag_foundry_providers.ledger import UsageLedger
 from rag_foundry_providers.web_search import FakeWebSearch, WebResult
 from rag_foundry_techniques.kinds import RetrievalResult, RetrievedChunk
 from rag_foundry_tools.sql import SqliteReadonlySource
-from rag_foundry_tools.tooling import FunctionToolSource, InMemoryApprovalStore, ToolDescriptor, schema_sha256
+from rag_foundry_tools.tooling import (
+    FunctionToolSource,
+    InMemoryApprovalStore,
+    ToolDescriptor,
+    approving,
+    args_sha256,
+    schema_sha256,
+)
 from rag_foundry_workflows import memory_checkpointer
 
 _TOOLS_TESTS = str(Path(__file__).resolve().parents[1] / "tools")
@@ -251,14 +258,141 @@ def test_enriched_web_query_is_the_minimiser_output_and_keeps_the_public_web_lab
     assert all("query" not in json.dumps(r.messages[1].content) for r in _requests(chat, MULTI_ANSWER_SYSTEM_V1))
 
 
-def test_write_tool_is_rejected_by_config_and_by_the_service_check(source):
-    with pytest.raises(ValidationError):
-        _config(DOCS, {**TOOL, "read_only": False})
-    chat = _chat([_route("lookup", args={"query": "x"})])
-    write = _tool_source(read_only=False)
+WRITE_TOOL = {**TOOL, "read_only": False}
+ARGS = {"query": "x"}
+RUN_ID = "5b0c8d2e-1f3a-4b6c-9d7e-8a9b0c1d2e3f"
+
+
+class _Clock:
+    def __init__(self):
+        self.now = NOW
+
+    def __call__(self):
+        return self.now
+
+
+class _Gate:
+    """A write tool behind the real ApprovingToolSource, with the in-memory UoW."""
+
+    def __init__(self, run_id=RUN_ID):
+        self.clock = _Clock()
+        self.uow = InMemoryUnitOfWorkFactory()
+        self.ran = []
+
+        async def lookup(_scope, _actor, args):
+            self.ran.append(dict(args))
+            return "Tool wrote the note."
+
+        tools = {"lookup": (_descriptor(read_only=False), lookup)}
+        self.source = approving(
+            lambda store: FunctionToolSource("tools", SCOPE_A, tools, store, self.clock),
+            uow=self.uow,
+            run_id=run_id,
+            clock=self.clock,
+        )
+
+    async def requests(self):
+        async with self.uow(read_only=True) as uow:
+            return await uow.approvals.list(SCOPE_A, now=self.clock.now)
+
+    async def decide(self, approval_id, *, approve=True):
+        async with self.uow() as uow:
+            await uow.approvals.decide(
+                SCOPE_A, approval_id, approve=approve, args_sha256=args_sha256(ARGS), actor="boss", now=self.clock.now
+            )
+            await uow.commit()
+
+
+def _write_run(gate, source, *, sources=(WRITE_TOOL,), answers=(), extra_sources=(), **extra):
+    chat = _chat([_route("lookup", *extra_sources, args=ARGS)], [], list(answers))
+    config = _config(*extra_sources_specs(extra_sources), *sources, max_sources=1 + len(extra_sources))
+    result = _run(config, source, chat, tool_sources={"lookup": gate.source}, run_id=RUN_ID, **extra)
+    return result, chat
+
+
+def extra_sources_specs(ids):
+    return tuple({"docs": DOCS}[i] for i in ids)
+
+
+def test_write_tool_without_request_abstains_pending_and_never_runs(source):
+    gate = _Gate()
+    result, chat = _write_run(gate, source)
+    assert (
+        result.status == "abstained"
+        and result.reason == "approval_pending"
+        and not _requests(chat, MULTI_ANSWER_SYSTEM_V1)
+    )
+    stored = asyncio.run(gate.requests())
+    assert len(stored) == 1 and stored[0].run_id == RUN_ID and not gate.ran
+    assert result.multi is not None and result.multi.approvals == (stored[0].id,) and not result.multi.evidence
+    assert result.multi.sources_failed[0].approval_id == stored[0].id
+    assert result.trace["approvals"] == [stored[0].id] and "x" not in json.dumps(result.trace["approvals"])
+
+
+def test_approved_rerun_runs_the_tool_once_and_cites_it(source):
+    gate = _Gate()
+    first, _ = _write_run(gate, source)
+    asyncio.run(gate.decide(first.multi.approvals[0]))
+    result, _chat2 = _write_run(gate, source, answers=["The tool wrote the note [T1]."])
+    assert result.status == "answered" and gate.ran == [ARGS]
+    assert [e.id for e in result.multi.evidence] == ["T1"] and result.multi.approvals == ()
+    assert len(asyncio.run(gate.requests())) == 1  # same binding: no new request
+
+
+def test_rejected_approval_abstains_denied(source):
+    gate = _Gate()
+    first, _ = _write_run(gate, source)
+    asyncio.run(gate.decide(first.multi.approvals[0], approve=False))
+    result, _chat2 = _write_run(gate, source)
+    assert result.status == "abstained" and result.reason == "approval_denied"
+    assert result.multi.approvals == first.multi.approvals and not gate.ran
+
+
+def test_expired_approval_abstains_with_a_new_request_id(source):
+    gate = _Gate()
+    first, _ = _write_run(gate, source)
+    old = first.multi.approvals[0]
+    asyncio.run(gate.decide(old))
+    gate.clock.now = NOW + timedelta(seconds=901)
+    result, _chat2 = _write_run(gate, source)
+    assert result.status == "abstained" and result.reason == "approval_expired"
+    assert len(result.multi.approvals) == 1 and result.multi.approvals != (old,) and not gate.ran
+
+
+def test_write_source_without_the_gate_abstains_not_configured(source):
+    ran = []
+
+    async def lookup(_scope, _actor, args):
+        ran.append(args)
+        return "no"
+
+    raw = FunctionToolSource(
+        "tools", SCOPE_A, {"lookup": (_descriptor(read_only=False), lookup)}, InMemoryApprovalStore(), lambda: NOW
+    )
+    chat = _chat([_route("lookup", args=ARGS)])
+    result = _run(_config(WRITE_TOOL, max_sources=1), source, chat, tool_sources={"lookup": raw}, run_id=RUN_ID)
+    assert result.status == "abstained" and result.reason == "approval_not_configured" and not ran
+    assert result.multi.approvals == ()
+
+
+def test_read_only_spec_bound_to_a_write_tool_is_still_rejected(source):
+    gate = _Gate()
+    chat = _chat([_route("lookup", args=ARGS)])
     with pytest.raises(WorkflowError) as caught:
-        _run(_config(DOCS, TOOL), source, chat, tool_sources={"lookup": write})
-    assert caught.value.code == "tool_unavailable" and not chat.requests
+        _run(_config(DOCS, TOOL), source, chat, tool_sources={"lookup": gate.source})
+    assert caught.value.code == "tool_unavailable" and not chat.requests and not gate.ran
+    assert not asyncio.run(gate.requests())
+    # a read-only spec over a read-only tool keeps working
+    chat_ok = _chat([_route("lookup", args=ARGS)], [], ["Tool says 12 [T1]."])
+    ok = _run(_config(TOOL, max_sources=1), source, chat_ok, tool_sources={"lookup": _tool_source()})
+    assert ok.status == "answered"
+
+
+def test_pending_approval_with_corpus_evidence_still_abstains(source):
+    gate = _Gate()
+    result, chat = _write_run(gate, source, extra_sources=("docs",), answers=["The office opened in 2019 [S1]."])
+    assert result.status == "abstained" and result.reason == "approval_pending"
+    assert not _requests(chat, MULTI_ANSWER_SYSTEM_V1) and not result.multi.evidence and not gate.ran
 
 
 @pytest.mark.parametrize(

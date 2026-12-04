@@ -40,6 +40,7 @@ from rag_foundry_providers.ports import ChatModel
 from rag_foundry_techniques import Fidelity, PluginKind, PluginManifest
 from rag_foundry_tools.sql import QuerySpec, SqlCatalog, SqlToolError
 from rag_foundry_tools.tooling import ToolError, ToolSource, args_sha256
+from rag_foundry_tools.tooling.approval_gate import ApprovingToolSource
 from rag_foundry_workflows import (
     GraphRunner,
     NodeResult,
@@ -100,6 +101,7 @@ _SQL_ROWS = 50
 _EVIDENCE_BUDGET = 24_000  # chars of json.dumps(..., ensure_ascii=True): escaped Arabic stays under _OUTPUT_LIMIT
 _OUTPUT_LIMIT = 60_000  # bytes of the stored output; WorkflowState caps `output` at 64 KiB
 _NOTE_CHARS = 3500
+_APPROVAL_PRIORITY = ("approval_pending", "approval_expired", "approval_denied", "approval_not_configured")
 _PREFIX = {"corpus": "S", "sql": "Q", "tool": "T", "web": "W"}
 
 
@@ -110,7 +112,7 @@ class SourceSpec(BaseModel):
     type: Literal["corpus", "sql", "tool", "web"]
     description: str = Field(max_length=120)
     tool: str | None = Field(default=None, pattern=r"^[a-z][a-z0-9_]{0,47}$")
-    read_only: bool = True  # tools only; v1 has no approvals, so a write tool is rejected
+    read_only: bool = True  # tools only; False = a write tool, which must sit behind ApprovingToolSource
 
     @field_validator("description")
     @classmethod
@@ -123,8 +125,6 @@ class SourceSpec(BaseModel):
     def _checks(self) -> "SourceSpec":
         if (self.type == "tool") != (self.tool is not None):
             raise ValueError("only a tool source names a tool, and it must")
-        if not self.read_only:
-            raise ValueError("R35 v1 allows read-only tools only")
         return self
 
 
@@ -350,6 +350,36 @@ class MultiSourceWorkflow:
                 next=None, notes={**notes, "codes": codes, "end_reason": reason}, output=_abstain_output(reason)
             )
 
+        def approval_stop(
+            state: WorkflowState, failures: list[SourceFailure], notes: dict[str, Any]
+        ) -> NodeResult | None:
+            """Abstain on any approval failure, even when other sources returned evidence (no partial answer)."""
+            blocking = [f for f in failures if f.code in _APPROVAL_PRIORITY]
+            if not blocking:
+                return None
+            reason = min((f.code for f in blocking), key=_APPROVAL_PRIORITY.index)
+            ids = tuple(sorted({f.approval_id for f in blocking if f.approval_id}))
+            multi = MultiSourceAnswer(
+                status="abstained",
+                reason=reason,
+                answer=None,
+                evidence=(),
+                sources_used=(),
+                sources_failed=tuple(failures),
+                warnings=(),
+                approvals=ids,
+            )
+            return NodeResult(
+                next=None,
+                notes={
+                    **notes,
+                    "codes": [*_list(state, "codes"), reason],
+                    "end_reason": reason,
+                    "approvals": list(ids),
+                },
+                output={**_abstain_output(reason), "multi_json": multi.model_dump_json()},
+            )
+
         def route_payload(ctx: WorkflowContext, question: str) -> dict[str, Any]:
             listed: list[dict[str, Any]] = []
             for source in cfg.sources:
@@ -520,7 +550,11 @@ class MultiSourceWorkflow:
                         if args is None and source.type == "tool" and "args" not in entry and entry.get("args_sha256"):
                             failures.append(SourceFailure(source_id=source_id, code="tool_args_withheld"))
                             continue
-                        tool_result = await services["tool_sources"][source_id].call(
+                        tool_source = services["tool_sources"][source_id]
+                        if not source.read_only and not isinstance(tool_source, ApprovingToolSource):
+                            failures.append(SourceFailure(source_id=source_id, code="approval_not_configured"))
+                            continue
+                        tool_result = await tool_source.call(
                             ctx.scope, services["actor"], str(source.tool), dict(args or {})
                         )
                         if tool_result.scope != ctx.scope:
@@ -561,7 +595,9 @@ class MultiSourceWorkflow:
                                     text=f"{web.title}\n{web.snippet}"[:_ITEM_TEXT_CHARS],
                                 )
                             )
-                except (ToolError, SqlToolError) as exc:
+                except ToolError as exc:
+                    failures.append(SourceFailure(source_id=source_id, code=exc.code, approval_id=exc.approval_id))
+                except SqlToolError as exc:
                     failures.append(SourceFailure(source_id=source_id, code=exc.code))
                 except Exception:  # noqa: BLE001 - a failed source is listed by code, never by message
                     failures.append(SourceFailure(source_id=source_id, code="source_failed"))
@@ -575,6 +611,9 @@ class MultiSourceWorkflow:
                 "sql_specs": [f"{source_id}|{spec}" for source_id, spec in specs.items()],
                 "evidence_sha": _fingerprint(items, failures),
             }
+            stop = approval_stop(state, failures, notes)
+            if stop is not None:
+                return stop
             if not items:
                 return abstain(state, "no_evidence", notes)
             return NodeResult(next="answer", notes=notes)
@@ -587,6 +626,9 @@ class MultiSourceWorkflow:
                 ):
                     return abstain(state, "source_changed", {})  # no gate call on resume
                 items, failures, _specs, _calls = await collect(state, ctx, planning=False)
+                stop = approval_stop(state, failures, {})
+                if stop is not None:
+                    return stop
                 if _fingerprint(items, failures) != _list(state, "evidence_sha"):
                     return abstain(state, "source_changed", {})
             else:
@@ -688,7 +730,7 @@ class MultiSourceWorkflow:
                 descriptor = descriptors.get(str(source.tool))
                 if descriptor is None:
                     raise WorkflowError("tool_unavailable")
-                if not descriptor.read_only:
+                if not descriptor.read_only and source.read_only:  # spec says read-only, tool writes: mismatch
                     raise WorkflowError("tool_unavailable")
         return {
             "retrievers": dict(bound["corpus"]),
@@ -764,6 +806,7 @@ class MultiSourceWorkflow:
             "sources_used": [str(item) for item in _list(state, "sources_used")],
             "sources_failed": [str(item)[1:] for item in _list(state, "evidence_sha") if str(item).startswith("!")],
             "codes": [str(item) for item in _list(state, "codes")],
+            "approvals": [str(item) for item in _list(state, "approvals")],  # approval ids only, never arguments
             "route_invalid": _count(state, "route_invalid"),
             "calls_by_role": {
                 "route": _count(state, "calls_route"),
@@ -779,9 +822,8 @@ class MultiSourceWorkflow:
         if state.output is not None:
             raw = state.output.get("multi_json")
             if isinstance(raw, str):
-                return WorkflowAnswer(
-                    status="answered", reason=None, multi=MultiSourceAnswer.model_validate_json(raw), **common
-                )
+                multi = MultiSourceAnswer.model_validate_json(raw)
+                return WorkflowAnswer(status=multi.status, reason=multi.reason, multi=multi, **common)
             return WorkflowAnswer(status="abstained", reason=state.output.get("reason"), **common)
         if state.status == "budget_exhausted":
             stop = "budget_exhausted"

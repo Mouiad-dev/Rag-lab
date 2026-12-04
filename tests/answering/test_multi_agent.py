@@ -22,9 +22,11 @@ from rag_foundry_answering.multi_agent import (
 from rag_foundry_answering.multi_source import MULTI_ANSWER_SYSTEM_V1, ROUTE_SYSTEM_V1, SqlBinding
 from rag_foundry_answering.sql_retrieval import SQL_PLAN_SYSTEM_V1
 from rag_foundry_domain.errors import WorkflowError
+from rag_foundry_domain.uow_testing import InMemoryUnitOfWorkFactory
 from rag_foundry_providers.ledger import UsageLedger
 from rag_foundry_techniques.kinds import RetrievalResult, RetrievedChunk
 from rag_foundry_tools.sql import SqliteReadonlySource
+from rag_foundry_tools.tooling import FunctionToolSource, ToolDescriptor, approving, schema_sha256
 from rag_foundry_workflows import WorkflowLimits, memory_checkpointer
 
 _TOOLS_TESTS = str(Path(__file__).resolve().parents[1] / "tools")
@@ -85,7 +87,9 @@ def _chat(turns, *, abstain=()):
             return queue.pop(0)
         payload = json.loads(request.messages[1].content)
         if system == ROUTE_SYSTEM_V1:
-            return json.dumps({"sources": [{"id": payload["sources"][0]["id"]}]}), "stop"
+            first = payload["sources"][0]
+            entry = {"id": first["id"], **({"args": {"query": "x"}} if "args_schema" in first else {})}
+            return json.dumps({"sources": [entry]}), "stop"
         if system == SQL_PLAN_SYSTEM_V1:
             return json.dumps(_plan("south" if "south" in payload["question"] else "north")), "stop"
         assert system == MULTI_ANSWER_SYSTEM_V1
@@ -545,3 +549,69 @@ def test_tampered_checkpoint_scope_is_refused_on_resume(source, monkeypatch):
     with pytest.raises(WorkflowError) as info:
         asyncio.run(workflow.resume(SCOPE_A, run_id, **_kw(source, spy, checkpointer=cp)))
     assert info.value.code == "scope_mismatch" and not spy.requests
+
+
+# ---- tool approvals (ADR-0029 D8) -------------------------------------------------------------------------------
+
+WRITER = {"id": "writer", "kind": "tool", "description": "Writes a note", "tool": "lookup", "read_only": False}
+CALL_WRITER = ("writer", {"question": "Write the note"})
+
+
+def test_merge_pending_approval_abstains_even_when_another_specialist_answered():
+    pending = {**_result(1, "writer", "abstained"), "reason": "approval_pending", "approvals": ["b-id", "a-id"]}
+    expired = {**_result(2, "other", "abstained"), "reason": "approval_expired", "approvals": ["a-id"]}
+    results = [
+        _result(0, "docs", evidence=[_corpus_item("S1", "Opened in 2019.")], answer="Opened in 2019 [S1]."),
+        expired,
+        pending,
+    ]
+    merged = _merge_results(results)
+    assert merged["multi"] is None and merged["reason"] == "approval_pending"
+    assert merged["approvals"] == ["a-id", "b-id"]  # deduplicated and sorted
+
+
+@needs_extra
+def test_specialist_with_pending_approval_abstains_the_run_and_lists_the_id(source):
+    schema = {
+        "type": "object",
+        "properties": {"query": {"type": "string", "maxLength": 40}},
+        "required": ["query"],
+        "additionalProperties": False,
+    }
+    descriptor = ToolDescriptor(
+        name="lookup",
+        description="Operator tool",
+        input_schema=schema,
+        input_schema_sha256=schema_sha256(schema),
+        read_only=False,
+        timeout_s=2,
+        max_result_chars=256,
+    )
+    ran = []
+
+    async def lookup(_scope, _actor, args):
+        ran.append(args)
+        return "done"
+
+    uow = InMemoryUnitOfWorkFactory()
+    run_id = "5b0c8d2e-1f3a-4b6c-9d7e-8a9b0c1d2e3f"
+    gate = approving(
+        lambda store: FunctionToolSource("writer", SCOPE_A, {"lookup": (descriptor, lookup)}, store, lambda: NOW),
+        uow=uow,
+        run_id=run_id,
+        clock=lambda: NOW,
+    )
+    chat = _chat([tool_calls_reply(CALL_DOCS), tool_calls_reply(CALL_WRITER), DONE])
+    result = _run(_config(DOCS, WRITER), source, chat, tool_sources={"writer": gate}, run_id=run_id)
+
+    async def stored():
+        async with uow(read_only=True) as u:
+            return await u.approvals.list(SCOPE_A, now=NOW)
+
+    (request,) = asyncio.run(stored())
+    assert result.status == "abstained" and result.reason == "approval_pending" and result.multi is None
+    assert result.approvals == (request.id,) and not ran
+    assert [(t.specialist, t.status, t.reason) for t in result.subtasks] == [
+        ("docs", "answered", None),
+        ("writer", "abstained", "approval_pending"),
+    ]
