@@ -12,6 +12,7 @@ import Shell from "./components/Shell.tsx";
 import DocumentsPage from "./documents/DocumentsPage.tsx";
 import VersionPage from "./documents/VersionPage.tsx";
 import PipelinesPage from "./pipelines/PipelinesPage.tsx";
+import RetrievalPage from "./retrieval/RetrievalPage.tsx";
 import SettingsPage from "./settings/SettingsPage.tsx";
 
 export interface AppRouterOptions {
@@ -104,6 +105,27 @@ export function createAppRouter({
       );
     },
   });
+  const retrievalRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/retrieval",
+    validateSearch: (search: Record<string, unknown>): { pipelineId?: string } =>
+      typeof search.pipelineId === "string" && search.pipelineId !== ""
+        ? { pipelineId: search.pipelineId }
+        : {},
+    component: function RetrievalRoute() {
+      const search = retrievalRoute.useSearch();
+      const navigate = retrievalRoute.useNavigate();
+      return (
+        <RetrievalPage
+          client={client}
+          pipelineId={search.pipelineId}
+          onPick={(id) => {
+            void navigate({ search: id === undefined ? {} : { pipelineId: id } });
+          }}
+        />
+      );
+    },
+  });
   const routeTree = rootRoute.addChildren([
     indexRoute,
     documentsRoute,
@@ -111,6 +133,7 @@ export function createAppRouter({
     chunkingRoute,
     settingsRoute,
     pipelinesRoute,
+    retrievalRoute,
   ]);
   return createRouter({ routeTree, ...(history ? { history } : {}) });
 }
