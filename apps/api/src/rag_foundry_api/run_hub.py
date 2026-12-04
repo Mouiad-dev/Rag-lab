@@ -66,8 +66,13 @@ def _new_id() -> str:
 
 
 @dataclass(eq=False)
+class _Stopped(BaseException):
+    """Raised inside the sink once the run already has a terminal event; never swallowed by `except Exception`."""
+
+
+@dataclass(eq=False)
 class _Subscriber:
-    queue: asyncio.Queue[RunEvent] = field(default_factory=lambda: asyncio.Queue(_QUEUE_MAX))
+    queue: asyncio.Queue[RunEvent | None] = field(default_factory=lambda: asyncio.Queue(_QUEUE_MAX))
     closed: bool = False
 
 
@@ -78,6 +83,9 @@ class _Live:
     lock: asyncio.Lock = field(default_factory=asyncio.Lock)
     seq: int = 0
     terminal: RunEvent | None = None
+    cancelling: bool = False
+    cancel_done: asyncio.Event = field(default_factory=asyncio.Event)
+    ended: bool = False  # the task ended without a recorded terminal event
     deltas: OrderedDict[int, RunEvent] = field(default_factory=OrderedDict)
     subscribers: set[_Subscriber] = field(default_factory=set)
     task: asyncio.Task[None] | None = None
@@ -134,7 +142,7 @@ class RunHub:
             live = _Live(scope, run_id, slot=slot)
             self._live[key] = live  # live BEFORE run_started is persisted
             await self._emit(live, "run_started", {})
-            if live.terminal is not None:  # cancelled while run_started was being persisted
+            if live.terminal is not None or live.cancelling:  # cancelled while run_started was being persisted
                 slot.release()
             else:
                 live.task = asyncio.create_task(self._drive(live, request, slot))
@@ -150,6 +158,11 @@ class RunHub:
 
     async def _drive(self, live: _Live, request: RunRequest, slot: Any) -> None:
         async def sink(event: AnswerEvent) -> None:
+            await emit_mapped(event)
+            if live.terminal is not None:
+                raise _Stopped  # failed (e.g. oversize) or cancelled: stop the run, free its slot
+
+        async def emit_mapped(event: AnswerEvent) -> None:
             if isinstance(event, StageEvent):
                 await self._emit(live, "stage", {"name": event.name})
             elif isinstance(event, EvidenceEvent):
@@ -164,6 +177,8 @@ class RunHub:
             await self._emit(live, "run_completed", {"response": response.model_dump(mode="json")})
         except asyncio.CancelledError:
             raise  # cancel() writes run_cancelled
+        except _Stopped:
+            pass
         except Exception as exc:
             code = _failure_code(exc)
             _LOG.info("run_id=%s failed code=%s", live.run_id, code)
@@ -171,12 +186,27 @@ class RunHub:
                 await self._emit(live, "run_failed", {"code": code, "retryable": code in _RETRYABLE})
             except Exception:
                 _LOG.info("run_id=%s could not record run_failed code=%s", live.run_id, code)
+        finally:
+            if not live.cancelling and live.terminal is None:
+                self._end_unrecorded(live)
+
+    def _end_unrecorded(self, live: _Live) -> None:
+        """No terminal event could be stored: end the live state; a later read reports run_interrupted."""
+        live.ended = True
+        for sub in tuple(live.subscribers):
+            sub.closed = True
+            try:
+                sub.queue.put_nowait(None)  # wake a waiting reader (a full queue means it is not waiting)
+            except asyncio.QueueFull:
+                pass
+        live.subscribers.clear()
+        self._schedule_drop(live)
 
     # ---- emit ------------------------------------------------------------------------------------------
 
     async def _emit(self, live: _Live, type_: str, data: dict[str, Any]) -> None:
         async with live.lock:
-            if live.terminal is not None:
+            if live.terminal is not None or (live.cancelling and type_ != "run_cancelled"):
                 return
             live.seq += 1
             event = self._build(live, live.seq, type_, data)
@@ -251,21 +281,28 @@ class RunHub:
                     merged[seq] = event
             if live.terminal is not None and live.terminal.seq > after_seq:
                 merged[live.terminal.seq] = live.terminal
-            if live.terminal is None:
+            backlog_only = live.terminal is not None or live.ended
+            if not backlog_only:
                 live.subscribers.add(sub)
-        return self._live_stream(live, sub, [merged[seq] for seq in sorted(merged)])
+        return self._live_stream(live, sub, [merged[seq] for seq in sorted(merged)], backlog_only)
 
     @staticmethod
-    async def _live_stream(live: _Live, sub: _Subscriber, backlog: list[RunEvent]) -> AsyncIterator[RunEvent]:
+    async def _live_stream(
+        live: _Live, sub: _Subscriber, backlog: list[RunEvent], backlog_only: bool
+    ) -> AsyncIterator[RunEvent]:
         try:
             for event in backlog:
                 yield event
                 if event.is_terminal:
                     return
+            if backlog_only:
+                return
             while True:
                 if sub.queue.empty() and sub.closed:
                     return  # overflow: no terminal event; the client reconnects with Last-Event-ID
                 event = await sub.queue.get()
+                if event is None:
+                    return
                 yield event
                 if event.is_terminal:
                     return
@@ -331,13 +368,22 @@ class RunHub:
         live = self._live.get(_key(scope, run_id))
         if live is None:
             return (await self._settle_interrupted(scope, run_id)).type
-        if live.terminal is None:
-            if live.task is not None and not live.task.done():
-                live.task.cancel()
-                await asyncio.wait({live.task})
-            if live.slot is not None:
-                live.slot.release()
-            await self._emit(live, "run_cancelled", {})
-            _LOG.info("run_id=%s cancelled", run_id)
-        assert live.terminal is not None
-        return live.terminal.type.value
+        async with live.lock:  # no append/commit is in flight while the task is cancelled
+            first = live.terminal is None and not live.cancelling
+            if first:
+                live.cancelling = True
+                if live.task is not None and not live.task.done():
+                    live.task.cancel()
+        if first:
+            try:
+                if live.task is not None:
+                    await asyncio.wait({live.task})
+                if live.slot is not None:
+                    live.slot.release()
+                await self._emit(live, "run_cancelled", {})
+                _LOG.info("run_id=%s cancelled", run_id)
+            finally:
+                live.cancel_done.set()
+        elif live.cancelling:
+            await live.cancel_done.wait()  # a concurrent cancel is finishing
+        return live.terminal.type.value if live.terminal is not None else "run_failed"

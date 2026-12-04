@@ -434,3 +434,109 @@ def test_slow_subscriber_is_closed_without_terminal_and_resumes_by_seq():
         assert seqs == sorted(set(seqs)) and all(s > events[-1].seq for s in seqs)
 
     asyncio.run(main())
+
+
+def test_subscribe_after_terminal_seq_within_grace_ends():
+    async def main():
+        hub, _ = _hub(grace_s=60)
+        run_id = await hub.start(SCOPE, REQUEST)
+        events = await _collect(await hub.subscribe(SCOPE, run_id, 0))
+        assert hub._live  # still within grace
+        stream = await hub.subscribe(SCOPE, run_id, events[-1].seq)
+        assert await asyncio.wait_for(_collect(stream), 1) == []
+
+    asyncio.run(main())
+
+
+def test_oversize_event_stops_the_run_and_frees_the_slot():
+    async def main():
+        runner = StubRunner()
+        steps = []
+
+        async def script(sink, run_id):
+            big = _evidence().model_copy(update={"anchors": (_anchor(),) * 1500})
+            await sink(EvidenceEvent((big,)))
+            steps.append("after")
+            await sink(StageEvent("generating"))
+            return _response(run_id)
+
+        runner.script = script
+        hub, uow = _hub(runner)
+        run_id = await hub.start(SCOPE, REQUEST)
+        events = await _collect(await hub.subscribe(SCOPE, run_id, 0))
+        assert events[-1].data.code == "event_too_large"
+        live = hub._live[next(iter(hub._live))]
+        await asyncio.wait({live.task})
+        assert steps == [] and runner.active == 0
+        assert [s.type for s in await _stored(uow, run_id)] == ["run_started", "run_failed"]
+
+    asyncio.run(main())
+
+
+def test_cancel_during_inflight_append_yields_one_terminal_and_contiguous_seqs():
+    class SlowEvents:
+        def __init__(self, inner):
+            self.inner, self.slow = inner, asyncio.Event()
+
+        async def append(self, event):
+            if event.type == "stage":
+                self.slow.set()
+                for _ in range(5):
+                    await asyncio.sleep(0)
+            await self.inner.append(event)
+
+        def __getattr__(self, name):
+            return getattr(self.inner, name)
+
+    async def main():
+        uow = InMemoryUnitOfWorkFactory()
+        events = SlowEvents(uow.run_events)
+        uow.run_events = events
+        runner = StubRunner()
+        runner.script = _gated(runner)
+        hub, _ = _hub(runner, uow)
+        run_id = await hub.start(SCOPE, REQUEST)
+        await events.slow.wait()  # the stage append is suspended
+        assert await hub.cancel(SCOPE, run_id) == "run_cancelled"
+        stored = await _stored(uow, run_id)
+        assert [s.type for s in stored].count("run_cancelled") == 1
+        assert [s.type for s in stored if s.type in ("run_completed", "run_failed")] == []
+        assert [s.seq for s in stored] == list(range(1, len(stored) + 1))
+        assert runner.active == 0
+
+    asyncio.run(main())
+
+
+def test_failed_terminal_persist_ends_live_state_and_later_read_is_interrupted():
+    class Broken:
+        def __init__(self, inner):
+            self.inner = inner
+
+        async def append(self, event):
+            if event.type == "run_failed":
+                raise RuntimeError("db down")
+            await self.inner.append(event)
+
+        def __getattr__(self, name):
+            return getattr(self.inner, name)
+
+    async def main():
+        uow = InMemoryUnitOfWorkFactory()
+        uow.run_events = Broken(uow.run_events)
+
+        async def script(sink, run_id):
+            await asyncio.sleep(0)
+            raise ValueError("boom")
+
+        hub, _ = _hub(StubRunner(script), uow, grace_s=0)
+        run_id = await hub.start(SCOPE, REQUEST)
+        stream = await hub.subscribe(SCOPE, run_id, 0)
+        events = await asyncio.wait_for(_collect(stream), 1)  # woken, not hanging
+        assert not events[-1].is_terminal
+        await asyncio.sleep(0.01)
+        assert not hub._live
+        uow.run_events = uow.run_events.inner  # the store works again
+        replay = await _collect(await hub.subscribe(SCOPE, run_id, 0))
+        assert replay[-1].data.code == "run_interrupted"
+
+    asyncio.run(main())
