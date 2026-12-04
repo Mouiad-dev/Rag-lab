@@ -142,6 +142,17 @@
       "ApiModel": {
         "additionalProperties": false,
         "properties": {
+          "available": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Available"
+          },
           "capabilities": {
             "$ref": "#/components/schemas/Capabilities"
           },

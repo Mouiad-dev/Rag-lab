@@ -44,6 +44,8 @@ class ApiModel(BaseModel):
     origin: str | None
     used_by: list[str]
     key_status: Literal["not_required"]
+    # Set for the optional local reranker only: whether the folder and packages are present.
+    available: bool | None = None
 
 
 class EndpointView(BaseModel):
@@ -107,6 +109,22 @@ async def get_provider_settings(project_id: str, auth: Auth, settings: SettingsD
         _api_model(ollama_chat_profile(), ollama_origin),
         _api_model(ollama_embedding_profile(), ollama_origin),
     ]
+    if settings.rerank_model_dir is not None:
+        # Folder name only; the parent path is never returned.
+        api_models.append(
+            ApiModel(
+                id="r19-cross-encoder",
+                kind="reranker",
+                provider="sentence-transformers",
+                model=settings.rerank_model_dir.name,
+                local=True,
+                capabilities=Capabilities(local=True),
+                origin=None,
+                used_by=["retrieval_preview"],
+                key_status="not_required",
+                available=bool(container and container.reranker_available),
+            )
+        )
     status = container.providers_file if container else "unset"
     config = container.providers_config if container else None
     endpoints: list[EndpointView] = []

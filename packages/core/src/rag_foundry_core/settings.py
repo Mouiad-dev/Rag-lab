@@ -59,6 +59,11 @@ class Settings(BaseSettings):
         None,
         validation_alias=AliasChoices("RAG_FOUNDRY_TECHNIQUES_CATALOGUE", "techniques_catalogue_path"),
     )
+    # Local cross-encoder model folder for R19. Never logged or returned; only its folder name is shown.
+    rerank_model_dir: Path | None = Field(
+        None,
+        validation_alias=AliasChoices("RAG_RERANK_MODEL_DIR", "rerank_model_dir"),
+    )
 
     # ADR-0009 D2. A secret: never logged or echoed. Only the psycopg 3 SQLAlchemy dialect is accepted.
     database_url: SecretStr | None = None

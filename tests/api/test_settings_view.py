@@ -166,3 +166,32 @@ def test_other_and_unknown_project_same_404(request):
     a["error"].pop("request_id")
     b["error"].pop("request_id")
     assert a == b
+
+
+def test_reranker_listed_with_availability_and_folder_name_only(request, tmp_path, monkeypatch):
+    import rag_foundry_api.container as container_module
+
+    model_dir = tmp_path / "private-parent-dir" / "bge-reranker-test"
+    model_dir.mkdir(parents=True)
+    monkeypatch.setattr(container_module.importlib.util, "find_spec", lambda name, *a, **k: None)
+    client = _client(request, rerank_model_dir=model_dir)
+    response = _get(client)
+    reranker = next(m for m in response.json()["api_models"] if m["kind"] == "reranker")
+    assert reranker["model"] == "bge-reranker-test"
+    assert reranker["local"] is True and reranker["available"] is False
+    assert reranker["used_by"] == ["retrieval_preview"]
+    assert "private-parent-dir" not in response.text and str(tmp_path) not in response.text
+
+
+def test_reranker_available_true_when_folder_and_packages_present(request, tmp_path, monkeypatch):
+    import rag_foundry_api.container as container_module
+
+    monkeypatch.setattr(container_module.importlib.util, "find_spec", lambda name, *a, **k: object())
+    client = _client(request, rerank_model_dir=tmp_path)
+    reranker = next(m for m in _get(client).json()["api_models"] if m["kind"] == "reranker")
+    assert reranker["available"] is True
+
+
+def test_reranker_absent_from_view_when_dir_unset(request):
+    client = _client(request)
+    assert all(m["kind"] != "reranker" for m in _get(client).json()["api_models"])

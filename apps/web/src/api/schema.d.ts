@@ -460,6 +460,8 @@ export interface components {
         };
         /** ApiModel */
         ApiModel: {
+            /** Available */
+            available?: boolean | null;
             capabilities: components["schemas"]["Capabilities"];
             /** Id */
             id: string;
