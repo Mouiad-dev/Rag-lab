@@ -46,6 +46,7 @@ def config(**budget):
 
 def reply(item: Candidate, **update):
     value = {
+        "relevant": True,
         "category": CATEGORY,
         "mechanism_summary": "A method",
         "novelty": "New",
@@ -416,3 +417,21 @@ def test_valid_reply_makes_proposed_proposal() -> None:
     report, _ = go([item], [reply(item)])
     assert report.findings[0].outcome == "triaged"
     assert report.proposals[0].status == "proposed"
+
+
+def test_irrelevant_reply_is_off_topic_with_keys_seen_and_usage_counted() -> None:
+    item = candidate()
+    report, store = go([item], [reply(item, relevant=False)])
+    assert report.findings[0].outcome == "off_topic"
+    assert report.proposals == ()
+    assert report.counts["off_topic"] == 1
+    assert report.usage.input_tokens > 0 and report.usage.output_tokens > 0
+    assert not asyncio.run(store.list_proposals(SCOPE))
+    assert set(asyncio.run(store.seen_keys(SCOPE))) == set(report.findings[0].keys) != set()
+
+
+def test_off_topic_dry_run_stores_no_seen_keys() -> None:
+    item = candidate()
+    report, store = go([item], [reply(item, relevant=False)], dry_run=True)
+    assert report.findings[0].outcome == "off_topic"
+    assert dict(asyncio.run(store.seen_keys(SCOPE))) == {}

@@ -387,7 +387,7 @@ export interface components {
              * Outcome
              * @enum {string}
              */
-            outcome: "new" | "duplicate" | "triaged" | "triage_invalid" | "not_triaged";
+            outcome: "new" | "duplicate" | "triaged" | "triage_invalid" | "not_triaged" | "off_topic";
             scope: components["schemas"]["Scope"];
         };
         /** HTTPValidationError */

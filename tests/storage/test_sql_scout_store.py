@@ -148,3 +148,60 @@ def test_schema_checks(migrated):
         )
 
     with_store(scenario)
+
+
+def _off_topic_run(store, scope, run_id):
+    from rag_foundry_scout.contract import _finding, _report
+
+    finding = _finding(scope, "finding-off").model_copy(update={"outcome": "off_topic"})
+
+    async def go():
+        await store.create_run(scope, run_id)
+        await store.finish_run(scope, run_id, _report(scope, run_id), "", (finding,), (), {})
+
+    return go()
+
+
+async def _delete_off_topic(store):
+    async with store._db.sessionmaker() as session, session.begin():
+        await session.execute(text("DELETE FROM scout_findings WHERE outcome='off_topic'"))
+
+
+def test_off_topic_finding_round_trips(migrated):
+    async def scenario(store, scope):
+        run_id = str(uuid.uuid4())
+        try:
+            await _off_topic_run(store, scope, run_id)
+            async with store._db.uow(read_only=True) as uow:
+                sql = text("SELECT outcome FROM scout_findings WHERE run_id=:id")
+                row = (await uow.session.execute(sql, {"id": run_id})).first()
+            assert row is not None and row[0] == "off_topic"
+        finally:
+            await _delete_off_topic(store)
+
+    with_store(scenario)
+
+
+def test_downgrade_to_0016_without_off_topic_rows_succeeds(migrated):
+    async def scenario(store, _scope):
+        await _delete_off_topic(store)
+
+    with_store(scenario)
+    run_migrations(_url(), "downgrade", "0016_scout")
+    run_migrations(_url(), "upgrade", "head")
+
+
+def test_downgrade_refuses_while_off_topic_rows_exist(migrated):
+    async def insert(store, scope):
+        await _off_topic_run(store, scope, str(uuid.uuid4()))
+
+    async def cleanup(store, _scope):
+        await _delete_off_topic(store)
+
+    try:
+        with_store(insert)
+        with pytest.raises(Exception, match="off_topic findings exist"):
+            run_migrations(_url(), "downgrade", "0016_scout")
+    finally:
+        with_store(cleanup)
+        run_migrations(_url(), "upgrade", "head")

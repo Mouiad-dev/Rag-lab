@@ -17,7 +17,7 @@
     "max_proposals": 10
   },
   "sources": {
-    "arxiv": {"categories": ["cs.IR", "cs.CL", "cs.AI"], "query_terms": ["retrieval-augmented", "RAG", "GraphRAG", "knowledge graph", "reranking", "chunking", "long context", "KV cache"], "lookback_days": 8, "min_request_interval_seconds": 3},
+    "arxiv": {"categories": ["cs.IR", "cs.CL"], "query_terms": ["retrieval-augmented", "RAG", "GraphRAG", "knowledge graph", "reranking", "chunking", "long context", "KV cache"], "lookback_days": 8, "min_request_interval_seconds": 3},
     "github": {"topics": ["rag", "graphrag", "retrieval-augmented-generation"], "min_stars": 100, "lookback_days": 8},
     "feeds": {"allowlist": []}
   },

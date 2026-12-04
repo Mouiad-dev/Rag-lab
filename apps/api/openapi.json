@@ -546,7 +546,8 @@
               "duplicate",
               "triaged",
               "triage_invalid",
-              "not_triaged"
+              "not_triaged",
+              "off_topic"
             ],
             "title": "Outcome",
             "type": "string"

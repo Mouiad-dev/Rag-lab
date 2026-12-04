@@ -13,6 +13,7 @@ CATALOGUE = load_catalogue(Path("config/techniques.json"))
 
 def reply(**update):
     value = {
+        "relevant": True,
         "category": CATALOGUE.allowed_plugin_kinds[0][0],
         "mechanism_summary": "A method",
         "novelty": "New",

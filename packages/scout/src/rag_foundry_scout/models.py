@@ -70,6 +70,7 @@ class Claim(_Frozen):
 
 
 class TriageResult(_Frozen):
+    relevant: bool
     category: str
     mechanism_summary: str
     nearest_ids: tuple[str, ...] = ()
@@ -85,7 +86,7 @@ class Finding(_Frozen):
     scope: Scope
     dry_run: bool
     candidate: Candidate
-    outcome: Literal["new", "duplicate", "triaged", "triage_invalid", "not_triaged"]
+    outcome: Literal["new", "duplicate", "triaged", "triage_invalid", "not_triaged", "off_topic"]
     near_duplicate: bool
     nearest_ids: tuple[str, ...] = ()
     duplicate_of: str | None = None

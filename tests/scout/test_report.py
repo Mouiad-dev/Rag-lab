@@ -38,6 +38,7 @@ def item(**update) -> Candidate:
 
 def reply(**update):
     value = {
+        "relevant": True,
         "category": CATEGORY,
         "mechanism_summary": "m",
         "novelty": "n",

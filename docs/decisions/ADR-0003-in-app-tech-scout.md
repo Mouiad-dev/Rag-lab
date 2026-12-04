@@ -53,3 +53,8 @@ Terms and limits checked by the orchestrator on 2026-12-01:
 - GitHub search API, https://docs.github.com/en/rest/search/search: 30 requests per minute authenticated, 10 unauthenticated; 1000 results per query.
 
 Config defaults: arXiv interval 3 s, GitHub 6 s, feeds 1 s.
+
+## Implementation note 2026-12
+- Triage carries `relevant`; an unrelated item gets the `off_topic` outcome (migration 0017), no proposal, and its keys are marked seen.
+- The triage schema uses enums for category, nearest ids, maturity, phase and claim URL; arXiv categories narrowed to cs.IR and cs.CL.
+- Proposals stay `proposed` only and every claim keeps its cited URL and retrieval date; those rules are unchanged.

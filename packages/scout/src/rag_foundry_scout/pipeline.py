@@ -72,7 +72,7 @@ async def run_scout(
             seen = {
                 key: finding.finding_id
                 for finding in findings
-                if finding.outcome in {"triaged", "not_triaged"}
+                if finding.outcome in {"triaged", "not_triaged", "off_topic"}
                 for key in finding.keys
             }
         counts = {
@@ -81,6 +81,7 @@ async def run_scout(
             "triaged": triaged_count,
             "proposals": len(proposals),
             "duplicates": sum(f.outcome == "duplicate" for f in findings),
+            "off_topic": sum(f.outcome == "off_topic" for f in findings),
             "errors": len(error_codes),
             "near_dup_done": int(near_dup == "done"),
             "near_dup_skipped": int(near_dup == "skipped"),
@@ -200,6 +201,11 @@ async def run_scout(
             inputs += chat_result.usage.input_tokens
             outputs += chat_result.usage.output_tokens
             usage_usd += chat_result.usage.estimated_cost_usd or Decimal("0")
+            if not result.relevant:
+                findings[index] = finding.model_copy(update={"outcome": "off_topic"})
+                if heartbeat is not None:
+                    await heartbeat()
+                continue
             findings[index] = finding.model_copy(update={"outcome": "triaged"})
             proposal = proposal_for(scope, findings[index], result)
             if (
