@@ -1,0 +1,83 @@
+"""Public, framework-neutral RAG Foundry contracts (v1)."""
+
+from rag_foundry_contracts.pipelines import (
+    MAX_SELECTORS,
+    MAX_SPEC_BYTES,
+    RetrievalPipelineSpec,
+    StageRef,
+    canonical_json,
+    spec_sha256,
+)
+from rag_foundry_contracts.resolve import (
+    MAX_RESOLVE_ANCHORS,
+    AnchorResolution,
+    AnchorResolveRequest,
+    AnchorResolveResponse,
+    ResolutionReason,
+    ResolutionStatus,
+)
+from rag_foundry_contracts.run_events import (
+    TERMINAL_EVENT_TYPES,
+    RunEvent,
+    RunEventType,
+)
+from rag_foundry_contracts.runs import (
+    MAX_QUESTION_CHARS,
+    MAX_RUN_K,
+    AbstentionReason,
+    Citation,
+    Evidence,
+    Marker,
+    RunPins,
+    RunRequest,
+    RunResponse,
+    RunStatus,
+    RunUsage,
+)
+from rag_foundry_contracts.source import (
+    CONTRACT_VERSION,
+    PageRegion,
+    Precision,
+    SourceAnchor,
+    SourceRef,
+    TextRange,
+    UnsupportedContractVersionError,
+    check_contract_version,
+)
+
+__all__ = [
+    "CONTRACT_VERSION",
+    "MAX_RESOLVE_ANCHORS",
+    "AnchorResolution",
+    "AnchorResolveRequest",
+    "AnchorResolveResponse",
+    "ResolutionReason",
+    "ResolutionStatus",
+    "PageRegion",
+    "Precision",
+    "SourceAnchor",
+    "SourceRef",
+    "TextRange",
+    "UnsupportedContractVersionError",
+    "check_contract_version",
+    "MAX_SELECTORS",
+    "MAX_SPEC_BYTES",
+    "RetrievalPipelineSpec",
+    "StageRef",
+    "canonical_json",
+    "spec_sha256",
+    "TERMINAL_EVENT_TYPES",
+    "RunEvent",
+    "RunEventType",
+    "MAX_QUESTION_CHARS",
+    "MAX_RUN_K",
+    "AbstentionReason",
+    "Citation",
+    "Evidence",
+    "Marker",
+    "RunPins",
+    "RunRequest",
+    "RunResponse",
+    "RunStatus",
+    "RunUsage",
+]

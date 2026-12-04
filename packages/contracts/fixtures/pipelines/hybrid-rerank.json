@@ -1,0 +1,13 @@
+{
+  "index_version_id": "0b8f6c1e-5d3a-4e7b-9a21-3c4d5e6f7a8b",
+  "reranker": {
+    "config": {"top_n": 5},
+    "technique_id": "R19"
+  },
+  "retriever": {
+    "config": {"k": 30},
+    "technique_id": "R04"
+  },
+  "schema_version": 1,
+  "selectors": []
+}

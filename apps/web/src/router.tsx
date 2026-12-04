@@ -1,0 +1,206 @@
+import {
+  Outlet,
+  createRootRoute,
+  createRoute,
+  createRouter,
+  redirect,
+  type RouterHistory,
+} from "@tanstack/react-router";
+import { apiClient, type ApiClient } from "./api/client.ts";
+import AssistantPage from "./assistant/AssistantPage.tsx";
+import ChunkingPage from "./chunking/ChunkingPage.tsx";
+import Shell from "./components/Shell.tsx";
+import DocumentsPage from "./documents/DocumentsPage.tsx";
+import VersionPage from "./documents/VersionPage.tsx";
+import PipelinesPage from "./pipelines/PipelinesPage.tsx";
+import RetrievalPage from "./retrieval/RetrievalPage.tsx";
+import SettingsPage from "./settings/SettingsPage.tsx";
+import TasksPage from "./tasks/TasksPage.tsx";
+
+export interface AppRouterOptions {
+  client?: ApiClient;
+  history?: RouterHistory;
+  pollMs?: number;
+}
+
+export interface VersionSearch {
+  view?: string;
+  block?: string;
+  start?: number;
+  end?: number;
+}
+
+const ID_RE = /^[A-Za-z0-9_.:-]{1,128}$/;
+
+function parseId(v: unknown): string | undefined {
+  return typeof v === "string" && ID_RE.test(v) ? v : undefined;
+}
+
+function parseCount(v: unknown): number | undefined {
+  const n = typeof v === "string" && /^[0-9]{1,15}$/.test(v) ? Number(v) : v;
+  return typeof n === "number" && Number.isSafeInteger(n) && n >= 0 ? n : undefined;
+}
+
+/** Invalid values are dropped, never thrown. */
+export function validateVersionSearch(search: Record<string, unknown>): VersionSearch {
+  const out: VersionSearch = {};
+  const view = parseId(search.view);
+  const block = parseId(search.block);
+  if (view !== undefined) out.view = view;
+  if (block !== undefined) {
+    out.block = block;
+    const start = parseCount(search.start);
+    const end = parseCount(search.end);
+    if (start !== undefined && end !== undefined && start <= end) {
+      out.start = start;
+      out.end = end;
+    }
+  }
+  return out;
+}
+
+export function createAppRouter({
+  client = apiClient,
+  history,
+  pollMs = 1000,
+}: AppRouterOptions = {}) {
+  const rootRoute = createRootRoute({
+    component: () => (
+      <Shell client={client}>
+        <Outlet />
+      </Shell>
+    ),
+  });
+  const indexRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/",
+    beforeLoad: () => {
+      throw redirect({ to: "/documents" });
+    },
+  });
+  const documentsRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/documents",
+    component: () => <DocumentsPage client={client} />,
+  });
+  const versionRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/documents/$documentId/versions/$versionId",
+    validateSearch: validateVersionSearch,
+    component: function VersionRoute() {
+      const { documentId, versionId } = versionRoute.useParams();
+      // Parent matches pass the raw query string through, so validate again here.
+      const search = validateVersionSearch(versionRoute.useSearch());
+      return (
+        <VersionPage
+          key={versionId}
+          client={client}
+          documentId={documentId}
+          versionId={versionId}
+          pollMs={pollMs}
+          initialView={search.view}
+          initialTarget={
+            search.view !== undefined && search.block !== undefined
+              ? { blockId: search.block, start: search.start, end: search.end }
+              : undefined
+          }
+        />
+      );
+    },
+  });
+  const chunkingRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/chunking",
+    validateSearch: (
+      search: Record<string, unknown>,
+    ): { documentId?: string; versionId?: string; viewId?: string } => {
+      const out: { documentId?: string; versionId?: string; viewId?: string } = {};
+      if (typeof search.documentId === "string") out.documentId = search.documentId;
+      if (typeof search.versionId === "string") out.versionId = search.versionId;
+      if (typeof search.viewId === "string") out.viewId = search.viewId;
+      return out;
+    },
+    component: function ChunkingRoute() {
+      const search = chunkingRoute.useSearch();
+      const key = `${search.documentId ?? ""}|${search.versionId ?? ""}|${search.viewId ?? ""}`;
+      return <ChunkingPage key={key} client={client} initial={search} />;
+    },
+  });
+  const settingsRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/settings",
+    component: () => <SettingsPage client={client} />,
+  });
+  const pipelinesRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/pipelines",
+    validateSearch: (search: Record<string, unknown>): { pipelineId?: string } =>
+      typeof search.pipelineId === "string" && search.pipelineId !== ""
+        ? { pipelineId: search.pipelineId }
+        : {},
+    component: function PipelinesRoute() {
+      const search = pipelinesRoute.useSearch();
+      const navigate = pipelinesRoute.useNavigate();
+      return (
+        <PipelinesPage
+          client={client}
+          pipelineId={search.pipelineId}
+          onOpen={(id) => {
+            void navigate({ search: id === undefined ? {} : { pipelineId: id } });
+          }}
+        />
+      );
+    },
+  });
+  const retrievalRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/retrieval",
+    validateSearch: (search: Record<string, unknown>): { pipelineId?: string } =>
+      typeof search.pipelineId === "string" && search.pipelineId !== ""
+        ? { pipelineId: search.pipelineId }
+        : {},
+    component: function RetrievalRoute() {
+      const search = retrievalRoute.useSearch();
+      const navigate = retrievalRoute.useNavigate();
+      return (
+        <RetrievalPage
+          client={client}
+          pipelineId={search.pipelineId}
+          onPick={(id) => {
+            void navigate({ search: id === undefined ? {} : { pipelineId: id } });
+          }}
+        />
+      );
+    },
+  });
+  const tasksRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/tasks",
+    component: () => <TasksPage client={client} />,
+  });
+  const assistantRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/assistant",
+    component: () => <AssistantPage client={client} />,
+  });
+  const routeTree = rootRoute.addChildren([
+    indexRoute,
+    documentsRoute,
+    versionRoute,
+    chunkingRoute,
+    settingsRoute,
+    pipelinesRoute,
+    retrievalRoute,
+    tasksRoute,
+    assistantRoute,
+  ]);
+  return createRouter({ routeTree, ...(history ? { history } : {}) });
+}
+
+export type AppRouter = ReturnType<typeof createAppRouter>;
+
+declare module "@tanstack/react-router" {
+  interface Register {
+    router: AppRouter;
+  }
+}

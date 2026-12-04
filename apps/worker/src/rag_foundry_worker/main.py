@@ -1,0 +1,195 @@
+"""Worker entrypoint for configured durable job engines."""
+
+from __future__ import annotations
+
+import argparse
+import asyncio
+import logging
+import signal
+import sys
+import time
+import uuid
+from collections.abc import Sequence
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+from rag_foundry_core.settings import Settings, load_settings
+from rag_foundry_domain import LOCAL_DEV_SCOPE
+from rag_foundry_jobs.extraction import EXTRACTION_JOB_TYPE
+from rag_foundry_jobs.ports import JobError
+from rag_foundry_jobs.registry import JobRegistry
+from rag_foundry_scout.config import ScoutConfig, load_scout_config
+from rag_foundry_storage.local_store import LocalObjectStore
+from rag_foundry_storage.sql.database import Database, open_database, run_db_main
+from rag_foundry_storage.sql.job_store import SqlJobStore
+from rag_foundry_techniques.catalogue import load_catalogue
+from rag_foundry_techniques.catalogue_path import resolve_catalogue_path
+from sqlalchemy.exc import OperationalError
+
+from rag_foundry_worker.extraction_job import ExtractionJobHandler, build_extraction_service
+from rag_foundry_worker.jobs.postgres import PostgresJobEngine, SqlScopeGuard
+from rag_foundry_worker.scout_job import ScoutJobHandler, ScoutJobRuntime
+from rag_foundry_worker.scout_schedule import ensure_scout_schedule
+
+logger = logging.getLogger("rag_foundry_worker")
+
+
+async def _seed_scout_schedule_if_enabled(settings: Settings, config: ScoutConfig | None, engine: Any) -> None:
+    if not settings.scout_schedule_enabled or config is None or not config.enabled:
+        return
+    await ensure_scout_schedule(settings.job_engine, engine, LOCAL_DEV_SCOPE, config.schedule_cron)
+
+
+def is_fresh(path: Path, max_age: float, now: float) -> bool:
+    """Return True if path exists and its mtime is at most max_age seconds old (not in the future)."""
+    try:
+        mtime = path.stat().st_mtime
+    except OSError:
+        return False
+    return 0 <= now - mtime <= max_age
+
+
+def _touch(path: Path | None) -> None:
+    if path is not None:
+        path.touch()
+
+
+async def _create_engine(settings: Settings, database: Database, registry: JobRegistry):
+    guard = SqlScopeGuard(database)
+
+    def clock() -> datetime:
+        return datetime.now(UTC)
+
+    if settings.job_engine == "postgres":
+        return PostgresJobEngine(
+            SqlJobStore(database),
+            registry,
+            guard,
+            worker_id=str(uuid.uuid4()),
+            poll_s=settings.worker_poll_seconds,
+            clock=clock,
+            sandbox=None,
+        )
+    from rag_foundry_worker.jobs.temporal import create_temporal_engine
+
+    return await create_temporal_engine(
+        registry,
+        guard,
+        clock,
+        address=settings.temporal_address,
+        sandbox=None,
+    )
+
+
+async def _heartbeat(stop: asyncio.Event, path: Path | None, poll_seconds: float) -> None:
+    while not stop.is_set():
+        try:
+            await asyncio.wait_for(stop.wait(), timeout=poll_seconds)
+        except TimeoutError:
+            _touch(path)
+
+
+async def _serve(settings: Settings, heartbeat_file: Path | None) -> None:
+    database_url = settings.database_url
+    if database_url is None:
+        raise JobError("database_url_missing", retryable=False)
+    if settings.job_engine == "temporal" and settings.temporal_address is None:
+        raise JobError("temporal_address_missing", retryable=False)
+
+    async with open_database(database_url) as database:
+        registry = JobRegistry()
+        registry.register(
+            EXTRACTION_JOB_TYPE,
+            ExtractionJobHandler(
+                lambda: build_extraction_service(LocalObjectStore(settings.object_store_root), database.uow)
+            ),
+        )
+        catalogue = None
+        scout_config = None
+        if settings.scout_config_path is not None:
+            try:
+                catalogue = load_catalogue(resolve_catalogue_path(settings.techniques_catalogue_path))
+                scout_config = load_scout_config(settings.scout_config_path)
+            except Exception:
+                raise JobError("scout_config_invalid", retryable=False) from None
+
+            def scout_runtime(_ctx):
+                return ScoutJobRuntime(
+                    scout_config_path=settings.scout_config_path,
+                    providers_config_path=settings.providers_config_path,
+                    catalogue=catalogue,
+                    database=database,
+                )
+
+            registry.register("scout.run", ScoutJobHandler(scout_runtime))
+        engine = await _create_engine(settings, database, registry)
+        await _seed_scout_schedule_if_enabled(settings, scout_config, engine)
+        stop = asyncio.Event()
+        loop = asyncio.get_running_loop()
+        if hasattr(signal, "SIGTERM") and sys.platform != "win32":
+            try:
+                loop.add_signal_handler(signal.SIGTERM, stop.set)
+            except NotImplementedError:
+                pass
+
+        _touch(heartbeat_file)
+        heartbeat = asyncio.create_task(_heartbeat(stop, heartbeat_file, settings.worker_poll_seconds))
+        worker = asyncio.create_task(engine.run_worker(stop))
+        try:
+            await asyncio.shield(worker)
+        except asyncio.CancelledError:
+            # Runner cancels the main task on Ctrl-C; let the worker drain before the
+            # cancellation propagates and the database context disposes its engine.
+            stop.set()
+            await asyncio.shield(worker)
+            raise
+        finally:
+            stop.set()
+            heartbeat.cancel()
+            await asyncio.gather(heartbeat, return_exceptions=True)
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="rag-foundry-worker")
+    parser.add_argument("--once", action="store_true", help="start, load settings and exit")
+    parser.add_argument(
+        "--heartbeat-file",
+        type=Path,
+        default=None,
+        metavar="PATH",
+        help="touch this file at start and on every loop iteration",
+    )
+    parser.add_argument(
+        "--check-heartbeat",
+        type=Path,
+        default=None,
+        metavar="PATH",
+        help="exit 0 if PATH is fresh, 1 otherwise; does not start the worker",
+    )
+    args = parser.parse_args(argv)
+    if args.check_heartbeat is not None and (args.once or args.heartbeat_file is not None):
+        parser.error("--check-heartbeat cannot be combined with --once or --heartbeat-file")
+
+    settings = load_settings()
+
+    if args.check_heartbeat is not None:
+        max_age = 3 * settings.worker_poll_seconds + 5
+        return 0 if is_fresh(args.check_heartbeat, max_age, time.time()) else 1
+
+    logging.basicConfig(level=settings.log_level, format="%(levelname)s %(name)s %(message)s")
+    logger.info("worker started env=%s", settings.environment)
+    _touch(args.heartbeat_file)
+    if args.once:
+        return 0
+    try:
+        run_db_main(_serve(settings, args.heartbeat_file))
+    except KeyboardInterrupt:
+        return 0
+    except JobError as exc:
+        logger.error("worker failed code=%s error=%s", exc.code, type(exc).__name__)
+        return 2
+    except (OperationalError, ConnectionError, TimeoutError, OSError) as exc:
+        logger.error("worker failed code=engine_unavailable error=%s", type(exc).__name__)
+        return 2
+    return 0

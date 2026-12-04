@@ -1,0 +1,70 @@
+{
+  "$defs": {
+    "JsonValue": {},
+    "StageRef": {
+      "additionalProperties": false,
+      "properties": {
+        "config": {
+          "additionalProperties": {
+            "$ref": "#/$defs/JsonValue"
+          },
+          "title": "Config",
+          "type": "object"
+        },
+        "technique_id": {
+          "pattern": "^[A-Z][0-9]{2}$",
+          "title": "Technique Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "technique_id"
+      ],
+      "title": "StageRef",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "index_version_id": {
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+      "title": "Index Version Id",
+      "type": "string"
+    },
+    "reranker": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/StageRef"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "retriever": {
+      "$ref": "#/$defs/StageRef"
+    },
+    "schema_version": {
+      "const": 1,
+      "title": "Schema Version",
+      "type": "integer"
+    },
+    "selectors": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/StageRef"
+      },
+      "maxItems": 2,
+      "title": "Selectors",
+      "type": "array"
+    }
+  },
+  "required": [
+    "schema_version",
+    "index_version_id",
+    "retriever"
+  ],
+  "title": "RetrievalPipelineSpec",
+  "type": "object"
+}

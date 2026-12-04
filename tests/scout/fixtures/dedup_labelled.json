@@ -1,0 +1,25 @@
+{
+  "note": "Synthetic labelled pairs for deterministic normalization tests; this is not the ADR's hand-labelled set of past findings.",
+  "pairs": [
+    {"left": "https://arxiv.org/abs/2401.12345v1", "right": "https://arxiv.org/pdf/2401.12345v2", "duplicate": true},
+    {"left": "https://www.arxiv.org/abs/2402.54321", "right": "https://arxiv.org/pdf/2402.54321v7.pdf", "duplicate": true},
+    {"left": "10.1000/ABC.def", "right": "https://doi.org/10.1000/abc.DEF", "duplicate": true},
+    {"left": "https://doi.org/10.5555/XyZ", "right": "doi:10.5555/xyz", "duplicate": true},
+    {"left": "https://github.com/Owner/Repo", "right": "https://www.github.com/owner/repo.git", "duplicate": true},
+    {"left": "https://github.com/org/project/tree/main", "right": "org/Project", "duplicate": true},
+    {"left": "https://example.org/paper/?utm_source=feed&id=7#top", "right": "https://www.example.org/paper?id=7", "duplicate": true},
+    {"left": "https://example.org/a/", "right": "https://www.example.org/a", "duplicate": true},
+    {"left": "A Study: On Retrieval!", "right": "a study on retrieval", "duplicate": true},
+    {"left": "Ｆｕｌｌｗｉｄｔｈ Ｔｅｓｔ", "right": "fullwidth test", "duplicate": true},
+    {"left": "A Practical Guide to RAG", "right": "A Practical Guide for RAG", "duplicate": false},
+    {"left": "https://arxiv.org/abs/2401.12345v1", "right": "https://arxiv.org/abs/2401.12346v1", "duplicate": false},
+    {"left": "10.1000/example-a", "right": "10.1000/example-b", "duplicate": false},
+    {"left": "https://github.com/org/alpha", "right": "https://github.com/org/beta", "duplicate": false},
+    {"left": "https://example.org/paper?id=1", "right": "https://example.org/paper?id=2", "duplicate": false},
+    {"left": "Neural Search for Documents", "right": "Neural Search for Knowledge", "duplicate": false},
+    {"left": "A New RAG Method", "right": "A New RAG Model", "duplicate": false},
+    {"left": "إطار استرجاع المعرفة", "right": "إطار استرجاع البيانات", "duplicate": false},
+    {"left": "مقاربة جديدة للبحث", "right": "مقاربة جديدة للتوليد", "duplicate": false},
+    {"left": "Graph Retrieval Augmentation", "right": "Graph Retrieval Augmentation: A Survey", "duplicate": false}
+  ]
+}
