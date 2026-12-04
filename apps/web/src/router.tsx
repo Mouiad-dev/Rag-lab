@@ -21,6 +21,42 @@ export interface AppRouterOptions {
   pollMs?: number;
 }
 
+export interface VersionSearch {
+  view?: string;
+  block?: string;
+  start?: number;
+  end?: number;
+}
+
+const ID_RE = /^[A-Za-z0-9_.:-]{1,128}$/;
+
+function parseId(v: unknown): string | undefined {
+  return typeof v === "string" && ID_RE.test(v) ? v : undefined;
+}
+
+function parseCount(v: unknown): number | undefined {
+  const n = typeof v === "string" && /^[0-9]{1,15}$/.test(v) ? Number(v) : v;
+  return typeof n === "number" && Number.isSafeInteger(n) && n >= 0 ? n : undefined;
+}
+
+/** Invalid values are dropped, never thrown. */
+export function validateVersionSearch(search: Record<string, unknown>): VersionSearch {
+  const out: VersionSearch = {};
+  const view = parseId(search.view);
+  const block = parseId(search.block);
+  if (view !== undefined) out.view = view;
+  if (block !== undefined) {
+    out.block = block;
+    const start = parseCount(search.start);
+    const end = parseCount(search.end);
+    if (start !== undefined && end !== undefined && start <= end) {
+      out.start = start;
+      out.end = end;
+    }
+  }
+  return out;
+}
+
 export function createAppRouter({
   client = apiClient,
   history,
@@ -48,8 +84,11 @@ export function createAppRouter({
   const versionRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: "/documents/$documentId/versions/$versionId",
+    validateSearch: validateVersionSearch,
     component: function VersionRoute() {
       const { documentId, versionId } = versionRoute.useParams();
+      // Parent matches pass the raw query string through, so validate again here.
+      const search = validateVersionSearch(versionRoute.useSearch());
       return (
         <VersionPage
           key={versionId}
@@ -57,6 +96,12 @@ export function createAppRouter({
           documentId={documentId}
           versionId={versionId}
           pollMs={pollMs}
+          initialView={search.view}
+          initialTarget={
+            search.view !== undefined && search.block !== undefined
+              ? { blockId: search.block, start: search.start, end: search.end }
+              : undefined
+          }
         />
       );
     },
