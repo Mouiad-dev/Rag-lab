@@ -218,14 +218,14 @@ test("disabled nav items are not links", async () => {
   setup("/documents", () => json(docsBody));
   const nav = await screen.findByRole("navigation", { name: "Sections" });
   const links = nav.querySelectorAll("a");
-  expect(links).toHaveLength(1);
+  expect(links).toHaveLength(2);
   expect(links[0]).toHaveAttribute("aria-current", "page");
-  const chunking = Array.from(nav.querySelectorAll("button")).find((b) =>
-    b.textContent.startsWith("Chunking"),
+  const retrieval = Array.from(nav.querySelectorAll("button")).find((b) =>
+    b.textContent.startsWith("Retrieval"),
   );
-  expect(chunking).toHaveAttribute("aria-disabled", "true");
+  expect(retrieval).toHaveAttribute("aria-disabled", "true");
   await waitFor(() => {
-    expect(nav.querySelectorAll("a")).toHaveLength(1);
+    expect(nav.querySelectorAll("a")).toHaveLength(2);
   });
 });
 
