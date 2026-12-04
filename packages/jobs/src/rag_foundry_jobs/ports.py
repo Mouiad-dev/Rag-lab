@@ -42,6 +42,9 @@ class JobError(Exception):
             "scout_failed_after_spend",
             "scout_store_failed",
             "scout_run_failed",
+            "unsupported_extractor",
+            "extraction_failed",
+            "extraction_source_not_found",
         }
     )
 

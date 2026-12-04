@@ -13,10 +13,10 @@ from collections.abc import Sequence
 from rag_foundry_core.settings import Settings, load_settings
 from rag_foundry_domain import LOCAL_DEV_SCOPE, IntakeError
 from rag_foundry_domain.extraction import ExtractionOutcome
-from rag_foundry_ingestion.extract import EXTRACTORS, ExtractionLimits
-from rag_foundry_ingestion.extraction import ExtractionService
 from rag_foundry_storage.local_store import LocalObjectStore
 from rag_foundry_storage.sql.database import open_database, run_db_main
+
+from rag_foundry_worker.extraction_job import build_extraction_service
 
 EXIT_OK = 0
 EXIT_FAILED = 1
@@ -45,12 +45,7 @@ def _summary_lines(outcome: ExtractionOutcome) -> list[str]:
 async def _extract(settings: Settings, document_id: str, version_id: str) -> ExtractionOutcome:
     assert settings.database_url is not None  # checked by the caller
     async with open_database(settings.database_url) as db:
-        service = ExtractionService(
-            LocalObjectStore(settings.object_store_root),
-            db.uow,
-            extractors=EXTRACTORS,
-            limits=ExtractionLimits(),
-        )
+        service = build_extraction_service(LocalObjectStore(settings.object_store_root), db.uow)
         return await service.extract(LOCAL_DEV_SCOPE, document_id, version_id)
 
 

@@ -30,6 +30,15 @@ def _reject_secret_keys(value: object) -> None:
             _reject_secret_keys(child)
 
 
+def validate_job_payload(payload_model: type[BaseModel], payload: dict) -> None:
+    """Apply the shared payload safety and model checks for a job contract."""
+    _reject_secret_keys(payload)
+    try:
+        payload_model.model_validate(payload)
+    except ValidationError:
+        raise JobError("job_payload_invalid", retryable=False) from None
+
+
 def handler_timeout_s(handler: object) -> float | None:
     """Optional per-handler timeout in seconds; None means no engine-side timeout."""
     return getattr(handler, "timeout_s", None)
@@ -84,8 +93,4 @@ class JobRegistry:
 
     def validate_payload(self, job_type: str, payload: dict) -> None:
         handler = self.get(job_type)
-        _reject_secret_keys(payload)
-        try:
-            handler.payload_model.model_validate(payload)
-        except ValidationError:
-            raise JobError("job_payload_invalid", retryable=False) from None
+        validate_job_payload(handler.payload_model, payload)
