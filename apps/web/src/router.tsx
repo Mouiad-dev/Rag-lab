@@ -7,6 +7,7 @@ import {
   type RouterHistory,
 } from "@tanstack/react-router";
 import { apiClient, type ApiClient } from "./api/client.ts";
+import AssistantPage from "./assistant/AssistantPage.tsx";
 import ChunkingPage from "./chunking/ChunkingPage.tsx";
 import Shell from "./components/Shell.tsx";
 import DocumentsPage from "./documents/DocumentsPage.tsx";
@@ -177,6 +178,11 @@ export function createAppRouter({
     path: "/tasks",
     component: () => <TasksPage client={client} />,
   });
+  const assistantRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/assistant",
+    component: () => <AssistantPage client={client} />,
+  });
   const routeTree = rootRoute.addChildren([
     indexRoute,
     documentsRoute,
@@ -186,6 +192,7 @@ export function createAppRouter({
     pipelinesRoute,
     retrievalRoute,
     tasksRoute,
+    assistantRoute,
   ]);
   return createRouter({ routeTree, ...(history ? { history } : {}) });
 }
