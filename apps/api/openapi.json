@@ -1405,6 +1405,66 @@
         "title": "PreviewChunk",
         "type": "object"
       },
+      "PreviewHitView": {
+        "additionalProperties": false,
+        "properties": {
+          "anchors": {
+            "items": {
+              "$ref": "#/components/schemas/SourceAnchor-Output"
+            },
+            "title": "Anchors",
+            "type": "array"
+          },
+          "chunk_id": {
+            "title": "Chunk Id",
+            "type": "string"
+          },
+          "end": {
+            "title": "End",
+            "type": "integer"
+          },
+          "extraction_view_id": {
+            "title": "Extraction View Id",
+            "type": "string"
+          },
+          "rank": {
+            "title": "Rank",
+            "type": "integer"
+          },
+          "score": {
+            "title": "Score",
+            "type": "number"
+          },
+          "score_components": {
+            "items": {
+              "$ref": "#/components/schemas/ScoreComponent"
+            },
+            "title": "Score Components",
+            "type": "array"
+          },
+          "start": {
+            "title": "Start",
+            "type": "integer"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "rank",
+          "score",
+          "score_components",
+          "extraction_view_id",
+          "start",
+          "end",
+          "text",
+          "anchors",
+          "chunk_id"
+        ],
+        "title": "PreviewHitView",
+        "type": "object"
+      },
       "PreviewParent": {
         "properties": {
           "end": {
@@ -1426,6 +1486,110 @@
           "end"
         ],
         "title": "PreviewParent",
+        "type": "object"
+      },
+      "PreviewPinsView": {
+        "additionalProperties": false,
+        "properties": {
+          "chunker_id": {
+            "title": "Chunker Id",
+            "type": "string"
+          },
+          "chunker_version": {
+            "title": "Chunker Version",
+            "type": "string"
+          },
+          "embedding_key": {
+            "title": "Embedding Key",
+            "type": "string"
+          },
+          "index_version_id": {
+            "title": "Index Version Id",
+            "type": "string"
+          },
+          "reranker_model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reranker Model"
+          }
+        },
+        "required": [
+          "index_version_id",
+          "embedding_key",
+          "chunker_id",
+          "chunker_version",
+          "reranker_model"
+        ],
+        "title": "PreviewPinsView",
+        "type": "object"
+      },
+      "PreviewStageView": {
+        "additionalProperties": false,
+        "properties": {
+          "dropped": {
+            "title": "Dropped",
+            "type": "integer"
+          },
+          "fidelity": {
+            "title": "Fidelity",
+            "type": "string"
+          },
+          "hits_in": {
+            "title": "Hits In",
+            "type": "integer"
+          },
+          "hits_out": {
+            "title": "Hits Out",
+            "type": "integer"
+          },
+          "technique_id": {
+            "title": "Technique Id",
+            "type": "string"
+          },
+          "technique_version": {
+            "title": "Technique Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "technique_id",
+          "technique_version",
+          "fidelity",
+          "hits_in",
+          "hits_out",
+          "dropped"
+        ],
+        "title": "PreviewStageView",
+        "type": "object"
+      },
+      "PreviewUsageView": {
+        "additionalProperties": false,
+        "properties": {
+          "embedding_calls": {
+            "title": "Embedding Calls",
+            "type": "integer"
+          },
+          "input_tokens": {
+            "title": "Input Tokens",
+            "type": "integer"
+          },
+          "rerank_calls": {
+            "title": "Rerank Calls",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "embedding_calls",
+          "rerank_calls",
+          "input_tokens"
+        ],
+        "title": "PreviewUsageView",
         "type": "object"
       },
       "ProfileView": {
@@ -1799,6 +1963,59 @@
         "title": "RetrievalPipelineSpec",
         "type": "object"
       },
+      "RetrievalPreviewRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "pipeline": {
+            "$ref": "#/components/schemas/RetrievalPipelineSpec"
+          },
+          "query": {
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Query",
+            "type": "string"
+          }
+        },
+        "required": [
+          "pipeline",
+          "query"
+        ],
+        "title": "RetrievalPreviewRequest",
+        "type": "object"
+      },
+      "RetrievalPreviewResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "hits": {
+            "items": {
+              "$ref": "#/components/schemas/PreviewHitView"
+            },
+            "title": "Hits",
+            "type": "array"
+          },
+          "pins": {
+            "$ref": "#/components/schemas/PreviewPinsView"
+          },
+          "stages": {
+            "items": {
+              "$ref": "#/components/schemas/PreviewStageView"
+            },
+            "title": "Stages",
+            "type": "array"
+          },
+          "usage": {
+            "$ref": "#/components/schemas/PreviewUsageView"
+          }
+        },
+        "required": [
+          "hits",
+          "stages",
+          "pins",
+          "usage"
+        ],
+        "title": "RetrievalPreviewResponse",
+        "type": "object"
+      },
       "RunDetail": {
         "additionalProperties": false,
         "properties": {
@@ -2135,6 +2352,59 @@
           "project_id"
         ],
         "title": "Scope",
+        "type": "object"
+      },
+      "ScoreComponent": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source"
+          },
+          "source_rank": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Rank"
+          },
+          "term": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Term"
+          },
+          "value": {
+            "title": "Value",
+            "type": "number"
+          }
+        },
+        "required": [
+          "name",
+          "value"
+        ],
+        "title": "ScoreComponent",
         "type": "object"
       },
       "ScoutReport": {
@@ -3945,6 +4215,55 @@
           }
         },
         "summary": "Validate Retrieval Pipeline"
+      }
+    },
+    "/api/v1/projects/{project_id}/retrieval:preview": {
+      "post": {
+        "operationId": "preview_retrieval_api_v1_projects__project_id__retrieval_preview_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RetrievalPreviewRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RetrievalPreviewResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Preview Retrieval"
       }
     },
     "/api/v1/projects/{project_id}/runs": {

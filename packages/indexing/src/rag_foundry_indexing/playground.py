@@ -1,17 +1,41 @@
-"""Retrieval pipeline validation for the playground. Pure checks: no provider call, no chunk read."""
+"""Retrieval pipeline validation and preview runs for the playground.
+
+`validate_pipeline` is pure: no provider call, no chunk read. `RetrievalPlayground.run` takes only injected
+callables (no import of the answering package) and never calls a chat or generation model.
+"""
 
 from __future__ import annotations
 
+import asyncio
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
+from decimal import Decimal
+from typing import Any
 
 from pydantic import BaseModel, ValidationError
 from rag_foundry_contracts.pipelines import RetrievalPipelineSpec, StageRef
+from rag_foundry_contracts.source import SourceAnchor
+from rag_foundry_domain import Scope
+from rag_foundry_domain.errors import IndexingError, RunError
 from rag_foundry_domain.indexing import IndexState, IndexVersion, embedding_key_for
+from rag_foundry_domain.runtime_settings import RunSettings
+from rag_foundry_providers.budget import RunBudget
 from rag_foundry_providers.capabilities import ModelProfile
+from rag_foundry_providers.ledger import UsageLedger
+from rag_foundry_providers.ports import EmbeddingModel, Reranker
+from rag_foundry_providers.resilience import RetryPolicy
+from rag_foundry_providers.usage import Operation
+from rag_foundry_techniques import RetrievalResult, RetrievedChunk
 from rag_foundry_techniques.catalogue import Catalogue
 from rag_foundry_techniques.registry import TechniqueRegistry
 
-from rag_foundry_indexing.bm25 import BM25Config
+from rag_foundry_indexing.bm25 import BM25Config, BM25Retriever
+from rag_foundry_indexing.cross_encoder_rerank import CrossEncoderReranker
+from rag_foundry_indexing.fts import FtsRetriever
+from rag_foundry_indexing.hybrid import HybridRetriever
+from rag_foundry_indexing.mmr import MmrSelector
+from rag_foundry_indexing.retrievers import DenseRetriever
+from rag_foundry_indexing.selection import EvidenceDedup
 
 PLAYGROUND_RETRIEVERS = ("R02", "R03", "R04", "R06")
 PLAYGROUND_SELECTORS = ("R09", "R10")
@@ -156,3 +180,240 @@ def validate_pipeline(
             issues.append(PipelineIssue("rerank_too_many_candidates", "reranker", rerank_id, ("k", "max_candidates")))
 
     return tuple(issues)
+
+
+class PipelineInvalidError(Exception):
+    """Raised before any model call when validation finds issues. Carries content-free issues only."""
+
+    def __init__(self, issues: tuple[PipelineIssue, ...]) -> None:
+        super().__init__("pipeline_invalid")
+        self.issues = issues
+
+
+@dataclass(frozen=True)
+class PreviewHit:
+    hit: RetrievedChunk
+    anchors: tuple[SourceAnchor, ...]
+
+
+@dataclass(frozen=True)
+class PreviewStage:
+    technique_id: str
+    technique_version: str
+    fidelity: str
+    hits_in: int  # a retriever has no input, so it reports 0
+    hits_out: int
+    dropped: int
+
+
+@dataclass(frozen=True)
+class PreviewPins:
+    index_version_id: str
+    embedding_key: str
+    chunker_id: str
+    chunker_version: str
+    reranker_model: str | None
+
+
+@dataclass(frozen=True)
+class PreviewUsage:
+    embedding_calls: int
+    rerank_calls: int
+    input_tokens: int
+
+
+@dataclass(frozen=True)
+class PreviewResult:
+    hits: tuple[PreviewHit, ...]
+    stages: tuple[PreviewStage, ...]
+    pins: PreviewPins
+    usage: PreviewUsage
+
+
+EmbedderFactory = Callable[[UsageLedger, RunBudget, RetryPolicy], EmbeddingModel]
+RerankerFactory = Callable[[], Reranker | None]
+RunSettingsProvider = Callable[[Scope], Awaitable[RunSettings]]
+
+
+class _Ctx:
+    """Per-run build context. The embedder is created lazily, so lexical-only pipelines never create one."""
+
+    def __init__(self, scope: Scope, version: IndexVersion, indexes: Any, embedder: Callable[[], EmbeddingModel]):
+        self.scope, self.version, self.indexes = scope, version, indexes
+        self._embedder_factory = embedder
+        self._embedder: EmbeddingModel | None = None
+
+    def embedder(self) -> EmbeddingModel:
+        if self._embedder is None:
+            self._embedder = self._embedder_factory()
+        return self._embedder
+
+
+_RETRIEVER_BUILDERS: dict[str, Callable[[_Ctx, Any], Any]] = {
+    "R02": lambda c, cfg: DenseRetriever(
+        cfg, scope=c.scope, index_version=c.version, index=c.indexes, embedder=c.embedder()
+    ),
+    "R03": lambda c, cfg: BM25Retriever(cfg, scope=c.scope, index_version=c.version, index=c.indexes),
+    "R04": lambda c, cfg: FtsRetriever(cfg, scope=c.scope, index_version=c.version, index=c.indexes),
+    "R06": lambda c, cfg: HybridRetriever(
+        cfg,
+        scope=c.scope,
+        index_version=c.version,
+        index=c.indexes,
+        embedder=c.embedder(),
+        full_text=c.indexes if cfg.lexical == "R04" else None,
+    ),
+}
+_SELECTOR_BUILDERS: dict[str, Callable[[_Ctx, Any], Any]] = {
+    "R09": lambda c, cfg: MmrSelector(cfg, scope=c.scope, index_version=c.version, index=c.indexes, vectors=c.indexes),
+    "R10": lambda c, cfg: EvidenceDedup(cfg),
+}
+
+
+def _require_local(profile: ModelProfile) -> None:
+    if profile.capabilities.local is not True:
+        raise RunError("non_local_model")
+
+
+class RetrievalPlayground:
+    def __init__(
+        self,
+        *,
+        indexes: Any,
+        anchors: Any,
+        embedder_factory: EmbedderFactory,
+        reranker_factory: RerankerFactory,
+        run_settings: RunSettingsProvider,
+        catalogue: Catalogue,
+        registry: TechniqueRegistry,
+        embedding_profile: ModelProfile,
+        full_text_available: bool,
+        reranker_available: bool,
+    ) -> None:
+        self._indexes, self._anchors = indexes, anchors
+        self._embedder_factory, self._reranker_factory = embedder_factory, reranker_factory
+        self._run_settings = run_settings
+        self._catalogue, self._registry = catalogue, registry
+        self._embedding_profile = embedding_profile
+        self._full_text_available, self._reranker_available = full_text_available, reranker_available
+
+    async def run(self, scope: Scope, spec: RetrievalPipelineSpec, query: str) -> PreviewResult:
+        version = await self._indexes.get_index_version(scope, spec.index_version_id)
+        issues = validate_pipeline(
+            spec,
+            version=version,
+            catalogue=self._catalogue,
+            registry=self._registry,
+            embedding_profile=self._embedding_profile,
+            full_text_available=self._full_text_available,
+            reranker_available=self._reranker_available,
+        )
+        if issues:
+            raise PipelineInvalidError(issues)
+        # Re-read in scope right before running: state may have changed since validation.
+        version = await self._indexes.get_index_version(scope, spec.index_version_id)
+        if version.state is not IndexState.READY:
+            raise IndexingError("not_ready")
+        run = await self._run_settings(scope)
+        retry = RetryPolicy(
+            max_attempts=run.max_attempts,
+            attempt_timeout_s=run.attempt_timeout_s,
+            retry_timeouts_for_local=run.retry_timeouts_for_local,
+        )
+        ledger = UsageLedger()
+        budget = RunBudget(Decimal("0"), max_calls=run.max_attempts)
+
+        def make_embedder() -> EmbeddingModel:
+            embedder = self._embedder_factory(ledger, budget, retry)
+            _require_local(embedder.profile)
+            return embedder
+
+        ctx = _Ctx(scope, version, self._indexes, make_embedder)
+        try:
+            async with asyncio.timeout(run.deadline_s):
+                return await self._execute(scope, spec, query, version, ctx, ledger)
+        except TimeoutError:
+            raise RunError("run_timeout") from None
+
+    async def _execute(
+        self,
+        scope: Scope,
+        spec: RetrievalPipelineSpec,
+        query: str,
+        version: IndexVersion,
+        ctx: _Ctx,
+        ledger: UsageLedger,
+    ) -> PreviewResult:
+        stages: list[PreviewStage] = []
+
+        def stage(tid: str, count_in: int, count_out: int) -> None:
+            manifest = self._registry.plugin(tid).manifest
+            stages.append(
+                PreviewStage(
+                    technique_id=tid,
+                    technique_version=manifest.version,
+                    fidelity=manifest.fidelity.value,
+                    hits_in=count_in,
+                    hits_out=count_out,
+                    dropped=max(count_in - count_out, 0),
+                )
+            )
+
+        retriever_id = spec.retriever.technique_id
+        retriever = _RETRIEVER_BUILDERS[retriever_id](
+            ctx, self._registry.validate_config(retriever_id, spec.retriever.config)
+        )
+        result: RetrievalResult = await retriever.retrieve(query)
+        stage(retriever_id, 0, len(result.hits))
+
+        for ref in spec.selectors:
+            tid = ref.technique_id
+            selector = _SELECTOR_BUILDERS[tid](ctx, self._registry.validate_config(tid, ref.config))
+            before = len(result.hits)
+            selected = selector.select(result)
+            if asyncio.iscoroutine(selected):
+                selected = await selected
+            result = selected.result if tid == "R10" else selected
+            stage(tid, before, len(result.hits))
+
+        reranker_model: str | None = None
+        rerank_calls = 0
+        rerank_tokens = 0
+        if spec.reranker is not None:
+            reranker = self._reranker_factory()
+            if reranker is None:
+                raise PipelineInvalidError(
+                    (PipelineIssue("reranker_unavailable", "reranker", spec.reranker.technique_id),)
+                )
+            _require_local(reranker.profile)
+            rid = spec.reranker.technique_id
+            config = self._registry.validate_config(rid, spec.reranker.config)
+            before = len(result.hits)
+            reranked = await CrossEncoderReranker(config, reranker=reranker).rerank(query, result)
+            result = reranked.result
+            reranker_model = reranked.trace.model
+            rerank_calls = len(reranked.trace.usage)
+            rerank_tokens = sum(u.input_tokens for u in reranked.trace.usage)
+            stage(rid, before, len(result.hits))
+
+        hits = []
+        for hit in result.hits:
+            anchors = await self._anchors.anchors_for_span(scope, hit.extraction_view_id, hit.start, hit.end)
+            hits.append(PreviewHit(hit=hit, anchors=tuple(anchors)))
+        embeds = ledger.totals(operation=Operation.EMBED)
+        return PreviewResult(
+            hits=tuple(hits),
+            stages=tuple(stages),
+            pins=PreviewPins(
+                index_version_id=version.id,
+                embedding_key=version.embedding_key,
+                chunker_id=version.chunker_id,
+                chunker_version=version.chunker_version,
+                reranker_model=reranker_model,
+            ),
+            usage=PreviewUsage(
+                embedding_calls=embeds.calls,
+                rerank_calls=rerank_calls,
+                input_tokens=embeds.input_tokens + rerank_tokens,
+            ),
+        )

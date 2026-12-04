@@ -213,6 +213,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{project_id}/retrieval:preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Preview Retrieval */
+        post: operations["preview_retrieval_api_v1_projects__project_id__retrieval_preview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project_id}/runs": {
         parameters: {
             query?: never;
@@ -885,6 +902,27 @@ export interface components {
             /** Token Count */
             token_count: number;
         };
+        /** PreviewHitView */
+        PreviewHitView: {
+            /** Anchors */
+            anchors: components["schemas"]["SourceAnchor-Output"][];
+            /** Chunk Id */
+            chunk_id: string;
+            /** End */
+            end: number;
+            /** Extraction View Id */
+            extraction_view_id: string;
+            /** Rank */
+            rank: number;
+            /** Score */
+            score: number;
+            /** Score Components */
+            score_components: components["schemas"]["ScoreComponent"][];
+            /** Start */
+            start: number;
+            /** Text */
+            text: string;
+        };
         /** PreviewParent */
         PreviewParent: {
             /** End */
@@ -893,6 +931,43 @@ export interface components {
             id: string;
             /** Start */
             start: number;
+        };
+        /** PreviewPinsView */
+        PreviewPinsView: {
+            /** Chunker Id */
+            chunker_id: string;
+            /** Chunker Version */
+            chunker_version: string;
+            /** Embedding Key */
+            embedding_key: string;
+            /** Index Version Id */
+            index_version_id: string;
+            /** Reranker Model */
+            reranker_model: string | null;
+        };
+        /** PreviewStageView */
+        PreviewStageView: {
+            /** Dropped */
+            dropped: number;
+            /** Fidelity */
+            fidelity: string;
+            /** Hits In */
+            hits_in: number;
+            /** Hits Out */
+            hits_out: number;
+            /** Technique Id */
+            technique_id: string;
+            /** Technique Version */
+            technique_version: string;
+        };
+        /** PreviewUsageView */
+        PreviewUsageView: {
+            /** Embedding Calls */
+            embedding_calls: number;
+            /** Input Tokens */
+            input_tokens: number;
+            /** Rerank Calls */
+            rerank_calls: number;
         };
         /** ProfileView */
         ProfileView: {
@@ -1030,6 +1105,21 @@ export interface components {
              */
             selectors: components["schemas"]["StageRef"][];
         };
+        /** RetrievalPreviewRequest */
+        RetrievalPreviewRequest: {
+            pipeline: components["schemas"]["RetrievalPipelineSpec"];
+            /** Query */
+            query: string;
+        };
+        /** RetrievalPreviewResponse */
+        RetrievalPreviewResponse: {
+            /** Hits */
+            hits: components["schemas"]["PreviewHitView"][];
+            pins: components["schemas"]["PreviewPinsView"];
+            /** Stages */
+            stages: components["schemas"]["PreviewStageView"][];
+            usage: components["schemas"]["PreviewUsageView"];
+        };
         /** RunDetail */
         RunDetail: {
             /** Markdown */
@@ -1143,6 +1233,19 @@ export interface components {
             project_id: string;
             /** Tenant Id */
             tenant_id: string;
+        };
+        /** ScoreComponent */
+        ScoreComponent: {
+            /** Name */
+            name: string;
+            /** Source */
+            source?: string | null;
+            /** Source Rank */
+            source_rank?: number | null;
+            /** Term */
+            term?: string | null;
+            /** Value */
+            value: number;
         };
         /** ScoutReport */
         ScoutReport: {
@@ -2073,6 +2176,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PipelineValidationResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    preview_retrieval_api_v1_projects__project_id__retrieval_preview_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RetrievalPreviewRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RetrievalPreviewResponse"];
                 };
             };
             /** @description Validation Error */

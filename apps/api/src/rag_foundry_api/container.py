@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from typing import Literal
@@ -11,8 +11,9 @@ from typing import Literal
 from rag_foundry_answering.runner import LocalRunner, ollama_model_factory
 from rag_foundry_chunking import register_builtin_plugins
 from rag_foundry_core.settings import Settings
-from rag_foundry_domain import LOCAL_DEV_SCOPE
-from rag_foundry_domain.runtime_settings import RuntimeSettings
+from rag_foundry_domain import LOCAL_DEV_SCOPE, Scope
+from rag_foundry_domain.runtime_settings import RunSettings, RuntimeSettings
+from rag_foundry_domain.settings_store import RuntimeSettingsService
 from rag_foundry_domain.uow import UnitOfWorkFactory
 from rag_foundry_indexing.retrievers import register_builtin_plugins as register_indexing_plugins
 from rag_foundry_ingestion.anchor_service import AnchorService
@@ -24,6 +25,7 @@ from rag_foundry_jobs.registry import validate_job_payload
 from rag_foundry_providers.adapters.ollama import ollama_embedding_profile
 from rag_foundry_providers.capabilities import ModelProfile
 from rag_foundry_providers.config import ProvidersConfig, ProvidersConfigError, load_providers_config
+from rag_foundry_providers.ports import EmbeddingModel, Reranker
 from rag_foundry_scout.ports import ScoutStore
 from rag_foundry_techniques.catalogue import Catalogue, load_catalogue
 from rag_foundry_techniques.catalogue_path import resolve_catalogue_path
@@ -87,6 +89,9 @@ class AppContainer:
     indexing: IndexingTechniques | None = None
     embedding_profile: ModelProfile = field(default_factory=ollama_embedding_profile)
     reranker_available: bool = False  # P9.3-03b wires the reranker runtime
+    embedder_factory: Callable[..., EmbeddingModel] | None = None
+    reranker_factory: Callable[[], Reranker | None] = lambda: None  # P9.3-03b
+    run_settings: Callable[[Scope], Awaitable[RunSettings]] | None = None
 
 
 @asynccontextmanager
@@ -132,6 +137,16 @@ async def open_container(
             file_keys=file_keys,
         )
         scout = SqlScoutStore(database)
+        model_factory = ollama_model_factory(settings.ollama_base_url)
+
+        def embedder_factory(ledger, budget, retry) -> EmbeddingModel:
+            # Only the embedder is kept; the chat model of the factory is never called.
+            return model_factory(ledger, budget, retry, base.answer.max_output_tokens)[1]
+
+        async def run_settings(scope: Scope) -> RunSettings:
+            async with factory(read_only=True) as uow:
+                snap = await RuntimeSettingsService(base, file_keys=file_keys, repo=uow.settings).run_snapshot(scope)
+            return snap.run
 
         def validate(job_type: str, payload: dict) -> None:
             if job_type != EXTRACTION_JOB_TYPE:
@@ -156,6 +171,8 @@ async def open_container(
             uow=factory,
             full_text_available=True,
             indexing=indexing,
+            embedder_factory=embedder_factory,
+            run_settings=run_settings,
         )
     finally:
         await database.dispose()
