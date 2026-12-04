@@ -105,6 +105,14 @@ class ExtractionService:
             await uow.commit()
         return outcome
 
+    async def list_views(self, scope: Scope, version_id: str) -> list[ExtractionView]:
+        async with self._uow(read_only=True) as uow:
+            return await uow.extractions.list_views(scope, version_id)
+
+    async def get_view(self, scope: Scope, view_id: str) -> ExtractionView:
+        async with self._uow(read_only=True) as uow:
+            return await uow.extractions.get_view(scope, view_id)
+
     async def load_payload(self, scope: Scope, view: ExtractionView) -> ExtractionPayload:
         return await read_payload(self._store, scope, view)
 

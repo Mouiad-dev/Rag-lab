@@ -14,11 +14,12 @@ from datetime import UTC, datetime, timedelta
 from rag_foundry_domain.documents import Scope
 from rag_foundry_jobs.models import JobRecord, JobSpec, JobStatus
 from rag_foundry_jobs.ports import JobContext, JobEngine, JobError, ScopeGuard
-from rag_foundry_jobs.registry import JobRegistry, handler_timeout_s, payload_hash, run_handler
+from rag_foundry_jobs.registry import JobRegistry, handler_timeout_s, run_handler
 from rag_foundry_sandbox import sandbox_run
 from rag_foundry_sandbox.errors import SandboxError
 from rag_foundry_sandbox.ports import Sandbox, SandboxHandle
 from rag_foundry_storage.sql.database import Database
+from rag_foundry_storage.sql.job_queue import SqlJobQueue
 from rag_foundry_storage.sql.job_store import SqlJobStore
 from sqlalchemy import text
 
@@ -119,6 +120,7 @@ class PostgresJobEngine(JobEngine):
         self.sandbox = sandbox
         self._active: dict[str, tuple[asyncio.Task[None], _Context]] = {}
         self.scheduler = Scheduler(store, self.clock)
+        self.queue = SqlJobQueue(store, registry.validate_payload, self.clock)
 
     def _now(self) -> datetime:
         now = self.clock()
@@ -127,19 +129,10 @@ class PostgresJobEngine(JobEngine):
         return now
 
     async def enqueue(self, spec: JobSpec) -> JobRecord:
-        self.registry.validate_payload(spec.job_type, spec.payload)
-        digest = payload_hash(spec.payload)
-        record = await self.store.insert_or_get(spec, now=self._now())
-        persisted = await self.store.get_spec(record.job_id)
-        if persisted is None or persisted.job_type != spec.job_type or payload_hash(persisted.payload) != digest:
-            raise JobError("idempotency_conflict", retryable=False)
-        return record
+        return await self.queue.enqueue(spec)
 
     async def get(self, job_id: str, scope: Scope) -> JobRecord:
-        record = await self.store.get(job_id, scope)
-        if record is None:
-            raise JobError("job_not_found", retryable=False)
-        return record
+        return await self.queue.get(job_id, scope)
 
     async def cancel(self, job_id: str, scope: Scope) -> JobRecord:
         record = await self.store.request_cancel(job_id, scope, self._now())

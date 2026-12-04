@@ -19,6 +19,7 @@ from rag_foundry_api.errors import register_error_handlers
 from rag_foundry_api.limits import UploadSizeLimitMiddleware
 from rag_foundry_api.runs import register_run_routes
 from rag_foundry_api.scout import register_scout_routes
+from rag_foundry_api.views import register_view_routes
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -40,6 +41,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     register_anchor_routes(app)
     register_run_routes(app)
     register_scout_routes(app)
+    register_view_routes(app)
 
     @app.get("/health")
     def health() -> dict[str, str]:

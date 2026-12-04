@@ -10,6 +10,7 @@ dependencies = [
     "rag-foundry-core",
     "rag-foundry-contracts",
     "rag-foundry-domain",
+    "rag-foundry-jobs",
     "rag-foundry-ingestion",
     "rag-foundry-storage[sql]",
     "rag-foundry-answering",
@@ -27,6 +28,7 @@ rag-foundry-api = "rag_foundry_api.main:run"
 rag-foundry-core = { workspace = true }
 rag-foundry-contracts = { workspace = true }
 rag-foundry-domain = { workspace = true }
+rag-foundry-jobs = { workspace = true }
 rag-foundry-ingestion = { workspace = true }
 rag-foundry-storage = { workspace = true }
 rag-foundry-answering = { workspace = true }

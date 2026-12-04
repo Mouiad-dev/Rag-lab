@@ -276,6 +276,20 @@ async def test_other_tenant_gets_not_found_and_nothing_is_read(tmp_path):
     assert spy.reads == []
 
 
+@sync
+async def test_list_views_and_get_view_are_scoped(tmp_path):
+    owner, other = make_scope(), make_scope()
+    svc, intake, _spy, _store, _docs, _views, _ = setup(tmp_path, owner, other)
+    doc_id, ver_id = await ingest(intake, owner, MD.encode("utf-8"), name="a.md", media="text/markdown")
+    view = (await svc.extract(owner, doc_id, ver_id)).view
+    assert [v.id for v in await svc.list_views(owner, ver_id)] == [view.id]
+    assert (await svc.get_view(owner, view.id)).id == view.id
+    with pytest.raises(NotFoundError):
+        await svc.list_views(other, ver_id)
+    with pytest.raises(NotFoundError):
+        await svc.get_view(other, view.id)
+
+
 def test_local_store_satisfies_the_port(tmp_path):
     assert isinstance(LocalObjectStore(tmp_path), ObjectStore)
 
