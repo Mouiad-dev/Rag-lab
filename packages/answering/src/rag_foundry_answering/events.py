@@ -35,6 +35,9 @@ class MarkerStreamFilter:
     Joined output equals `normalize_nonce_markers(full, nonce)`, except that a nonce occurring outside the
     accepted marker form is dropped from the output (the service abstains with invalid_citation for it anyway).
     Any suffix that could still become a marker, or the start of the nonce, is held back until it resolves.
+    At end of stream, `flush()` also drops a trailing unclosed marker ("[S", digits, space, nonce prefix) and a
+    trailing bare nonce prefix of 8 or more characters, so the joined deltas can then differ from the final
+    answer by those few characters (the final RunResponse is built from the raw text and is unaffected).
     """
 
     def __init__(self, nonce: str) -> None:
