@@ -28,6 +28,7 @@ from rag_foundry_providers.adapters.ollama import OllamaChatModel
 from rag_foundry_providers.budget import BudgetedChatModel, BudgetedEmbeddingModel, RunBudget
 from rag_foundry_providers.config import Endpoint
 from rag_foundry_providers.ledger import RecordingChatModel, RecordingEmbeddingModel, UsageLedger
+from rag_foundry_providers.messages import ChatChunk
 from rag_foundry_providers.resilience import ResilientChatModel, ResilientEmbeddingModel
 from test_extraction_service import ingest, setup
 
@@ -561,3 +562,129 @@ def test_settings_store_unavailable_makes_no_model_call_and_no_write():
         _run(runner.run(make_scope(), RunRequest(question="Q", technique_id="R01")))
     assert calls == []
     assert uow.opened == 1 and uow.committed == 0 and uow.open_now == 0
+
+
+def _r01():
+    return RunRequest(question="Q", technique_id="R01")
+
+
+def _slot_runner(env, chat=None, **kwargs):
+    chat = chat or ScriptedChatModel(lambda _request: ("answer", "stop"))
+    return _runner(env.index, env.anchors, model_factory=_factory(chat, LexicalTestEmbedder()), **kwargs)
+
+
+def test_reserve_up_to_max_then_too_many_runs_and_sync_run_rejected(built):
+    env, _version = built
+    runner = _slot_runner(env)
+    slot = runner.reserve()  # default max_concurrent is 1
+    with pytest.raises(RunError, match="too_many_runs"):
+        runner.reserve()
+    with pytest.raises(RunError, match="too_many_runs"):
+        _run(runner.run(env.scope, _r01()))
+    slot.release()
+    slot.release()  # idempotent: must not free a second slot
+    assert runner._active == 0
+    assert _run(runner.run(env.scope, _r01())).status == "ungrounded"
+
+
+def test_reserve_respects_configured_max_concurrent(built):
+    env, _version = built
+    runner = _slot_runner(env, base=RuntimeSettings(run=RunSettings(max_concurrent=3)))
+    slots = [runner.reserve() for _ in range(3)]
+    with pytest.raises(RunError, match="too_many_runs"):
+        runner.reserve()
+    slots[0].release()
+    runner.reserve()
+
+
+def test_run_uses_given_slot_and_releases_it(built):
+    env, _version = built
+    runner = _slot_runner(env)
+    slot = runner.reserve()
+    assert _run(runner.run(env.scope, _r01(), slot=slot, run_id="given-id")).run_id == "given-id"
+    assert runner._active == 0
+    runner.reserve()  # the slot is free again
+
+
+def test_slot_released_after_error(built):
+    env, _version = built
+    runner = _slot_runner(env)
+    slot = runner.reserve()
+    with pytest.raises(RunError, match="unsupported_technique"):
+        _run(runner.run(env.scope, RunRequest(question="Q", technique_id="R99"), slot=slot))
+    assert runner._active == 0
+
+
+def test_slot_released_after_cancel(built):
+    env, _version = built
+
+    class BlockingChat(ScriptedChatModel):
+        async def complete(self, request):
+            await asyncio.Event().wait()
+
+    runner = _slot_runner(env, BlockingChat(lambda _request: ("", "stop")))
+
+    async def go():
+        task = asyncio.create_task(runner.run(env.scope, _r01()))
+        await asyncio.sleep(0.05)
+        assert runner._active == 1
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+
+    _run(go())
+    assert runner._active == 0
+
+
+def test_run_passes_sink_and_run_id_to_streamed_answer(built):
+    env, _version = built
+    events = []
+
+    async def sink(event):
+        events.append(event)
+
+    class Streaming(ScriptedChatModel):
+        async def stream(self, request):
+            result = await self.complete(request)
+            yield ChatChunk(delta=result.text, usage=result.usage, finish_reason=result.finish_reason)
+
+    chat = Streaming(lambda _request: ("answer", "stop"))
+    response = _run(_slot_runner(env, chat).run(env.scope, _r01(), sink=sink, run_id="r-1"))
+    assert response.run_id == "r-1" and any(type(e).__name__ == "DeltaEvent" for e in events)
+
+
+def test_precheck_accepts_valid_requests(built):
+    env, version = built
+    runner = _slot_runner(env)
+    _run(runner.precheck(env.scope, _r01()))
+    _run(runner.precheck(env.scope, RunRequest(question="Q", index_version_id=version.id)))
+    assert runner._active == 0
+
+
+def test_precheck_rejects_bad_requests(built):
+    from rag_foundry_domain.errors import NotFoundError
+
+    env, version = built
+    runner = _slot_runner(env)
+    with pytest.raises(RunError, match="unsupported_technique"):
+        _run(runner.precheck(env.scope, RunRequest(question="Q", technique_id="R99")))
+    with pytest.raises(RunError, match="index_version_required"):
+        _run(runner.precheck(env.scope, RunRequest(question="Q", technique_id="R02")))
+    with pytest.raises(RunError, match="index_version_not_allowed"):
+        _run(runner.precheck(env.scope, RunRequest(question="Q", technique_id="R01", index_version_id=version.id)))
+    other = type(env.scope)(tenant_id=env.scope.tenant_id, project_id="00000000-0000-4000-8000-000000000001")
+    with pytest.raises(NotFoundError):
+        _run(runner.precheck(other, RunRequest(question="Q", index_version_id=version.id)))
+
+
+def test_precheck_rejects_index_that_is_not_ready(built):
+    env, version = built
+
+    async def failed_version():
+        new = NewIndexVersion(**{name: getattr(version, name) for name in NewIndexVersion.model_fields})
+        building = await env.index.create_index_version(env.scope, new)
+        return await env.index.mark_failed(env.scope, building.id)
+
+    failed = _run(failed_version())
+    with pytest.raises(IndexingError, match="not_ready"):
+        _run(_slot_runner(env).precheck(env.scope, RunRequest(question="Q", index_version_id=failed.id)))

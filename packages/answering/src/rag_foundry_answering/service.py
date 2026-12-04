@@ -34,11 +34,19 @@ from rag_foundry_domain.runtime_settings import (
 from rag_foundry_indexing.packing import ContextPacker
 from rag_foundry_ingestion.anchor_service import AnchorService
 from rag_foundry_providers.ledger import UsageLedger
+from rag_foundry_providers.messages import ChatRequest
 from rag_foundry_providers.ports import ChatModel
 from rag_foundry_techniques.kinds import RetrievalResult, Retriever
 
 from rag_foundry_answering.citations import check_answer, normalize_nonce_markers, parse_markers
 from rag_foundry_answering.claims import validate_citations
+from rag_foundry_answering.events import (
+    AnswerSink,
+    DeltaEvent,
+    EvidenceEvent,
+    MarkerStreamFilter,
+    StageEvent,
+)
 from rag_foundry_answering.gate import apply_gate
 from rag_foundry_answering.prompt import build_grounded_request, build_ungrounded_request, nonce_conflicts
 
@@ -92,9 +100,13 @@ class AnswerService:
         settings_sha256: str | None = None,
         packer: ContextPacker | None = None,
         citation_check: Literal["off", "warn"] = "off",
+        sink: AnswerSink | None = None,
+        run_id: str | None = None,
     ) -> RunResponse:
         if index_version is not None and config.min_score is None:
             raise RunError("abstention_threshold_unset")
+        if sink is not None:
+            await sink(StageEvent("retrieving"))
         result = await retriever.retrieve(question)
         if result.grounding != "none" and index_version is None:
             raise RunError("index_version_required")
@@ -128,7 +140,7 @@ class AnswerService:
         def response(status, *, reason=None, answer=None, citations=(), evidence=(), warnings=()):
             usage = ledger.totals()
             return RunResponse(
-                run_id=self._run_id_factory(),
+                run_id=run_id if run_id is not None else self._run_id_factory(),
                 status=status,
                 abstention_reason=reason,
                 answer=answer,
@@ -144,6 +156,31 @@ class AnswerService:
                 warnings=tuple(warnings),
             )
 
+        async def generate(request: ChatRequest) -> tuple[str, str]:
+            """Return (text, finish_reason); with a sink and a streaming profile, emit filtered deltas."""
+            if sink is None or profile.capabilities.streaming is not True:
+                if sink is not None:
+                    await sink(StageEvent("generating"))
+                completion = await chat.complete(request)
+                return completion.text, completion.finish_reason
+            await sink(StageEvent("generating"))
+            stream_filter = MarkerStreamFilter(nonce)
+            parts: list[str] = []
+            finish_reason = None
+            async for chunk in chat.stream(request):
+                parts.append(chunk.delta)
+                piece = stream_filter.feed(chunk.delta)
+                if piece:
+                    await sink(DeltaEvent(piece))
+                if chunk.finish_reason is not None:
+                    finish_reason = chunk.finish_reason
+            if finish_reason is None:
+                raise RunError("stream_incomplete")
+            piece = stream_filter.flush()
+            if piece:
+                await sink(DeltaEvent(piece))
+            return "".join(parts), finish_reason
+
         if result.grounding == "none":
             request = build_ungrounded_request(
                 prompts.ungrounded,
@@ -152,14 +189,14 @@ class AnswerService:
                 max_output_tokens=config.max_output_tokens,
                 temperature=config.temperature,
             )
-            completion = await chat.complete(request)
-            text = completion.text.strip()
+            raw_text, finish_reason = await generate(request)
+            text = raw_text.strip()
             if not text:
                 return response(RunStatus.ABSTAINED, reason=AbstentionReason.MODEL_DECLINED)
             warnings = []
-            if completion.finish_reason == "length":
+            if finish_reason == "length":
                 warnings.append("truncated_output")
-            if parse_markers(completion.text):
+            if parse_markers(raw_text):
                 warnings.append("unexpected_markers")
             return response(RunStatus.UNGROUNDED, answer=text, warnings=warnings)
 
@@ -197,6 +234,8 @@ class AnswerService:
                     anchors=hit_anchors,
                 )
             )
+        if sink is not None:
+            await sink(EvidenceEvent(tuple(evidence)))
         if gate.outcome != "pass":
             reason = AbstentionReason.NO_EVIDENCE if gate.outcome == "no_evidence" else AbstentionReason.LOW_SCORE
             return response(RunStatus.ABSTAINED, reason=reason, evidence=evidence)
@@ -217,9 +256,11 @@ class AnswerService:
             max_output_tokens=config.max_output_tokens,
             temperature=config.temperature,
         )
-        completion = await chat.complete(request)
-        text = normalize_nonce_markers(completion.text, nonce)
-        check = check_answer(text, completion.finish_reason, {f"S{hit.rank}" for hit in used})
+        raw_text, finish_reason = await generate(request)
+        if sink is not None:
+            await sink(StageEvent("checking_citations"))
+        text = normalize_nonce_markers(raw_text, nonce)
+        check = check_answer(text, finish_reason, {f"S{hit.rank}" for hit in used})
         reason_by_outcome = {
             "declined": AbstentionReason.MODEL_DECLINED,
             "truncated": AbstentionReason.TRUNCATED_OUTPUT,
