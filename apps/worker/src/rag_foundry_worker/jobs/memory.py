@@ -6,7 +6,7 @@ from collections.abc import Callable
 from datetime import datetime, timedelta
 
 from rag_foundry_domain.documents import Scope
-from rag_foundry_jobs.models import JobRecord, JobSpec, JobStatus
+from rag_foundry_jobs.models import JobListItem, JobRecord, JobSpec, JobStatus
 from rag_foundry_jobs.ports import JobError, ScopeGuard
 from rag_foundry_jobs.registry import JobRegistry, handler_timeout_s, payload_hash, run_handler
 from rag_foundry_sandbox import sandbox_run
@@ -198,6 +198,14 @@ class InMemoryJobEngine:
             if record is None or record.scope != scope:
                 raise JobError("job_not_found", retryable=False)
             return record
+
+    async def list(self, scope: Scope, *, limit: int, before: datetime | None) -> list[JobListItem]:
+        async with self.store.lock:
+            rows = [
+                r for r in self.store.records.values() if r.scope == scope and (before is None or r.created_at < before)
+            ]
+            rows.sort(key=lambda r: (r.created_at, r.job_id), reverse=True)
+            return [JobListItem(record=r, job_type=self.store.specs[r.job_id].job_type) for r in rows[:limit]]
 
     async def cancel(self, job_id: str, scope: Scope) -> JobRecord:
         async with self.store.lock:

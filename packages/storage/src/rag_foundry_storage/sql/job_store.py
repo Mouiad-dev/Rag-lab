@@ -11,7 +11,7 @@ from typing import Any
 from pydantic import ValidationError
 from rag_foundry_domain.documents import Scope
 from rag_foundry_domain.errors import StoreError
-from rag_foundry_jobs.models import JobRecord, JobSpec, JobStatus, RetryPolicy
+from rag_foundry_jobs.models import JobListItem, JobRecord, JobSpec, JobStatus, RetryPolicy
 from rag_foundry_jobs.ports import JobError
 from sqlalchemy import text
 from sqlalchemy.exc import DataError, IntegrityError, InterfaceError, OperationalError
@@ -137,6 +137,29 @@ class SqlJobStore:
             )
             row = result.mappings().first()
             return None if row is None else _record(row)
+
+        return await self._execute(work)
+
+    async def list_jobs(self, scope: Scope, limit: int, before: datetime | None) -> list[JobListItem]:
+        if limit < 1:
+            raise JobError("job_store_invalid", retryable=False)
+        if before is not None:
+            _check_time(before)
+        columns = ", ".join(c.strip() for c in _JOB_COLUMNS.split(",") if c.strip() not in {"payload_json"})
+
+        async def work(session):
+            clause = "" if before is None else " AND created_at < :before"
+            params: dict[str, Any] = {"lim": limit, **_scope_params(scope)}
+            if before is not None:
+                params["before"] = before
+            result = await session.execute(
+                text(
+                    f"SELECT {columns} FROM jobs WHERE tenant_id=:t AND project_id=:p{clause} "
+                    "ORDER BY created_at DESC, job_id DESC LIMIT :lim"
+                ),
+                params,
+            )
+            return [JobListItem(record=_record(row), job_type=str(row["job_type"])) for row in result.mappings()]
 
         return await self._execute(work)
 

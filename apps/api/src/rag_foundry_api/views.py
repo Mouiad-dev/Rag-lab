@@ -1,8 +1,8 @@
 """Extraction job and immutable view routes."""
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Query
 from pydantic import BaseModel
 from rag_foundry_domain import NotFoundError
 from rag_foundry_domain.extraction import ExtractionView
@@ -34,6 +34,16 @@ class JobAccepted(BaseModel):
 
 class JobStatusResponse(BaseModel):
     job_id: str
+    status: JobStatus
+    attempt: int
+    error_code: str | None
+    created_at: datetime
+    updated_at: datetime
+
+
+class JobListView(BaseModel):
+    job_id: str
+    job_type: str
     status: JobStatus
     attempt: int
     error_code: str | None
@@ -150,6 +160,65 @@ async def get_job(project_id: str, job_id: str, auth: Auth, jobs: JobsDep, setti
     )
 
 
+def _job_status(record) -> JobStatusResponse:
+    return JobStatusResponse(
+        job_id=record.job_id,
+        status=record.status,
+        attempt=record.attempt,
+        error_code=record.last_error_code,
+        created_at=record.created_at,
+        updated_at=record.updated_at,
+    )
+
+
+async def list_jobs(
+    project_id: str,
+    auth: Auth,
+    jobs: JobsDep,
+    settings: SettingsDep,
+    limit: int = Query(50, ge=1, le=100),
+    before: datetime | None = None,
+) -> list[JobListView]:
+    scope = auth.scope_for(project_id)
+    if settings.job_engine != "postgres":
+        raise api_error(503, "engine_unavailable", "job engine is unavailable")
+    if before is not None and (before.tzinfo is None or before.utcoffset() != timedelta(0)):
+        raise api_error(422, "validation_error", "before must be a UTC timestamp")
+    jobs = _available(jobs)
+    try:
+        items = await jobs.list(scope, limit=limit, before=before)
+    except JobError:
+        raise api_error(503, "storage_unavailable", "job store is unavailable") from None
+    return [
+        JobListView(
+            job_id=i.record.job_id,
+            job_type=i.job_type,
+            status=i.record.status,
+            attempt=i.record.attempt,
+            error_code=i.record.last_error_code,
+            created_at=i.record.created_at,
+            updated_at=i.record.updated_at,
+        )
+        for i in items
+    ]
+
+
+async def cancel_job(
+    project_id: str, job_id: str, auth: Auth, jobs: JobsDep, settings: SettingsDep
+) -> JobStatusResponse:
+    scope = auth.scope_for(project_id)
+    if settings.job_engine != "postgres":
+        raise api_error(503, "engine_unavailable", "job engine is unavailable")
+    jobs = _available(jobs)
+    try:
+        record = await jobs.cancel(job_id, scope)
+    except JobError as exc:
+        if exc.code in {"job_not_found", "scope_denied", "job_scope_mismatch"}:
+            _not_found()
+        raise api_error(503, "storage_unavailable", "job store is unavailable") from None
+    return _job_status(record)
+
+
 async def list_views(project_id: str, version_id: str, auth: Auth, extraction: ExtractionDep) -> list[ViewSummary]:
     scope = auth.scope_for(project_id)
     extraction = _available(extraction)
@@ -187,6 +256,8 @@ def register_view_routes(app: FastAPI) -> None:
         response_model=JobAccepted,
     )
     app.add_api_route(prefix + "/jobs/{job_id}", get_job, methods=["GET"], response_model=JobStatusResponse)
+    app.add_api_route(prefix + "/jobs", list_jobs, methods=["GET"], response_model=list[JobListView])
+    app.add_api_route(prefix + "/jobs/{job_id}/cancel", cancel_job, methods=["POST"], response_model=JobStatusResponse)
     app.add_api_route(
         prefix + "/versions/{version_id}/views", list_views, methods=["GET"], response_model=list[ViewSummary]
     )

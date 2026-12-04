@@ -1,6 +1,6 @@
 import asyncio
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
@@ -15,7 +15,7 @@ from rag_foundry_ingestion import IntakeService
 from rag_foundry_ingestion.extract import ExtractionLimits
 from rag_foundry_ingestion.extraction import ExtractionService
 from rag_foundry_jobs.extraction import EXTRACTION_JOB_TYPE
-from rag_foundry_jobs.models import JobStatus
+from rag_foundry_jobs.models import JobSpec, JobStatus, RetryPolicy
 from rag_foundry_jobs.registry import JobRegistry
 from rag_foundry_storage import LocalObjectStore
 from rag_foundry_worker.extraction_job import ExtractionJobHandler, build_extraction_service
@@ -233,3 +233,100 @@ def test_temporal_engine_routes_return_unavailable(tmp_path, request, route):
         response = env.client.get(f"/api/v1/projects/{SCOPE.project_id}/jobs/{uuid.uuid4()}")
     assert response.status_code == 503
     assert response.json()["error"]["code"] == "engine_unavailable"
+
+
+def _queue_jobs(env, scope, count, *, base=NOW):
+    """Enqueue `count` jobs with distinct, increasing created_at values; returns ids oldest first."""
+
+    async def run():
+        ids = []
+        for n in range(count):
+            spec = JobSpec(
+                job_type=EXTRACTION_JOB_TYPE,
+                scope=scope,
+                payload={"document_id": str(uuid.uuid4()), "version_id": str(uuid.uuid4())},
+                idempotency_key=f"list-{uuid.uuid4()}",
+                run_at=base,
+                retry=RetryPolicy(),
+            )
+            record = await env.engine.enqueue(spec)
+            stamp = base + timedelta(minutes=n)
+            env.engine.store.records[record.job_id] = record.model_copy(
+                update={"created_at": stamp, "updated_at": stamp}
+            )
+            ids.append(record.job_id)
+        return ids
+
+    return env.client.portal.call(run)
+
+
+def test_list_jobs_newest_first_with_paging_and_no_payload(tmp_path, request):
+    env = _setup(tmp_path, request)
+    ids = _queue_jobs(env, SCOPE, 5)
+    url = f"/api/v1/projects/{SCOPE.project_id}/jobs"
+    full = env.client.get(url)
+    assert full.status_code == 200
+    body = full.json()
+    assert [row["job_id"] for row in body] == ids[::-1]
+    assert set(body[0]) == {"job_id", "job_type", "status", "attempt", "error_code", "created_at", "updated_at"}
+    assert body[0]["job_type"] == EXTRACTION_JOB_TYPE and "payload" not in body[0]
+    first = env.client.get(url, params={"limit": 2}).json()
+    assert [row["job_id"] for row in first] == ids[::-1][:2]
+    rest = env.client.get(url, params={"limit": 10, "before": first[-1]["created_at"]}).json()
+    assert [row["job_id"] for row in rest] == ids[::-1][2:]
+
+
+@pytest.mark.parametrize(
+    "params", [{"limit": 101}, {"limit": 0}, {"before": "2026-12-04T00:00:00"}, {"before": "2026-12-04T00:00:00+02:00"}]
+)
+def test_list_jobs_rejects_bad_params(tmp_path, request, params):
+    env = _setup(tmp_path, request)
+    response = env.client.get(f"/api/v1/projects/{SCOPE.project_id}/jobs", params=params)
+    assert response.status_code == 422
+
+
+def test_list_jobs_excludes_other_project(tmp_path, request):
+    env = _setup(tmp_path, request)
+    mine = _queue_jobs(env, SCOPE, 1)
+    _queue_jobs(env, OTHER_SCOPE, 2)
+    rows = env.client.get(f"/api/v1/projects/{SCOPE.project_id}/jobs").json()
+    assert [row["job_id"] for row in rows] == mine
+
+
+def test_cancel_other_project_job_is_same_404_as_unknown(tmp_path, request):
+    env = _setup(tmp_path, request)
+    (foreign,) = _queue_jobs(env, OTHER_SCOPE, 1)
+    base = f"/api/v1/projects/{SCOPE.project_id}/jobs"
+    left = env.client.post(f"{base}/{uuid.uuid4()}/cancel")
+    right = env.client.post(f"{base}/{foreign}/cancel")
+    assert left.status_code == right.status_code == 404
+    assert {**left.json()["error"], "request_id": None} == {**right.json()["error"], "request_id": None}
+    assert env.engine.store.records[foreign].status is JobStatus.QUEUED
+
+
+def test_cancel_queued_is_idempotent(tmp_path, request):
+    env = _setup(tmp_path, request)
+    (job_id,) = _queue_jobs(env, SCOPE, 1)
+    url = f"/api/v1/projects/{SCOPE.project_id}/jobs/{job_id}/cancel"
+    first = env.client.post(url)
+    assert first.status_code == 200 and first.json()["status"] == "cancelled"
+    second = env.client.post(url)
+    assert second.status_code == 200 and second.json()["status"] == "cancelled"
+
+
+def test_cancel_succeeded_job_is_unchanged(tmp_path, request):
+    env = _setup(tmp_path, request)
+    doc_id, version_id = _ingest(env)
+    path = f"/api/v1/projects/{SCOPE.project_id}/documents/{doc_id}/versions/{version_id}/extractions"
+    job_id = env.client.post(path).json()["job_id"]
+    assert _drive(env, job_id).status is JobStatus.SUCCEEDED
+    response = env.client.post(f"/api/v1/projects/{SCOPE.project_id}/jobs/{job_id}/cancel")
+    assert response.status_code == 200 and response.json()["status"] == "succeeded"
+
+
+@pytest.mark.parametrize("method", ["get", "post"])
+def test_temporal_engine_job_list_and_cancel_unavailable(tmp_path, request, method):
+    env = _setup(tmp_path, request, temporal=True)
+    base = f"/api/v1/projects/{SCOPE.project_id}/jobs"
+    response = env.client.get(base) if method == "get" else env.client.post(f"{base}/{uuid.uuid4()}/cancel")
+    assert response.status_code == 503 and response.json()["error"]["code"] == "engine_unavailable"

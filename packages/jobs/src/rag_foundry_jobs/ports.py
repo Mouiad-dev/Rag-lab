@@ -1,13 +1,14 @@
 """Engine-neutral job ports and safe error codes."""
 
 import asyncio
+from datetime import datetime
 from typing import Any, Protocol, runtime_checkable
 
 from pydantic import BaseModel
 from rag_foundry_domain.documents import Scope
 from rag_foundry_sandbox.ports import SandboxHandle, SandboxSpec
 
-from rag_foundry_jobs.models import JobRecord, JobSpec
+from rag_foundry_jobs.models import JobListItem, JobRecord, JobSpec
 
 
 class JobError(Exception):
@@ -101,6 +102,10 @@ class JobQueue(Protocol):
     async def enqueue(self, spec: JobSpec) -> JobRecord: ...
 
     async def get(self, job_id: str, scope: Scope) -> JobRecord: ...
+
+    async def list(self, scope: Scope, *, limit: int, before: datetime | None) -> list[JobListItem]: ...
+
+    async def cancel(self, job_id: str, scope: Scope) -> JobRecord: ...
 
 
 class ScopeGuard(Protocol):

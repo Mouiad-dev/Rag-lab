@@ -248,3 +248,49 @@ def test_postgres_recovery_transitions_only_reaped_rows(tmp_path) -> None:
         assert store.records[second.job_id].last_error_code is None
 
     asyncio.run(run())
+
+
+def _list_spec(scope, key, n):
+    return JobSpec(
+        job_type="test_job",
+        scope=scope,
+        payload={"value": n},
+        idempotency_key=key,
+        run_at=datetime(2026, 1, 1, tzinfo=UTC),
+    )
+
+
+def test_list_orders_newest_first_pages_and_scopes() -> None:
+    asyncio.run(_test_list_orders_newest_first_pages_and_scopes())
+
+
+async def _test_list_orders_newest_first_pages_and_scopes() -> None:
+    registry = JobRegistry()
+    registry.register("test_job", Handler())
+    engine = InMemoryJobEngine(registry, Guard(), Clock())
+    other = Scope(tenant_id=SCOPE.tenant_id, project_id="9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d")
+    ids = []
+    for n, scope in enumerate((SCOPE, SCOPE, other, SCOPE)):
+        record = await engine.enqueue(_list_spec(scope, f"k{n}", n))
+        stamp = datetime(2026, 1, 1, 0, n, tzinfo=UTC)
+        engine.store.records[record.job_id] = record.model_copy(update={"created_at": stamp})
+        ids.append(record.job_id)
+    rows = await engine.list(SCOPE, limit=10, before=None)
+    assert [r.record.job_id for r in rows] == [ids[3], ids[1], ids[0]]
+    assert {r.job_type for r in rows} == {"test_job"}
+    paged = await engine.list(SCOPE, limit=1, before=rows[0].record.created_at)
+    assert [r.record.job_id for r in paged] == [ids[1]]
+
+
+def test_cancel_finished_job_returns_it_unchanged() -> None:
+    asyncio.run(_test_cancel_finished_job_returns_it_unchanged())
+
+
+async def _test_cancel_finished_job_returns_it_unchanged() -> None:
+    registry = JobRegistry()
+    registry.register("test_job", Handler())
+    engine = InMemoryJobEngine(registry, Guard(), Clock())
+    record = await engine.enqueue(_list_spec(SCOPE, "done", 1))
+    done = record.model_copy(update={"status": JobStatus.SUCCEEDED})
+    engine.store.records[record.job_id] = done
+    assert await engine.cancel(record.job_id, SCOPE) == done
