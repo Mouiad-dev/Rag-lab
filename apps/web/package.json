@@ -18,6 +18,7 @@
   },
   "dependencies": {
     "@tanstack/react-query": "5.108.1",
+    "@tanstack/react-router": "1.170.46",
     "i18next": "27.2.2",
     "openapi-fetch": "0.17.0",
     "react": "19.3.1",

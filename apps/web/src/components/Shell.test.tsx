@@ -5,7 +5,8 @@ import { beforeEach, expect, test } from "vitest";
 import { createApiClient } from "../api/client.ts";
 import i18n from "../i18n/index.ts";
 import ar from "../i18n/locales/ar.json";
-import Shell from "./Shell.tsx";
+import App from "../App.tsx";
+import { createMemoryHistory } from "@tanstack/react-router";
 
 beforeEach(async () => {
   window.localStorage.clear();
@@ -18,7 +19,7 @@ function renderShell(stub: typeof globalThis.fetch) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={queryClient}>
-      <Shell client={client} />
+      <App client={client} history={createMemoryHistory({ initialEntries: ["/documents"] })} />
     </QueryClientProvider>,
   );
 }
@@ -31,18 +32,17 @@ const okFetch: typeof globalThis.fetch = () =>
     }),
   );
 
-test("all ten nav items are disabled placeholders", async () => {
+test("nine nav items are disabled placeholders", async () => {
   renderShell(okFetch);
-  const nav = screen.getByRole("navigation", { name: "Sections" });
+  const nav = await screen.findByRole("navigation", { name: "Sections" });
   const items = within(nav).getAllByRole("button");
-  expect(items).toHaveLength(10);
+  expect(items).toHaveLength(9);
   for (const item of items) {
     expect(item).toHaveAttribute("aria-disabled", "true");
     fireEvent.click(item);
   }
-  expect(items[0]).toHaveTextContent(/^Documents ?planned \(P9\.2\)$/);
-  expect(items[9]).toHaveTextContent(/^Scout ?planned \(P9\.5\)$/);
-  expect(document.querySelectorAll("[aria-current]")).toHaveLength(0);
+  expect(items[0]).toHaveTextContent(/^Chunking ?planned \(P9\.2\)$/);
+  expect(items[8]).toHaveTextContent(/^Scout ?planned \(P9\.5\)$/);
   await screen.findByText("API ok v1.2.3");
 });
 
@@ -59,9 +59,9 @@ test("shows unreachable when fetch rejects", async () => {
 
 test("language switch sets rtl and Arabic nav labels", async () => {
   renderShell(okFetch);
-  fireEvent.click(screen.getByRole("button", { name: /Switch language/ }));
+  fireEvent.click(await screen.findByRole("button", { name: /Switch language/ }));
   expect(document.documentElement.dir).toBe("rtl");
-  expect(await screen.findByText(ar["nav.documents"])).toBeInTheDocument();
+  expect(await screen.findAllByText(ar["nav.documents"])).not.toHaveLength(0);
   await screen.findByText(/v1\.2\.3/);
 });
 

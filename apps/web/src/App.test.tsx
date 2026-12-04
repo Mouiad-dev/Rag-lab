@@ -11,7 +11,7 @@ beforeEach(async () => {
   window.localStorage.clear();
 });
 
-test("renders the product heading", () => {
+test("renders the product heading", async () => {
   const client = createApiClient({
     baseUrl: "http://localhost",
     fetch: () => Promise.reject(new TypeError("offline")),
@@ -22,5 +22,5 @@ test("renders the product heading", () => {
       <App client={client} />
     </QueryClientProvider>,
   );
-  expect(screen.getByRole("heading", { name: "RAG Foundry" })).toBeInTheDocument();
+  expect(await screen.findByRole("heading", { name: "RAG Foundry" })).toBeInTheDocument();
 });

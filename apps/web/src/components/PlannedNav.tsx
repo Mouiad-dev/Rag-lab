@@ -1,8 +1,8 @@
+import { Link } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 
-// Surfaces from PROJECT_ARCH section 2, each owned by a later P9 step. No router in P9.1.
+// Surfaces from PROJECT_ARCH section 2, each owned by a later P9 step.
 const PLANNED = [
-  { key: "documents", phase: "P9.2" },
   { key: "chunking", phase: "P9.2" },
   { key: "retrieval", phase: "P9.3" },
   { key: "pipelines", phase: "P9.3" },
@@ -19,6 +19,9 @@ export default function PlannedNav() {
   return (
     <nav className="shell-nav" aria-label={t("nav.label")}>
       <ul>
+        <li>
+          <Link to="/documents">{t("nav.documents")}</Link>
+        </li>
         {PLANNED.map(({ key, phase }) => {
           const label = t(`nav.${key}`);
           const planned = t("nav.planned", { phase });

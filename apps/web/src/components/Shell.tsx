@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { ApiClient } from "../api/client.ts";
 import ApiStatus from "./ApiStatus.tsx";
@@ -5,7 +6,7 @@ import LanguageSwitch from "./LanguageSwitch.tsx";
 import PlannedNav from "./PlannedNav.tsx";
 import "./Shell.css";
 
-export default function Shell({ client }: { client?: ApiClient }) {
+export default function Shell({ client, children }: { client?: ApiClient; children?: ReactNode }) {
   const { t } = useTranslation();
   return (
     <div className="shell">
@@ -18,7 +19,7 @@ export default function Shell({ client }: { client?: ApiClient }) {
       </header>
       <PlannedNav />
       <main className="shell-main" tabIndex={-1}>
-        <p>{t("shell.main.empty")}</p>
+        {children ?? <p>{t("shell.main.empty")}</p>}
       </main>
     </div>
   );
