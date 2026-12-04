@@ -101,6 +101,8 @@ async def _run_error(_: Request, exc: Exception) -> JSONResponse:
         return error_response(429, exc.code, "too many runs")
     if exc.code == "run_timeout":
         return error_response(503, exc.code, "run timed out")
+    if exc.code == "stream_incomplete":  # provider fault, not a client error; in streams it is a run_failed code
+        return error_response(502, exc.code, "provider stream incomplete")
     return error_response(422, exc.code, exc.code.replace("_", " "))
 
 

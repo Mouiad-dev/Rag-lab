@@ -39,6 +39,7 @@ from rag_foundry_techniques.errors import TechniqueError
 from rag_foundry_techniques.registry import TechniqueRegistry
 
 from rag_foundry_api.errors import api_error
+from rag_foundry_api.run_hub import RunHub
 
 logger = logging.getLogger(__name__)
 
@@ -140,6 +141,7 @@ class AppContainer:
     embedder_factory: Callable[..., EmbeddingModel] | None = None
     reranker_factory: Callable[[], Reranker | None] = lambda: None
     run_settings: Callable[[Scope], Awaitable[RunSettings]] | None = None
+    run_hub: RunHub | None = None
 
 
 @asynccontextmanager
@@ -226,6 +228,7 @@ async def open_container(
             reranker_available=reranker_available,
             reranker_factory=reranker_factory,
             run_settings=run_settings,
+            run_hub=RunHub(factory, runs),  # one hub per app; single process only (ADR-0029 D1)
         )
     finally:
         await database.dispose()

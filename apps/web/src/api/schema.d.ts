@@ -315,6 +315,68 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{project_id}/runs/{run_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Cancel Run */
+        post: operations["cancel_run_api_v1_projects__project_id__runs__run_id__cancel_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/runs/{run_id}/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Stream Events
+         * @description Server-sent events of one run: replay after ``Last-Event-ID`` (or ``?after=``), then live events.
+         *
+         *     Each frame has ``id`` = seq, ``event`` = the event type and ``data`` = the ``RunEvent`` JSON; a ping
+         *     comment follows every 15 seconds of silence. ``answer_delta`` events are never stored, so a replay after
+         *     the live grace window has seq gaps and no draft text. A terminal event ends the stream. A client
+         *     disconnect does not cancel the run.
+         *
+         *     A stream that ends WITHOUT a terminal event (a slow reader whose subscriber queue overflowed) is not a
+         *     failure: the client reconnects with ``Last-Event-ID`` set to the last seq it received.
+         */
+        get: operations["stream_events_api_v1_projects__project_id__runs__run_id__events_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/runs:stream": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Start Run */
+        post: operations["start_run_api_v1_projects__project_id__runs_stream_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project_id}/scout/proposals": {
         parameters: {
             query?: never;
@@ -526,6 +588,29 @@ export interface components {
             /** Results */
             results: components["schemas"]["AnchorResolution"][];
         };
+        /** AnswerDeltaEvent */
+        AnswerDeltaEvent: {
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /**
+             * Contract Version
+             * @default 1.1
+             */
+            contract_version: string;
+            data: components["schemas"]["DeltaData"];
+            /** Run Id */
+            run_id: string;
+            /** Seq */
+            seq: number;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "answer_delta";
+        };
         /** ApiModel */
         ApiModel: {
             /** Available */
@@ -551,6 +636,20 @@ export interface components {
             /** Used By */
             used_by: string[];
         };
+        /** ApprovalData */
+        ApprovalData: {
+            /** Approval Id */
+            approval_id: string;
+            /** Source Id */
+            source_id: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "pending" | "denied" | "expired";
+            /** Tool */
+            tool: string;
+        };
         /** ApprovalDecisionRequest */
         ApprovalDecisionRequest: {
             /** Args Sha256 */
@@ -560,6 +659,29 @@ export interface components {
              * @enum {string}
              */
             decision: "approve" | "reject";
+        };
+        /** ApprovalRequiredEvent */
+        ApprovalRequiredEvent: {
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /**
+             * Contract Version
+             * @default 1.1
+             */
+            contract_version: string;
+            data: components["schemas"]["ApprovalData"];
+            /** Run Id */
+            run_id: string;
+            /** Seq */
+            seq: number;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "approval_required";
         };
         /** ApprovalView */
         ApprovalView: {
@@ -596,6 +718,16 @@ export interface components {
             status: "pending" | "approved" | "rejected" | "expired";
             /** Tool */
             tool: string;
+        };
+        /** CancelledRun */
+        CancelledRun: {
+            /** Run Id */
+            run_id: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "run_cancelled" | "run_completed" | "run_failed";
         };
         /** Candidate */
         Candidate: {
@@ -727,6 +859,10 @@ export interface components {
             /** Text */
             text: string;
         };
+        /** CompletedData */
+        CompletedData: {
+            response: components["schemas"]["RunResponse"];
+        };
         /** DecisionRequest */
         DecisionRequest: {
             /**
@@ -736,6 +872,11 @@ export interface components {
             decision: "accept" | "reject" | "defer";
             /** Reason */
             reason?: string | null;
+        };
+        /** DeltaData */
+        DeltaData: {
+            /** Text */
+            text: string;
         };
         /** DocumentListResponse */
         DocumentListResponse: {
@@ -763,6 +904,11 @@ export interface components {
             /** Latest Version Number */
             latest_version_number: number;
         };
+        /**
+         * EmptyData
+         * @description Payload of ``run_started`` and ``run_cancelled``.
+         */
+        EmptyData: Record<string, never>;
         /** EndpointView */
         EndpointView: {
             /** Adapter */
@@ -793,6 +939,40 @@ export interface components {
             score: number;
             /** Used */
             used: boolean;
+        };
+        /** EvidenceData */
+        EvidenceData: {
+            evidence: components["schemas"]["Evidence"];
+        };
+        /** EvidenceEvent */
+        EvidenceEvent: {
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /**
+             * Contract Version
+             * @default 1.1
+             */
+            contract_version: string;
+            data: components["schemas"]["EvidenceData"];
+            /** Run Id */
+            run_id: string;
+            /** Seq */
+            seq: number;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "evidence";
+        };
+        /** FailedData */
+        FailedData: {
+            /** Code */
+            code: string;
+            /** Retryable */
+            retryable: boolean;
         };
         /** Finding */
         Finding: {
@@ -1258,11 +1438,85 @@ export interface components {
             stages: components["schemas"]["PreviewStageView"][];
             usage: components["schemas"]["PreviewUsageView"];
         };
+        /** RunCancelledEvent */
+        RunCancelledEvent: {
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /**
+             * Contract Version
+             * @default 1.1
+             */
+            contract_version: string;
+            data: components["schemas"]["EmptyData"];
+            /** Run Id */
+            run_id: string;
+            /** Seq */
+            seq: number;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "run_cancelled";
+        };
+        /** RunCompletedEvent */
+        RunCompletedEvent: {
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /**
+             * Contract Version
+             * @default 1.1
+             */
+            contract_version: string;
+            data: components["schemas"]["CompletedData"];
+            /** Run Id */
+            run_id: string;
+            /** Seq */
+            seq: number;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "run_completed";
+        };
         /** RunDetail */
         RunDetail: {
             /** Markdown */
             markdown: string;
             report: components["schemas"]["ScoutReport"];
+        };
+        /**
+         * RunEvent
+         * @description One streamed run event; the wire shape is the flat object (discriminated on ``type``).
+         */
+        RunEvent: components["schemas"]["RunStartedEvent"] | components["schemas"]["StageEvent"] | components["schemas"]["EvidenceEvent"] | components["schemas"]["AnswerDeltaEvent"] | components["schemas"]["ApprovalRequiredEvent"] | components["schemas"]["RunCompletedEvent"] | components["schemas"]["RunFailedEvent"] | components["schemas"]["RunCancelledEvent"];
+        /** RunFailedEvent */
+        RunFailedEvent: {
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /**
+             * Contract Version
+             * @default 1.1
+             */
+            contract_version: string;
+            data: components["schemas"]["FailedData"];
+            /** Run Id */
+            run_id: string;
+            /** Seq */
+            seq: number;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "run_failed";
         };
         /** RunPins */
         RunPins: {
@@ -1345,6 +1599,29 @@ export interface components {
              * @default []
              */
             warnings: string[];
+        };
+        /** RunStartedEvent */
+        RunStartedEvent: {
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /**
+             * Contract Version
+             * @default 1.1
+             */
+            contract_version: string;
+            data: components["schemas"]["EmptyData"];
+            /** Run Id */
+            run_id: string;
+            /** Seq */
+            seq: number;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "run_started";
         };
         /**
          * RunStatus
@@ -1548,6 +1825,37 @@ export interface components {
             /** Provider Namespace */
             provider_namespace: string;
         };
+        /** StageData */
+        StageData: {
+            /**
+             * Name
+             * @enum {string}
+             */
+            name: "retrieving" | "generating" | "checking_citations";
+        };
+        /** StageEvent */
+        StageEvent: {
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /**
+             * Contract Version
+             * @default 1.1
+             */
+            contract_version: string;
+            data: components["schemas"]["StageData"];
+            /** Run Id */
+            run_id: string;
+            /** Seq */
+            seq: number;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "stage";
+        };
         /** StageRef */
         StageRef: {
             /** Config */
@@ -1556,6 +1864,11 @@ export interface components {
             };
             /** Technique Id */
             technique_id: string;
+        };
+        /** StartedRun */
+        StartedRun: {
+            /** Run Id */
+            run_id: string;
         };
         /** StrategyRequest */
         StrategyRequest: {
@@ -2521,6 +2834,110 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RunResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cancel_run_api_v1_projects__project_id__runs__run_id__cancel_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CancelledRun"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    stream_events_api_v1_projects__project_id__runs__run_id__events_get: {
+        parameters: {
+            query?: {
+                /** @description Resume after this seq; Last-Event-ID wins. */
+                after?: number;
+            };
+            header?: {
+                "Last-Event-ID"?: string | null;
+            };
+            path: {
+                project_id: string;
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    start_run_api_v1_projects__project_id__runs_stream_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RunRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StartedRun"];
                 };
             };
             /** @description Validation Error */
