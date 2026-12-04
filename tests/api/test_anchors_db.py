@@ -55,7 +55,7 @@ def sql_repositories():
         async with maker() as session, session.begin():
             await session.execute(
                 text(
-                    "TRUNCATE saved_pipeline_revisions, saved_pipelines, "
+                    "TRUNCATE run_events, approval_requests, saved_pipeline_revisions, saved_pipelines, "
                     "scout_seen_keys, scout_proposals, scout_findings, scout_runs, "
                     "job_events, job_schedules, jobs, "
                     "runtime_setting_overrides, response_cache_sources, response_cache_entries, "

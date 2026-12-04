@@ -11,6 +11,7 @@ _URL = os.environ.get("RAGF_TEST_DATABASE_URL")
 pytestmark = [pytest.mark.db, pytest.mark.skipif(not _URL, reason="RAGF_TEST_DATABASE_URL is not set")]
 
 if _URL:
+    from rag_foundry_domain.approval_testing import NOW, make_request
     from rag_foundry_domain.errors import IndexingError, NotFoundError, PromptError, SettingsError, StoreError
     from rag_foundry_domain.graphs import EntityGraph, GraphSpan
     from rag_foundry_domain.index_testing import make_chunk, make_new_index_version
@@ -18,6 +19,7 @@ if _URL:
     from rag_foundry_domain.pipeline_testing import make_new_pipeline
     from rag_foundry_domain.prompts import PromptTemplate, prompt_sha256
     from rag_foundry_domain.representations import RepresentationSet
+    from rag_foundry_domain.run_event_testing import make_event
     from rag_foundry_domain.settings_store import NewSettingOverride
     from rag_foundry_domain.summary_tree import SummaryTree, TreeNode, node_id_for
     from rag_foundry_domain.testing import make_new_extraction, make_new_version, make_scope
@@ -251,6 +253,18 @@ async def test_read_only_uow_rejects_every_repository_write():
                         actor="test",
                     ),
                     "delete": uow.pipelines.delete(scope, "00000000-0000-4000-8000-000000000001"),
+                },
+                "run_events": {"append": uow.run_events.append(make_event(scope, "ro-run", 1))},
+                "approvals": {
+                    "create": uow.approvals.create(make_request(scope)),
+                    "decide": uow.approvals.decide(
+                        scope,
+                        "00000000-0000-4000-8000-000000000001",
+                        approve=True,
+                        args_sha256="a" * 64,
+                        actor="test",
+                        now=NOW,
+                    ),
                 },
             }
             assert {repo: frozenset(calls) for repo, calls in methods.items()} == WRITE_METHODS

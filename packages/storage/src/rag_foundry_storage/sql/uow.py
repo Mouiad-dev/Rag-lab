@@ -11,12 +11,14 @@ from sqlalchemy.exc import DBAPIError, InterfaceError, OperationalError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from rag_foundry_storage.sql._tx import write
+from rag_foundry_storage.sql.approval_repository import SqlApprovalRequestRepository
 from rag_foundry_storage.sql.extraction_repository import SqlExtractionRepository
 from rag_foundry_storage.sql.index_repository import SqlIndexRepository
 from rag_foundry_storage.sql.models import Project, Tenant
 from rag_foundry_storage.sql.pipeline_repository import SqlPipelineRepository
 from rag_foundry_storage.sql.prompt_store import SqlPromptTemplateStore
 from rag_foundry_storage.sql.repository import SqlDocumentRepository
+from rag_foundry_storage.sql.run_event_repository import SqlRunEventRepository
 from rag_foundry_storage.sql.settings_repository import SqlSettingsOverrideRepository
 
 
@@ -52,6 +54,8 @@ class SqlUnitOfWork:
             "prompts": SqlPromptTemplateStore(self._session),
             "settings": SqlSettingsOverrideRepository(self._session),
             "pipelines": SqlPipelineRepository(self._session),
+            "run_events": SqlRunEventRepository(self._session),
+            "approvals": SqlApprovalRequestRepository(self._session),
         }
         return self
 
@@ -84,6 +88,14 @@ class SqlUnitOfWork:
     @property
     def pipelines(self):
         return self._repo("pipelines")
+
+    @property
+    def run_events(self):
+        return self._repo("run_events")
+
+    @property
+    def approvals(self):
+        return self._repo("approvals")
 
     async def commit(self) -> None:
         self._check_owner()
