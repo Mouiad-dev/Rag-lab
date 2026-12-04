@@ -22,5 +22,6 @@
 | [ADR-0018](ADR-0018-chunk-representations.md) | Chunk representations | accepted |
 | [ADR-0025](ADR-0025-per-run-sandbox.md) | Per-run sandbox port and destroy-always lifecycle | proposed |
 | [ADR-0026](ADR-0026-tools-and-data.md) | Tools and data access (constrained SQL, MCP, tool framework, web source) | proposed |
+| [ADR-0028](ADR-0028-saved-retrieval-pipelines.md) | Saved retrieval pipelines | accepted |
 
 New ADRs use [the template](../templates/ADR.md).
