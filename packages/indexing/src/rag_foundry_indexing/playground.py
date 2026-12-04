@@ -328,10 +328,20 @@ class RetrievalPlayground:
             _require_local(embedder.profile)
             return embedder
 
+        # Check the reranker before any embedding call so a bad reranker costs nothing.
+        reranker: Reranker | None = None
+        if spec.reranker is not None:
+            reranker = self._reranker_factory()
+            if reranker is None:
+                raise PipelineInvalidError(
+                    (PipelineIssue("reranker_unavailable", "reranker", spec.reranker.technique_id),)
+                )
+            _require_local(reranker.profile)
+
         ctx = _Ctx(scope, version, self._indexes, make_embedder)
         try:
             async with asyncio.timeout(run.deadline_s):
-                return await self._execute(scope, spec, query, version, ctx, ledger)
+                return await self._execute(scope, spec, query, version, ctx, ledger, reranker)
         except TimeoutError:
             raise RunError("run_timeout") from None
 
@@ -343,6 +353,7 @@ class RetrievalPlayground:
         version: IndexVersion,
         ctx: _Ctx,
         ledger: UsageLedger,
+        reranker_model_port: Reranker | None,
     ) -> PreviewResult:
         stages: list[PreviewStage] = []
 
@@ -380,12 +391,8 @@ class RetrievalPlayground:
         rerank_calls = 0
         rerank_tokens = 0
         if spec.reranker is not None:
-            reranker = self._reranker_factory()
-            if reranker is None:
-                raise PipelineInvalidError(
-                    (PipelineIssue("reranker_unavailable", "reranker", spec.reranker.technique_id),)
-                )
-            _require_local(reranker.profile)
+            reranker = reranker_model_port
+            assert reranker is not None
             rid = spec.reranker.technique_id
             config = self._registry.validate_config(rid, spec.reranker.config)
             before = len(result.hits)

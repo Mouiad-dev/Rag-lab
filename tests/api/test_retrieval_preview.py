@@ -4,6 +4,7 @@ import asyncio
 import os
 import sys
 import uuid
+from decimal import Decimal
 from types import SimpleNamespace
 
 import pytest
@@ -181,6 +182,7 @@ def test_r02_ranks_and_anchors_are_exact_for_arabic_and_english(make_env):
         for hit in hits:
             view = next(v for v in env.world.views if v.id == hit["extraction_view_id"])
             payload = asyncio.run(env.world.extraction.load_payload(SCOPE, view))
+            assert hit["text"] == payload.canonical_text[hit["start"] : hit["end"]]
             assert hit["anchors"]
             for anchor in hit["anchors"]:
                 span = anchor["text_range"]
@@ -226,7 +228,7 @@ def test_r02_r10_dropped_equals_duplicates(make_env):
     deduped = _post(env, _spec(env.world.version.id, selectors=["R10"])).json()
     stage = deduped["stages"][1]
     assert stage["technique_id"] == "R10"
-    assert stage["dropped"] >= 1
+    assert stage["dropped"] == 1  # the fixture holds exactly one copy document
     assert stage["hits_in"] == len(plain["hits"])
     assert stage["hits_in"] - stage["dropped"] == stage["hits_out"] == len(deduped["hits"])
 
@@ -290,6 +292,15 @@ def test_non_local_reranker_is_422(make_env):
     env = make_env(reranker=FakeReranker(profile))
     response = _post(env, _spec(env.world.version.id, reranker="R19"))
     assert response.status_code == 422 and response.json()["error"]["code"] == "non_local_model"
+    assert env.spy.factory_calls == 0 and env.spy.embedder.calls == []
+
+
+def test_missing_reranker_at_run_time_is_pipeline_invalid_before_embedding(make_env):
+    env = make_env()
+    env.playground._reranker_available = True  # validation passes; the factory then yields no reranker
+    response = _post(env, _spec(env.world.version.id, reranker="R19"))
+    assert response.status_code == 422 and response.json()["error"]["code"] == "pipeline_invalid"
+    assert env.spy.factory_calls == 0 and env.spy.embedder.calls == []
 
 
 def test_provider_down_is_503(make_env):
@@ -408,3 +419,39 @@ def test_r04_fts_on_the_test_database(tmp_path):
     factory = asyncio.SelectorEventLoop if sys.platform == "win32" else None
     with asyncio.Runner(loop_factory=factory) as runner:
         runner.run(run())
+
+
+def test_container_embedder_factory_is_local_and_budgeted(tmp_path):
+    import rag_foundry_api.container as container_module
+    from rag_foundry_core.settings import Settings as CoreSettings
+    from rag_foundry_domain.runtime_settings import RuntimeSettings
+    from rag_foundry_providers.budget import RunBudget
+    from rag_foundry_providers.ledger import UsageLedger
+    from rag_foundry_providers.resilience import RetryPolicy
+
+    captured = {}
+
+    class FakeDb:
+        uow = None
+
+        async def dispose(self):
+            return None
+
+    async def go():
+        settings = CoreSettings(environment="prod", database_url="postgresql+psycopg://u:p@localhost/x")
+        import rag_foundry_storage.sql.database as database_module
+
+        original = database_module.create_database
+        database_module.create_database = lambda url: FakeDb()
+        try:
+            async with container_module.open_container(settings, (RuntimeSettings(), frozenset())) as container:
+                captured["factory"] = container.embedder_factory
+        finally:
+            database_module.create_database = original
+
+    asyncio.run(go())
+    budget = RunBudget(Decimal("0"), max_calls=1)
+    embedder = captured["factory"](UsageLedger(), budget, RetryPolicy(max_attempts=1, attempt_timeout_s=1.0))
+    assert embedder.profile.capabilities.local is True
+    assert embedder.profile.kind.value == "embedding"
+    assert budget.max_calls == 1
