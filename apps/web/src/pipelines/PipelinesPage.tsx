@@ -270,6 +270,16 @@ export default function PipelinesPage({
   const [nonce, setNonce] = useState(0);
   // A pipeline just created here: shown at once and carries the "saved" notice across the URL change.
   const [created, setCreated] = useState<PipelineView | null>(null);
+  // Drop the seed as soon as the URL leaves its id (browser back/forward included), so a later
+  // return to that id loads the latest revision instead of the stale seeded one. Only a move
+  // away from the seed's id clears it: the render before the URL first reaches the new id keeps it.
+  const [lastPipelineId, setLastPipelineId] = useState(pipelineId);
+  if (lastPipelineId !== pipelineId) {
+    setLastPipelineId(pipelineId);
+    if (created !== null && lastPipelineId === created.id) {
+      setCreated(null);
+    }
+  }
 
   const list = useQuery({
     queryKey: ["pipelines", PROJECT_ID],

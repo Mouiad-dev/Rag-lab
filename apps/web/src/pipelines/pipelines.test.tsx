@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory } from "@tanstack/react-router";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import App from "../App.tsx";
 import { createApiClient } from "../api/client.ts";
@@ -121,13 +121,14 @@ async function setup(entry: string, opts: Opts = {}) {
   };
   const client = createApiClient({ baseUrl: "http://localhost", fetch: stub });
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const history = createMemoryHistory({ initialEntries: [entry] });
   render(
     <QueryClientProvider client={queryClient}>
-      <App client={client} history={createMemoryHistory({ initialEntries: [entry] })} />
+      <App client={client} history={history} />
     </QueryClientProvider>,
   );
   await screen.findByRole("heading", { name: en["pipelines.title"] });
-  return { calls };
+  return { calls, history };
 }
 
 const writes = (calls: Call[]) =>
@@ -254,6 +255,28 @@ test("reload after a conflict on a just-created pipeline loads the latest revisi
   click(en["pipelines.reload"]);
   expect(await screen.findByText(/Revision 9, created by/)).toBeInTheDocument();
   expect(screen.getByDisplayValue("latest name")).toBeInTheDocument();
+});
+
+test("back then forward to a just-created pipeline loads it fresh, not the stale seed", async () => {
+  const { calls, history } = await setup("/pipelines", {
+    save: () => json(view({ id: NEW, revision: 7 }), 201),
+    detail: NEW,
+  });
+  await pickIndex();
+  fireEvent.change(screen.getByLabelText(en["pipelines.field.name"]), {
+    target: { value: "fresh" },
+  });
+  click(en["pipelines.save"]);
+  await screen.findByText(/Editing/);
+  const detailGets = () =>
+    calls.filter((c) => c.method === "GET" && c.path.endsWith(`/pipelines/${NEW}`));
+  expect(detailGets()).toHaveLength(0);
+  act(() => history.back());
+  expect(await screen.findByRole("heading", { name: en["pipelines.new"] })).toBeInTheDocument();
+  act(() => history.forward());
+  expect(await screen.findByText(/Revision 9, created by/)).toBeInTheDocument();
+  expect(detailGets()).toHaveLength(1);
+  expect(screen.queryByText(en["pipelines.saved"])).not.toBeInTheDocument();
 });
 
 test("opened pipeline saves with PUT and expected_revision", async () => {
