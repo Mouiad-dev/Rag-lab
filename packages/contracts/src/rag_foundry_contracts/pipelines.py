@@ -15,7 +15,8 @@ from rag_foundry_contracts.source import _Model
 
 MAX_SELECTORS = 2
 MAX_SPEC_BYTES = 16_384
-UUID_PATTERN = r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+# Lowercase only, so one index version always has one canonical form and one hash.
+UUID_PATTERN = r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
 
 
 class StageRef(_Model):
@@ -43,6 +44,7 @@ def canonical_json(spec: RetrievalPipelineSpec) -> str:
         sort_keys=True,
         separators=(",", ":"),
         ensure_ascii=False,
+        allow_nan=False,
     )
 
 

@@ -67,6 +67,20 @@ def test_rejects_bad_index_version_id():
         RetrievalPipelineSpec.model_validate({**_load("dense-dedup"), "index_version_id": "nope"})
 
 
+def test_rejects_uppercase_index_version_id():
+    data = _load("dense-dedup")
+    with pytest.raises(ValidationError):
+        RetrievalPipelineSpec.model_validate({**data, "index_version_id": data["index_version_id"].upper()})
+
+
+@pytest.mark.parametrize("value", [float("nan"), float("inf"), float("-inf")])
+def test_rejects_non_finite_config_numbers(value):
+    data = _load("dense-dedup")
+    data["retriever"]["config"] = {"x": value}
+    with pytest.raises(ValidationError):
+        RetrievalPipelineSpec.model_validate(data)
+
+
 def test_canonical_json_stable_under_key_reordering():
     data = _load("hybrid-rerank")
     reordered = dict(reversed(list(data.items())))

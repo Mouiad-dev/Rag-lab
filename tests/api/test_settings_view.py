@@ -51,7 +51,8 @@ def _write_config(tmp_path):
 
 
 def _client(request, **kwargs):
-    settings = Settings(environment="test", **kwargs)
+    # No real database unless a test asks for one, whatever the shell environment holds.
+    settings = Settings(environment="test", **{"database_url": None, **kwargs})
     app = create_app(settings)
     app.dependency_overrides[get_auth_context] = lambda: AuthContext(
         tenant_id=TENANT, project_ids=(PROJECT,), actor_id="test"
