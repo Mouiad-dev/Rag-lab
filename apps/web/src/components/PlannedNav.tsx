@@ -5,7 +5,6 @@ import { useTranslation } from "react-i18next";
 const PLANNED = [
   { key: "retrieval", phase: "P9.3" },
   { key: "pipelines", phase: "P9.3" },
-  { key: "settings", phase: "P9.3" },
   { key: "assistant", phase: "P9.4" },
   { key: "tasks", phase: "P9.4" },
   { key: "experiments", phase: "P9.5" },
@@ -23,6 +22,9 @@ export default function PlannedNav() {
         </li>
         <li>
           <Link to="/chunking">{t("nav.chunking")}</Link>
+        </li>
+        <li>
+          <Link to="/settings">{t("nav.settings")}</Link>
         </li>
         {PLANNED.map(({ key, phase }) => {
           const label = t(`nav.${key}`);
