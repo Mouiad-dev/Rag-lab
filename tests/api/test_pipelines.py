@@ -31,6 +31,15 @@ class NoChunkReads(InMemoryIndexRepository):
     async def chunk_embeddings(self, *a, **k):
         raise AssertionError("chunk_embeddings called")
 
+    async def fts_search(self, *a, **k):
+        raise AssertionError("fts_search called")
+
+    async def sparse_search(self, *a, **k):
+        raise AssertionError("sparse_search called")
+
+    async def representation_search(self, *a, **k):
+        raise AssertionError("representation_search called")
+
 
 def _add(repo, scope, *, chunk_count=10, state=IndexState.READY, offset=0, model="bge-m3") -> IndexVersion:
     new = make_new_index_version((str(uuid.uuid4()),), dim=1024).model_copy(
@@ -139,7 +148,7 @@ def test_list_paging_and_bad_page(env):
 
 def test_list_unauthorized_project_is_hidden(env):
     response = env.client.get(f"/api/v1/projects/{uuid.uuid4()}/index-versions")
-    assert response.status_code in (403, 404)
+    assert response.status_code == 404
 
 
 def test_validate_valid(env):
@@ -203,7 +212,6 @@ def test_validate_reads_no_chunks_and_calls_no_provider(env, monkeypatch):
     monkeypatch.setattr(
         "rag_foundry_providers.adapters.ollama.OllamaEmbeddingModel.embed",
         lambda *a, **k: calls.append(1),
-        raising=False,
     )
     version = _add(env.repo, SCOPE)
     assert _validate(env, _body(version.id, selectors=["R09"], reranker="R19")).status_code == 200
@@ -231,3 +239,12 @@ def test_registry_unavailable_gives_503(env):
     response = _validate(env, _body(version.id))
     assert response.status_code == 503
     assert response.json()["error"]["code"] == "technique_registry_unavailable"
+
+
+def test_invalid_config_response_does_not_echo_keys(env):
+    version = _add(env.repo, SCOPE)
+    body = _body(version.id, retriever_config={"k": 1, "secret_value_xyz": {"nested_secret_abc": 1}})
+    response = _validate(env, body)
+    assert response.status_code == 200
+    assert "secret_value_xyz" not in response.text and "nested_secret_abc" not in response.text
+    assert response.json()["issues"][0]["fields"] == ["unknown_field"]

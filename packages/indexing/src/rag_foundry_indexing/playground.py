@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from pydantic import ValidationError
+from pydantic import BaseModel, ValidationError
 from rag_foundry_contracts.pipelines import RetrievalPipelineSpec, StageRef
 from rag_foundry_domain.indexing import IndexState, IndexVersion, embedding_key_for
 from rag_foundry_providers.capabilities import ModelProfile
@@ -18,7 +18,6 @@ PLAYGROUND_SELECTORS = ("R09", "R10")
 PLAYGROUND_RERANKERS = ("R19",)
 
 _MAX_FIELDS = 20
-_MAX_FIELD_LEN = 64
 
 
 @dataclass(frozen=True)
@@ -29,9 +28,18 @@ class PipelineIssue:
     fields: tuple[str, ...] = ()
 
 
-def _field_names(exc: ValidationError) -> tuple[str, ...]:
-    names = {".".join(str(part) for part in err["loc"]) or "config" for err in exc.errors()}
-    return tuple(name[:_MAX_FIELD_LEN] for name in sorted(names))[:_MAX_FIELDS]
+def _field_names(exc: ValidationError, model: type[BaseModel]) -> tuple[str, ...]:
+    """Declared field names only. Caller-supplied keys, nested keys and indices never appear."""
+    declared = model.model_fields
+    names: set[str] = set()
+    for err in exc.errors():
+        loc = err["loc"]
+        first = loc[0] if loc else None
+        if err["type"] != "extra_forbidden" and isinstance(first, str) and first in declared:
+            names.add(first)
+        else:
+            names.add("unknown_field")
+    return tuple(sorted(names))[:_MAX_FIELDS]
 
 
 def _slot_issue(
@@ -78,7 +86,14 @@ def validate_pipeline(
         try:
             return registry.validate_config(ref.technique_id, ref.config)
         except ValidationError as exc:
-            issues.append(PipelineIssue("invalid_config", stage, ref.technique_id, _field_names(exc)))
+            issues.append(
+                PipelineIssue(
+                    "invalid_config",
+                    stage,
+                    ref.technique_id,
+                    _field_names(exc, registry.plugin(ref.technique_id).manifest.config_model),
+                )
+            )
             return None
 
     retriever_config = slot("retriever", spec.retriever, "retriever", PLAYGROUND_RETRIEVERS)
@@ -99,7 +114,11 @@ def validate_pipeline(
         try:
             registry.validate_config(tid, ref.config)
         except ValidationError as exc:
-            issues.append(PipelineIssue("invalid_config", stage, tid, _field_names(exc)))
+            issues.append(
+                PipelineIssue(
+                    "invalid_config", stage, tid, _field_names(exc, registry.plugin(tid).manifest.config_model)
+                )
+            )
         if tid in seen:
             issues.append(PipelineIssue("duplicate_selector", stage, tid))
         seen.add(tid)

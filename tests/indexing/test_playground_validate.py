@@ -145,7 +145,8 @@ def test_technique_unavailable_via_registry_without_plugin():
 def test_invalid_config_names_fields_only():
     issues = _run(_spec(("R02", {"k": 999, "secret_value_xyz": 1})))
     assert [i.code for i in issues] == ["invalid_config"]
-    assert issues[0].fields == ("k", "secret_value_xyz")
+    assert issues[0].fields == ("k", "unknown_field")
+    assert "secret_value_xyz" not in repr(issues)
     assert "999" not in repr(issues)
 
 
