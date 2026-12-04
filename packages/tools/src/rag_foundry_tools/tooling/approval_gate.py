@@ -15,8 +15,9 @@ from rag_foundry_domain.documents import Scope, new_id
 from rag_foundry_domain.uow import UnitOfWorkFactory
 
 from rag_foundry_tools.tooling.approval import ApprovalDecision, InMemoryApprovalStore
-from rag_foundry_tools.tooling.canonical import canonical_args
+from rag_foundry_tools.tooling.canonical import canonical_args, schema_sha256
 from rag_foundry_tools.tooling.errors import ToolError
+from rag_foundry_tools.tooling.guard import _validate_args
 from rag_foundry_tools.tooling.ports import ToolSource
 from rag_foundry_tools.tooling.result import ToolResult
 from rag_foundry_tools.tooling.spec import ToolDescriptor
@@ -95,7 +96,13 @@ class ApprovingToolSource:
             return await self._inner.call(scope, actor, name, args, approval_id=approval_id)
         if scope != self.scope:
             raise ToolError("tool_scope_mismatch")
-        encoded = canonical_args(args)  # type: ignore[arg-type]
+        if descriptor.input_schema_sha256 != schema_sha256(descriptor.input_schema):
+            raise ToolError("tool_schema_changed")
+        if not isinstance(args, Mapping):
+            raise ToolError("tool_args_invalid")
+        frozen = dict(args)  # snapshot: validated, hashed and run are the same object
+        _validate_args(descriptor.input_schema, frozen)
+        encoded = canonical_args(frozen)
         if len(encoded) > ARGS_MAX_BYTES:
             raise ToolError("tool_args_invalid")
         args_json = encoded.decode("ascii")
@@ -126,7 +133,7 @@ class ApprovingToolSource:
                 expires_at=latest.expires_at,
             )
         )
-        return await self._inner.call(scope, actor, name, args, approval_id=latest.id)
+        return await self._inner.call(scope, actor, name, frozen, approval_id=latest.id)
 
 
 def approving(
@@ -137,7 +144,10 @@ def approving(
     clock: Callable[[], datetime],
     ttl_s: int = 900,
 ) -> ApprovingToolSource:
-    """Build the inner source with the gate's own approval store so both share one store."""
+    """Build the inner source with the gate's own approval store so both share one store.
+
+    The inner source must also use the same clock as the gate.
+    """
     store = InMemoryApprovalStore()
     inner = inner_factory(store)
     return ApprovingToolSource(

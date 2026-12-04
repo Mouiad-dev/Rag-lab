@@ -215,6 +215,37 @@ def test_oversized_or_invalid_args_create_no_request():
     asyncio.run(run())
 
 
+def test_schema_invalid_args_or_tampered_descriptor_create_no_request():
+    async def run():
+        env = Env()
+        for bad in ({}, {"to": "x", "extra": "y"}, {"to": 5}):
+            err = await code_of(env.gate.call(SCOPE, "alice", "send", bad))
+            assert err.code == "tool_args_invalid"
+        assert await env.requests() == []
+        tampered = descriptor("send", read_only=False)
+        object.__setattr__(tampered, "input_schema_sha256", "0" * 64)
+
+        class Inner:
+            _approvals = None
+            source_id = "src"
+            scope = SCOPE
+
+            def list_tools(self):
+                return (tampered,)
+
+        gate = approving(lambda store: _with_store(Inner(), store), uow=env.uow, run_id=None, clock=env.clock)
+        err = await code_of(gate.call(SCOPE, "alice", "send", {"to": "bob"}))
+        assert err.code == "tool_schema_changed"
+        assert await env.requests() == []
+
+    asyncio.run(run())
+
+
+def _with_store(inner, store):
+    inner._approvals = store
+    return inner
+
+
 def test_caller_supplied_approval_id_is_ignored_for_write_tools():
     async def run():
         env = Env()
