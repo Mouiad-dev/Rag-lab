@@ -4,7 +4,7 @@ from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 
 from rag_foundry_domain.documents import Scope
-from rag_foundry_jobs.models import JobRecord, JobSpec
+from rag_foundry_jobs.models import JobListItem, JobRecord, JobSpec
 from rag_foundry_jobs.ports import JobError
 from rag_foundry_jobs.registry import payload_hash
 
@@ -36,4 +36,15 @@ class SqlJobQueue:
         record = await self.store.get(job_id, scope)
         if record is None:
             raise JobError("job_not_found", retryable=False)
+        return record
+
+    async def list(
+        self, scope: Scope, *, limit: int, before: datetime | None, before_id: str | None = None
+    ) -> list[JobListItem]:
+        return await self.store.list_jobs(scope, limit, before, before_id)
+
+    async def cancel(self, job_id: str, scope: Scope) -> JobRecord:
+        record = await self.store.request_cancel(job_id, scope, self._now())
+        if record is None:
+            return await self.get(job_id, scope)
         return record

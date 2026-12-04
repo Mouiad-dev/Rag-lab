@@ -84,3 +84,10 @@ class JobRecord(BaseModel):
     run_at: datetime
     heartbeat_at: datetime | None = None
     engine_ref_ids: dict[str, str] = Field(default_factory=dict)
+
+
+class JobListItem(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    record: JobRecord
+    job_type: str

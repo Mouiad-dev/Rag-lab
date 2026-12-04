@@ -371,3 +371,78 @@ async def test_database_checks_reject_bad_status_and_free_text_error_code():
                         )
     finally:
         await db.dispose()
+
+
+@run
+async def test_list_jobs_order_paging_and_scope_without_payload():
+    db, scope, store = await _store()
+    other = _scope()
+    await ensure_local_scope(db.uow, other)
+    try:
+        ids = []
+        for n in range(3):
+            record = await store.insert_or_get(_spec(scope, f"list-{n}"), now=_T0 + timedelta(minutes=n))
+            ids.append(record.job_id)
+        await store.insert_or_get(_spec(other, "foreign"), now=_T0 + timedelta(minutes=9))
+        rows = await store.list_jobs(scope, 10, None)
+        assert [r.record.job_id for r in rows] == ids[::-1]
+        assert {r.job_type for r in rows} == {"test_job"}
+        page = await store.list_jobs(scope, 1, rows[0].record.created_at)
+        assert [r.record.job_id for r in page] == [ids[1]]
+        assert await store.list_jobs(scope, 10, _T0) == []
+    finally:
+        await db.dispose()
+
+
+@run
+async def test_queue_cancel_uses_injected_clock_and_falls_back():
+    from rag_foundry_storage.sql.job_queue import SqlJobQueue
+
+    db, scope, store = await _store()
+    try:
+        queue = SqlJobQueue(store, lambda *_: None, clock=lambda: _T0 + timedelta(hours=1))
+        queued = await store.insert_or_get(_spec(scope, "q-cancel"), now=_T0)
+        cancelled = await queue.cancel(queued.job_id, scope)
+        assert cancelled.status is JobStatus.CANCELLED and cancelled.updated_at == _T0 + timedelta(hours=1)
+        again = await queue.cancel(queued.job_id, scope)
+        assert again.status is JobStatus.CANCELLED and again.updated_at == cancelled.updated_at
+
+        running = await store.insert_or_get(_spec(scope, "r-cancel"), now=_T0)
+        claimed = (await store.claim("worker", _T0, 10, 1))[0]
+        assert claimed.job_id == running.job_id
+        result = await queue.cancel(running.job_id, scope)
+        assert result.status is JobStatus.RUNNING
+        assert await store.heartbeat(running.job_id, scope, "worker", _T0 + timedelta(seconds=2), 10) is True
+        async with db.sessionmaker() as session:
+            flag = await session.execute(
+                text("SELECT cancel_requested FROM jobs WHERE job_id=:id"), {"id": running.job_id}
+            )
+            assert flag.scalar_one() is True
+
+        with pytest.raises(JobError) as exc:
+            await queue.cancel(str(uuid.uuid4()), scope)
+        assert exc.value.code == "job_not_found"
+        with pytest.raises(JobError) as exc:
+            await queue.cancel(queued.job_id, _scope())
+        assert exc.value.code == "job_not_found"
+    finally:
+        await db.dispose()
+
+
+@run
+async def test_list_jobs_cursor_pages_through_identical_timestamps():
+    db, scope, store = await _store()
+    try:
+        ids = [(await store.insert_or_get(_spec(scope, f"tie-{n}"), now=_T0)).job_id for n in range(5)]
+        seen, before, before_id = [], None, None
+        while True:
+            page = await store.list_jobs(scope, 2, before, before_id)
+            if not page:
+                break
+            seen += [r.record.job_id for r in page]
+            before, before_id = page[-1].record.created_at, page[-1].record.job_id
+        assert seen == sorted(ids, reverse=True)
+        with pytest.raises(JobError):
+            await store.list_jobs(scope, 2, None, ids[0])
+    finally:
+        await db.dispose()
