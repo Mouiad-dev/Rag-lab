@@ -12,6 +12,11 @@ from rag_foundry_domain.index_testing import (
     InMemoryIndexRepository,
     make_new_index_version,
 )
+from rag_foundry_domain.pipeline_testing import (
+    PIPELINE_REPOSITORY_CHECKS,
+    InMemoryPipelineRepository,
+    make_new_pipeline,
+)
 from rag_foundry_domain.prompt_testing import PROMPT_STORE_CHECKS
 from rag_foundry_domain.prompts import InMemoryPromptTemplateStore, PromptTemplate, prompt_sha256
 from rag_foundry_domain.settings_store import InMemorySettingsOverrideRepository, NewSettingOverride
@@ -30,6 +35,7 @@ from rag_foundry_domain.uow_adapters import (
     per_call_documents,
     per_call_extractions,
     per_call_indexes,
+    per_call_pipelines,
     per_call_prompts,
     per_call_settings,
 )
@@ -229,6 +235,13 @@ async def test_per_call_adapters_pass_shared_suites():
     for check in SETTINGS_REPOSITORY_CHECKS:
         await check(settings_factory, tuple(scopes))
 
+    for check in PIPELINE_REPOSITORY_CHECKS:
+
+        async def pipeline_factory():
+            return per_call_pipelines(InMemoryUnitOfWorkFactory(pipelines=InMemoryPipelineRepository()))
+
+        await check(pipeline_factory)
+
 
 @run_async
 async def test_per_call_commits_write_exactly_once():
@@ -255,3 +268,16 @@ async def test_per_call_unknown_attribute_raises_without_opening():
         _ = adapter.missing_method
     assert calls == 0
     assert factory.opened == 0
+
+
+@run_async
+async def test_rollback_restores_pipeline_repository():
+    scope = make_scope()
+    factory = InMemoryUnitOfWorkFactory()
+    async with factory() as uow:
+        await uow.pipelines.create(scope, make_new_pipeline("rollback"), actor="test")
+    assert await factory.pipelines.list(scope) == []
+    async with factory() as uow:
+        await uow.pipelines.create(scope, make_new_pipeline("kept"), actor="test")
+        await uow.commit()
+    assert len(await factory.pipelines.list(scope)) == 1
