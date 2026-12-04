@@ -11,6 +11,7 @@ import ChunkingPage from "./chunking/ChunkingPage.tsx";
 import Shell from "./components/Shell.tsx";
 import DocumentsPage from "./documents/DocumentsPage.tsx";
 import VersionPage from "./documents/VersionPage.tsx";
+import SettingsPage from "./settings/SettingsPage.tsx";
 
 export interface AppRouterOptions {
   client?: ApiClient;
@@ -76,11 +77,17 @@ export function createAppRouter({
       return <ChunkingPage key={key} client={client} initial={search} />;
     },
   });
+  const settingsRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/settings",
+    component: () => <SettingsPage client={client} />,
+  });
   const routeTree = rootRoute.addChildren([
     indexRoute,
     documentsRoute,
     versionRoute,
     chunkingRoute,
+    settingsRoute,
   ]);
   return createRouter({ routeTree, ...(history ? { history } : {}) });
 }
