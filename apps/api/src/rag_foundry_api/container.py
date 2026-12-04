@@ -6,6 +6,7 @@ import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
+from typing import Literal
 
 from rag_foundry_answering.runner import LocalRunner, ollama_model_factory
 from rag_foundry_chunking import register_builtin_plugins
@@ -18,6 +19,7 @@ from rag_foundry_ingestion.intake import IntakeService
 from rag_foundry_jobs.extraction import EXTRACTION_JOB_TYPE, ExtractionJobPayload
 from rag_foundry_jobs.ports import JobError, JobQueue
 from rag_foundry_jobs.registry import validate_job_payload
+from rag_foundry_providers.config import ProvidersConfig, ProvidersConfigError, load_providers_config
 from rag_foundry_scout.ports import ScoutStore
 from rag_foundry_techniques.catalogue import load_catalogue
 from rag_foundry_techniques.catalogue_path import resolve_catalogue_path
@@ -37,6 +39,16 @@ def _load_chunking_registry(settings: Settings) -> TechniqueRegistry | None:
     return registry
 
 
+def _load_providers_file(settings: Settings) -> tuple[Literal["unset", "loaded", "invalid"], ProvidersConfig | None]:
+    if settings.providers_config_path is None:
+        return "unset", None
+    try:
+        return "loaded", load_providers_config(settings.providers_config_path)
+    except (ProvidersConfigError, OSError, ValueError):
+        logger.warning("providers_config_invalid")
+        return "invalid", None
+
+
 @dataclass(frozen=True)
 class AppContainer:
     settings: Settings
@@ -47,6 +59,8 @@ class AppContainer:
     jobs: JobQueue | None = None
     extraction: ExtractionService | None = None
     chunking_registry: TechniqueRegistry | None = None
+    providers_file: Literal["unset", "loaded", "invalid"] = "unset"
+    providers_config: ProvidersConfig | None = None
 
 
 @asynccontextmanager
@@ -55,8 +69,17 @@ async def open_container(
 ) -> AsyncIterator[AppContainer]:
     base, file_keys = runtime_settings
     chunking_registry = _load_chunking_registry(settings)
+    providers_file, providers_config = _load_providers_file(settings)
     if settings.database_url is None:
-        yield AppContainer(settings, None, None, None, chunking_registry=chunking_registry)
+        yield AppContainer(
+            settings,
+            None,
+            None,
+            None,
+            chunking_registry=chunking_registry,
+            providers_file=providers_file,
+            providers_config=providers_config,
+        )
         return
 
     from rag_foundry_ingestion.extract import EXTRACTORS, ExtractionLimits
@@ -91,6 +114,17 @@ async def open_container(
         extraction = ExtractionService(store, factory, extractors=EXTRACTORS, limits=ExtractionLimits())
         if settings.environment in ("dev", "test"):
             await ensure_local_scope(factory, LOCAL_DEV_SCOPE)
-        yield AppContainer(settings, intake, anchors, runs, scout, jobs, extraction, chunking_registry)
+        yield AppContainer(
+            settings,
+            intake,
+            anchors,
+            runs,
+            scout,
+            jobs,
+            extraction,
+            chunking_registry,
+            providers_file,
+            providers_config,
+        )
     finally:
         await database.dispose()

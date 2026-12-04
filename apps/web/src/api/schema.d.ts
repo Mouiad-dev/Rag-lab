@@ -227,6 +227,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{project_id}/settings/providers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Provider Settings */
+        get: operations["get_provider_settings_api_v1_projects__project_id__settings_providers_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project_id}/versions/{version_id}/views": {
         parameters: {
             query?: never;
@@ -336,6 +353,29 @@ export interface components {
             /** Results */
             results: components["schemas"]["AnchorResolution"][];
         };
+        /** ApiModel */
+        ApiModel: {
+            capabilities: components["schemas"]["Capabilities"];
+            /** Id */
+            id: string;
+            /**
+             * Key Status
+             * @constant
+             */
+            key_status: "not_required";
+            /** Kind */
+            kind: string;
+            /** Local */
+            local: boolean;
+            /** Model */
+            model: string;
+            /** Origin */
+            origin: string | null;
+            /** Provider */
+            provider: string;
+            /** Used By */
+            used_by: string[];
+        };
         /** Candidate */
         Candidate: {
             /** Arxiv Id */
@@ -353,6 +393,39 @@ export interface components {
             summary: string;
             /** Title */
             title: string;
+        };
+        /**
+         * Capabilities
+         * @description Declared capabilities. None means not declared and never counts as supported.
+         */
+        Capabilities: {
+            /** Context Window */
+            context_window?: number | null;
+            /** Embedding Dim */
+            embedding_dim?: number | null;
+            /**
+             * Local
+             * @default false
+             */
+            local: boolean;
+            /** Max Output Tokens */
+            max_output_tokens?: number | null;
+            /** Multivector */
+            multivector?: boolean | null;
+            /** Prompt Cache Control */
+            prompt_cache_control?: boolean | null;
+            /** Raw Logprobs */
+            raw_logprobs?: boolean | null;
+            /** Streaming */
+            streaming?: boolean | null;
+            /** Structured Output */
+            structured_output?: boolean | null;
+            /** Token Embeddings */
+            token_embeddings?: boolean | null;
+            /** Tool Calling */
+            tool_calling?: boolean | null;
+            /** Vision */
+            vision?: boolean | null;
         };
         /** CataloguePatchOperation */
         CataloguePatchOperation: {
@@ -468,6 +541,24 @@ export interface components {
             document_id: string;
             /** Latest Version Number */
             latest_version_number: number;
+        };
+        /** EndpointView */
+        EndpointView: {
+            /** Adapter */
+            adapter: string;
+            /** Api Key Env */
+            api_key_env: string | null;
+            /** Id */
+            id: string;
+            /**
+             * Key Status
+             * @enum {string}
+             */
+            key_status: "present" | "missing" | "not_required";
+            /** Local */
+            local: boolean;
+            /** Origin */
+            origin: string | null;
         };
         /** Evidence */
         Evidence: {
@@ -594,6 +685,18 @@ export interface components {
             /** Start */
             start: number;
         };
+        /** ProfileView */
+        ProfileView: {
+            capabilities: components["schemas"]["Capabilities"];
+            /** Id */
+            id: string;
+            /** Kind */
+            kind: string;
+            /** Model */
+            model: string;
+            /** Provider */
+            provider: string;
+        };
         /** Proposal */
         Proposal: {
             /** Claims */
@@ -659,6 +762,37 @@ export interface components {
             roadmap_step: string;
             /** Status */
             status: string;
+        };
+        /** ProviderSettingsResponse */
+        ProviderSettingsResponse: {
+            /** Api Models */
+            api_models: components["schemas"]["ApiModel"][];
+            /**
+             * Key Status Scope
+             * @constant
+             */
+            key_status_scope: "api_process";
+            providers_file: components["schemas"]["ProvidersFileView"];
+        };
+        /** ProvidersFileView */
+        ProvidersFileView: {
+            /** Endpoints */
+            endpoints: components["schemas"]["EndpointView"][];
+            /** Note */
+            note: string;
+            /** Profiles */
+            profiles: components["schemas"]["ProfileView"][];
+            /** Stages */
+            stages: {
+                [key: string]: string;
+            };
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "unset" | "loaded" | "invalid";
+            /** Used By */
+            used_by: string[];
         };
         /**
          * ResolutionReason
@@ -1636,6 +1770,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RunDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_provider_settings_api_v1_projects__project_id__settings_providers_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProviderSettingsResponse"];
                 };
             };
             /** @description Validation Error */

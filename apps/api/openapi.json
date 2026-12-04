@@ -139,6 +139,70 @@
         "title": "AnchorResolveResponse",
         "type": "object"
       },
+      "ApiModel": {
+        "additionalProperties": false,
+        "properties": {
+          "capabilities": {
+            "$ref": "#/components/schemas/Capabilities"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "key_status": {
+            "const": "not_required",
+            "title": "Key Status",
+            "type": "string"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "local": {
+            "title": "Local",
+            "type": "boolean"
+          },
+          "model": {
+            "title": "Model",
+            "type": "string"
+          },
+          "origin": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Origin"
+          },
+          "provider": {
+            "title": "Provider",
+            "type": "string"
+          },
+          "used_by": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Used By",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "provider",
+          "model",
+          "local",
+          "capabilities",
+          "origin",
+          "used_by",
+          "key_status"
+        ],
+        "title": "ApiModel",
+        "type": "object"
+      },
       "Candidate": {
         "additionalProperties": false,
         "properties": {
@@ -219,6 +283,143 @@
           "summary"
         ],
         "title": "Candidate",
+        "type": "object"
+      },
+      "Capabilities": {
+        "additionalProperties": false,
+        "description": "Declared capabilities. None means not declared and never counts as supported.",
+        "properties": {
+          "context_window": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Context Window"
+          },
+          "embedding_dim": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Embedding Dim"
+          },
+          "local": {
+            "default": false,
+            "title": "Local",
+            "type": "boolean"
+          },
+          "max_output_tokens": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Output Tokens"
+          },
+          "multivector": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Multivector"
+          },
+          "prompt_cache_control": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prompt Cache Control"
+          },
+          "raw_logprobs": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Raw Logprobs"
+          },
+          "streaming": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Streaming"
+          },
+          "structured_output": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Structured Output"
+          },
+          "token_embeddings": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Token Embeddings"
+          },
+          "tool_calling": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tool Calling"
+          },
+          "vision": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vision"
+          }
+        },
+        "title": "Capabilities",
         "type": "object"
       },
       "CataloguePatchOperation": {
@@ -544,6 +745,64 @@
           "latest_version_number"
         ],
         "title": "DocumentSummary",
+        "type": "object"
+      },
+      "EndpointView": {
+        "additionalProperties": false,
+        "properties": {
+          "adapter": {
+            "title": "Adapter",
+            "type": "string"
+          },
+          "api_key_env": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Api Key Env"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "key_status": {
+            "enum": [
+              "present",
+              "missing",
+              "not_required"
+            ],
+            "title": "Key Status",
+            "type": "string"
+          },
+          "local": {
+            "title": "Local",
+            "type": "boolean"
+          },
+          "origin": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Origin"
+          }
+        },
+        "required": [
+          "id",
+          "adapter",
+          "local",
+          "origin",
+          "api_key_env",
+          "key_status"
+        ],
+        "title": "EndpointView",
         "type": "object"
       },
       "Evidence": {
@@ -880,6 +1139,39 @@
         "title": "PreviewParent",
         "type": "object"
       },
+      "ProfileView": {
+        "additionalProperties": false,
+        "properties": {
+          "capabilities": {
+            "$ref": "#/components/schemas/Capabilities"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "model": {
+            "title": "Model",
+            "type": "string"
+          },
+          "provider": {
+            "title": "Provider",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "provider",
+          "model",
+          "kind",
+          "capabilities"
+        ],
+        "title": "ProfileView",
+        "type": "object"
+      },
       "Proposal": {
         "additionalProperties": false,
         "properties": {
@@ -1063,6 +1355,89 @@
           "production_eligible"
         ],
         "title": "ProposalDraft",
+        "type": "object"
+      },
+      "ProviderSettingsResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "api_models": {
+            "items": {
+              "$ref": "#/components/schemas/ApiModel"
+            },
+            "title": "Api Models",
+            "type": "array"
+          },
+          "key_status_scope": {
+            "const": "api_process",
+            "title": "Key Status Scope",
+            "type": "string"
+          },
+          "providers_file": {
+            "$ref": "#/components/schemas/ProvidersFileView"
+          }
+        },
+        "required": [
+          "key_status_scope",
+          "api_models",
+          "providers_file"
+        ],
+        "title": "ProviderSettingsResponse",
+        "type": "object"
+      },
+      "ProvidersFileView": {
+        "additionalProperties": false,
+        "properties": {
+          "endpoints": {
+            "items": {
+              "$ref": "#/components/schemas/EndpointView"
+            },
+            "title": "Endpoints",
+            "type": "array"
+          },
+          "note": {
+            "title": "Note",
+            "type": "string"
+          },
+          "profiles": {
+            "items": {
+              "$ref": "#/components/schemas/ProfileView"
+            },
+            "title": "Profiles",
+            "type": "array"
+          },
+          "stages": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Stages",
+            "type": "object"
+          },
+          "status": {
+            "enum": [
+              "unset",
+              "loaded",
+              "invalid"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "used_by": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Used By",
+            "type": "array"
+          }
+        },
+        "required": [
+          "status",
+          "used_by",
+          "note",
+          "endpoints",
+          "profiles",
+          "stages"
+        ],
+        "title": "ProvidersFileView",
         "type": "object"
       },
       "ResolutionReason": {
@@ -3114,6 +3489,45 @@
           }
         },
         "summary": "Get Scout Run"
+      }
+    },
+    "/api/v1/projects/{project_id}/settings/providers": {
+      "get": {
+        "operationId": "get_provider_settings_api_v1_projects__project_id__settings_providers_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProviderSettingsResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Provider Settings"
       }
     },
     "/api/v1/projects/{project_id}/versions/{version_id}/views": {
