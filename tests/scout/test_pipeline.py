@@ -48,7 +48,6 @@ def reply(item: Candidate, **update):
     value = {
         "category": CATEGORY,
         "mechanism_summary": "A method",
-        "nearest_ids": [],
         "novelty": "New",
         "maturity": "code",
         "suggested_phase": 3,
@@ -392,3 +391,28 @@ def test_system_prompt_is_constant_and_candidate_is_json_user_value() -> None:
     assert injected not in second.messages[0].content
     assert [m.role for m in second.messages] == ["system", "user"]
     assert json.loads(second.messages[1].content)["summary"] == injected
+
+
+@pytest.mark.parametrize(
+    "override",
+    [
+        {"category": "Robotics/AI"},
+        {"nearest_ids": ["2612.06141"]},
+        {"claims": [{"text": "x", "source_url": "https://foreign.example/y"}]},
+    ],
+)
+def test_live_failure_replies_are_rejected_by_schema_and_billed(override) -> None:
+    item = candidate()
+    report, store = go([item], [reply(item, **override)])
+    assert report.findings[0].outcome == "triage_invalid"
+    assert report.proposals == ()
+    assert not asyncio.run(store.list_proposals(SCOPE))
+    assert report.usage.input_tokens > 0
+    assert report.usage.output_tokens > 0
+
+
+def test_valid_reply_makes_proposed_proposal() -> None:
+    item = candidate()
+    report, _ = go([item], [reply(item)])
+    assert report.findings[0].outcome == "triaged"
+    assert report.proposals[0].status == "proposed"

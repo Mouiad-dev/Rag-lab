@@ -40,7 +40,6 @@ def reply(**update):
     value = {
         "category": CATEGORY,
         "mechanism_summary": "m",
-        "nearest_ids": [],
         "novelty": "n",
         "maturity": "code",
         "suggested_phase": 3,

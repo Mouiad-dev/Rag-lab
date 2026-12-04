@@ -72,7 +72,7 @@ class Claim(_Frozen):
 class TriageResult(_Frozen):
     category: str
     mechanism_summary: str
-    nearest_ids: tuple[str, ...]
+    nearest_ids: tuple[str, ...] = ()
     novelty: str
     maturity: Literal["paper_only", "code", "production_use"]
     suggested_phase: int = Field(ge=1, le=10)
