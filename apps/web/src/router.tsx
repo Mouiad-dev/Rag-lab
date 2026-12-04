@@ -14,6 +14,7 @@ import VersionPage from "./documents/VersionPage.tsx";
 import PipelinesPage from "./pipelines/PipelinesPage.tsx";
 import RetrievalPage from "./retrieval/RetrievalPage.tsx";
 import SettingsPage from "./settings/SettingsPage.tsx";
+import TasksPage from "./tasks/TasksPage.tsx";
 
 export interface AppRouterOptions {
   client?: ApiClient;
@@ -171,6 +172,11 @@ export function createAppRouter({
       );
     },
   });
+  const tasksRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/tasks",
+    component: () => <TasksPage client={client} />,
+  });
   const routeTree = rootRoute.addChildren([
     indexRoute,
     documentsRoute,
@@ -179,6 +185,7 @@ export function createAppRouter({
     settingsRoute,
     pipelinesRoute,
     retrievalRoute,
+    tasksRoute,
   ]);
   return createRouter({ routeTree, ...(history ? { history } : {}) });
 }

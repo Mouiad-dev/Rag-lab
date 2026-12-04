@@ -32,17 +32,17 @@ const okFetch: typeof globalThis.fetch = () =>
     }),
   );
 
-test("five nav items are disabled placeholders", async () => {
+test("four nav items are disabled placeholders", async () => {
   renderShell(okFetch);
   const nav = await screen.findByRole("navigation", { name: "Sections" });
   const items = within(nav).getAllByRole("button");
-  expect(items).toHaveLength(5);
+  expect(items).toHaveLength(4);
   for (const item of items) {
     expect(item).toHaveAttribute("aria-disabled", "true");
     fireEvent.click(item);
   }
   expect(items[0]).toHaveTextContent(/^Assistant ?planned \(P9\.4\)$/);
-  expect(items[4]).toHaveTextContent(/^Scout ?planned \(P9\.5\)$/);
+  expect(items[3]).toHaveTextContent(/^Scout ?planned \(P9\.5\)$/);
   await screen.findByText("API ok v1.2.3");
 });
 

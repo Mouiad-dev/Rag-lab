@@ -4,7 +4,6 @@ import { useTranslation } from "react-i18next";
 // Surfaces from PROJECT_ARCH section 2, each owned by a later P9 step.
 const PLANNED = [
   { key: "assistant", phase: "P9.4" },
-  { key: "tasks", phase: "P9.4" },
   { key: "experiments", phase: "P9.5" },
   { key: "catalogue", phase: "P9.5" },
   { key: "scout", phase: "P9.5" },
@@ -29,6 +28,9 @@ export default function PlannedNav() {
         </li>
         <li>
           <Link to="/retrieval">{t("nav.retrieval")}</Link>
+        </li>
+        <li>
+          <Link to="/tasks">{t("nav.tasks")}</Link>
         </li>
         {PLANNED.map(({ key, phase }) => {
           const label = t(`nav.${key}`);
