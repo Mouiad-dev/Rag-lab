@@ -8,3 +8,5 @@ tests/fixtures/** text=auto eol=lf
 *.pdf binary
 *.png binary
 apps/web/** text=auto eol=lf
+# Byte-compared by scripts/export_openapi.py --check on every OS.
+apps/api/openapi.json text eol=lf
