@@ -1115,6 +1115,25 @@ class SqlIndexRepository:
                 raise NotFoundError()
             return _version(row, await self._views(session, scope, iid))
 
+    async def list_index_versions(self, scope: Scope, *, offset: int = 0, limit: int = 50) -> list[IndexVersion]:
+        if offset < 0 or not 1 <= limit <= 100:
+            raise ValueError("invalid page")
+        async with read(self._session) as session:
+            rows = (
+                (
+                    await session.execute(
+                        text(
+                            "SELECT * FROM index_versions WHERE tenant_id=:t AND project_id=:p "
+                            "ORDER BY created_at DESC, id DESC OFFSET :o LIMIT :l"
+                        ),
+                        {"t": scope.tenant_id, "p": scope.project_id, "o": offset, "l": limit},
+                    )
+                )
+                .mappings()
+                .all()
+            )
+            return [_version(row, await self._views(session, scope, str(row["id"]))) for row in rows]
+
     async def chunk_embeddings(
         self, scope: Scope, index_version_id: str, chunk_ids: tuple[str, ...]
     ) -> dict[str, tuple[float, ...]]:

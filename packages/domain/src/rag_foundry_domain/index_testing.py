@@ -1,5 +1,6 @@
 """Reusable conformance checks for IndexRepository implementations."""
 
+import asyncio
 import hashlib
 import math
 from collections.abc import Awaitable, Sequence
@@ -190,6 +191,13 @@ class InMemoryIndexRepository:
 
     async def get_index_version(self, scope: Scope, index_version_id: str) -> IndexVersion:
         return self._get(scope, index_version_id)
+
+    async def list_index_versions(self, scope: Scope, *, offset: int = 0, limit: int = 50) -> list[IndexVersion]:
+        if offset < 0 or not 1 <= limit <= 100:
+            raise ValueError("invalid page")
+        own = [v for v in self._versions.values() if (v.tenant_id, v.project_id) == (scope.tenant_id, scope.project_id)]
+        own.sort(key=lambda v: (v.created_at, v.id), reverse=True)
+        return own[offset : offset + limit]
 
     async def chunk_embeddings(
         self, scope: Scope, index_version_id: str, chunk_ids: tuple[str, ...]
@@ -582,7 +590,60 @@ async def check_chunk_embeddings(factory: IndexRepoFactory) -> None:
     await _expect_error(repo.chunk_embeddings(scope, version.id, tuple(str(i) for i in range(101))), "too_many_ids")
 
 
-INDEX_REPOSITORY_CHECKS = (check_index_repository, check_chunk_embeddings)
+async def _expect_value_error(awaitable) -> None:
+    try:
+        await awaitable
+    except ValueError:
+        return
+    raise AssertionError("expected ValueError")
+
+
+async def check_list_index_versions(factory: IndexRepoFactory) -> None:
+    scope_a, other_tenant = make_scope(), make_scope()
+    scope_b = Scope(tenant_id=scope_a.tenant_id, project_id=new_id())
+    docs, view_repo, repo = await factory([scope_a, scope_b, other_tenant])
+    views = {}
+    for i, sc in enumerate((scope_a, scope_b, other_tenant)):
+        doc = await docs.create_document_or_get(sc, make_new_version(f"list-{i}"), display_name="fixture")
+        views[i] = (await view_repo.create_view_or_get(sc, make_new_extraction(doc.version, tag=f"list-{i}"))).view
+    if await repo.list_index_versions(scope_a) != []:
+        raise AssertionError("empty scope must list no versions")
+    created = []
+    for sc, idx in ((scope_a, 0), (scope_b, 1), (other_tenant, 2), (scope_a, 0)):
+        created.append(await repo.create_index_version(sc, make_new_index_version((views[idx].id,))))
+        await asyncio.sleep(0.01)  # distinct created_at across separate transactions
+    first_a, only_b, only_other, second_a = created
+    await repo.add_chunks(scope_a, first_a.id, (make_chunk(views[0].id, 0, (1, 0, 0, 0)),))
+    await repo.mark_ready(scope_a, first_a.id)
+    await repo.mark_failed(scope_a, second_a.id)
+    listed = await repo.list_index_versions(scope_a)
+    if [v.id for v in listed] != [second_a.id, first_a.id]:
+        raise AssertionError("scope must list exactly its own versions, newest first")
+    if [v.id for v in await repo.list_index_versions(scope_b)] != [only_b.id]:
+        raise AssertionError("other project must see only its own version")
+    if [v.id for v in await repo.list_index_versions(other_tenant)] != [only_other.id]:
+        raise AssertionError("other tenant must see only its own version")
+    for v in listed:
+        got = await repo.get_index_version(scope_a, v.id)
+        if (v.state, v.chunk_count, v.extraction_view_ids, v.embedding_key) != (
+            got.state,
+            got.chunk_count,
+            got.extraction_view_ids,
+            got.embedding_key,
+        ):
+            raise AssertionError("listed version must equal get_index_version")
+    if [v.id for v in await repo.list_index_versions(scope_a, limit=1)] != [second_a.id]:
+        raise AssertionError("limit=1 must return the newest version")
+    if [v.id for v in await repo.list_index_versions(scope_a, offset=1, limit=1)] != [first_a.id]:
+        raise AssertionError("offset paging must be stable")
+    if await repo.list_index_versions(scope_a, offset=2) != []:
+        raise AssertionError("offset past the end must be empty")
+    await _expect_value_error(repo.list_index_versions(scope_a, limit=0))
+    await _expect_value_error(repo.list_index_versions(scope_a, limit=101))
+    await _expect_value_error(repo.list_index_versions(scope_a, offset=-1))
+
+
+INDEX_REPOSITORY_CHECKS = (check_index_repository, check_chunk_embeddings, check_list_index_versions)
 
 
 def make_representation(
