@@ -21,7 +21,7 @@ from rag_foundry_sandbox.ports import Sandbox, SandboxHandle
 from rag_foundry_worker.jobs.cron import next_after
 from rag_foundry_worker.jobs.models import JobRecord, JobSpec, JobStatus
 from rag_foundry_worker.jobs.ports import JobContext, JobEngine, JobError, ScopeGuard
-from rag_foundry_worker.jobs.registry import JobRegistry
+from rag_foundry_worker.jobs.registry import JobRegistry, handler_timeout_s, run_handler
 
 _TEMPORAL_ERROR: ModuleNotFoundError | None = None
 try:
@@ -121,7 +121,7 @@ if _TEMPORAL_ERROR is not None:  # Keeps importing the adapter possible without 
 class TemporalJobEngine(JobEngine):
     """Execute registered job handlers as Temporal workflows and activities."""
 
-    capabilities = frozenset()
+    capabilities = frozenset({"handler_timeout"})
 
     def __init__(
         self,
@@ -173,6 +173,9 @@ class TemporalJobEngine(JobEngine):
             "retry": spec.retry.model_dump(),
             "heartbeat_timeout_s": self.lease_timeout_s,
         }
+        timeout_s = handler_timeout_s(self.registry.get(spec.job_type))
+        if timeout_s is not None:
+            request["timeout_s"] = timeout_s
         memo = {
             "job_id": workflow_id,
             "scope": request["scope"],
@@ -276,6 +279,9 @@ class TemporalJobEngine(JobEngine):
         pending = getattr(raw_description, "pending_activities", ()) if raw_description is not None else ()
         default_attempt = 0 if status in (JobStatus.QUEUED, JobStatus.RUNNING) or cancelled_before_start else 1
         attempt = max((getattr(item, "attempt", 0) for item in pending), default=default_attempt)
+        if not pending and status in (JobStatus.SUCCEEDED, JobStatus.FAILED, JobStatus.CANCELLED):
+            # A closed workflow has no pending activity; the history keeps the final attempt number.
+            attempt = max(attempt, await _last_activity_attempt(handle))
         failure = next(
             (last_failure for item in pending if (last_failure := getattr(item, "last_failure", None))), None
         )
@@ -334,6 +340,8 @@ class TemporalJobEngine(JobEngine):
         return record
 
     async def add_schedule(self, scope: Scope, *, job_type: str, cron: str, payload: dict) -> dict:
+        # `timeout_s` is not part of the schedule id. A schedule created before a handler got a timeout keeps its
+        # stored action args (no timeout_s: 1-day backstop, no in-activity timeout) until it is deleted and recreated.
         try:
             first_fire = next_after(cron, self.clock())
         except ValueError:
@@ -358,6 +366,9 @@ class TemporalJobEngine(JobEngine):
             "retry": schedule_spec.retry.model_dump(),
             "heartbeat_timeout_s": self.lease_timeout_s,
         }
+        timeout_s = handler_timeout_s(self.registry.get(job_type))
+        if timeout_s is not None:
+            action_request["timeout_s"] = timeout_s
         try:
             await self.client.create_schedule(
                 schedule_id,
@@ -471,16 +482,18 @@ class TemporalJobEngine(JobEngine):
             handler = self.registry.get(request["job_type"])
             payload = handler.payload_model.model_validate(request["payload"])
 
+            timeout_s = request.get("timeout_s")
+
             async def invoke() -> None:
                 sandbox_spec = getattr(handler, "needs_sandbox", None)
                 if sandbox_spec is None:
-                    await handler.run(context, payload)
+                    await run_handler(handler, context, payload, timeout_s)
                     return
                 if self.sandbox is None:
                     raise JobError("sandbox_not_configured", retryable=False)
                 async with sandbox_run(self.sandbox, f"{run_id}:{attempt}", scope, sandbox_spec) as handle:
                     context.sandbox = handle
-                    await handler.run(context, payload)
+                    await run_handler(handler, context, payload, timeout_s)
 
             child = asyncio.create_task(invoke())
             # Heartbeat for the handler: keeps the lease alive and is how Temporal delivers cancellation.
@@ -599,13 +612,54 @@ async def _terminated_as_cancel(handle: Any) -> tuple[bool, bool]:
     return by_cancel, started
 
 
+async def _last_activity_attempt(handle: Any) -> int:
+    """Highest attempt on an ActivityTaskStarted event in the history (0 when unreadable or none).
+
+    This runs in the client, not in workflow code; reading history (instead of changing the workflow result)
+    keeps the workflow definition unchanged, so running and old workflows stay readable.
+    Source: temporalio.api.history.v1.ActivityTaskStartedEventAttributes.attempt (SDK 1.37.0).
+    """
+    try:
+        history = await handle.fetch_history(event_filter_type=WorkflowHistoryEventFilterType.ALL_EVENT)
+    except Exception:
+        return 0
+    return max(
+        (
+            event.activity_task_started_event_attributes.attempt
+            for event in history.events
+            if event.HasField("activity_task_started_event_attributes")
+        ),
+        default=0,
+    )
+
+
+def _timeout_code(timeout_type: Any) -> str:
+    # temporalio.exceptions.TimeoutType (1.37.0): START_TO_CLOSE=1, SCHEDULE_TO_START=2, SCHEDULE_TO_CLOSE=3,
+    # HEARTBEAT=4. The proto enum temporalio.api.enums.v1.TimeoutType uses the same numbers.
+    try:
+        value = int(timeout_type)
+    except (TypeError, ValueError):
+        return "job_handler_error"
+    if value in (1, 3):
+        return "job_timeout"
+    if value == 4:
+        return "job_lease_lost"
+    return "job_handler_error"
+
+
 def _failure_type(failure: Any) -> str | None:
+    """Always a str or None. Timeout failures map to registered job error codes."""
     if failure is None:
         return None
     error_type = getattr(failure, "type", None)
-    if error_type:
-        return error_type
+    if isinstance(error_type, str):
+        if error_type:
+            return error_type
+    elif error_type is not None:
+        return _timeout_code(error_type)
     has_field = getattr(failure, "HasField", None)
+    if callable(has_field) and has_field("timeout_failure_info"):
+        return _timeout_code(failure.timeout_failure_info.timeout_type)
     if callable(has_field):
         application = failure.application_failure_info if has_field("application_failure_info") else None
     else:

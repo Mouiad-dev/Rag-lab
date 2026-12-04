@@ -397,3 +397,41 @@ def test_attempt_two_is_not_retryable_before_spend(tmp_path):
         assert error.value.retryable is False
 
     asyncio.run(run())
+
+
+def test_handler_declares_two_hour_timeout():
+    assert ScoutJobHandler.timeout_s == 7200
+
+
+def test_hung_scout_run_ends_job_timeout_and_run_is_cancelled(tmp_path):
+    config_path = _write_config(tmp_path, model_profile=None)
+
+    async def run():
+        store = InMemoryScoutStore()
+        fetcher = BlockingFetcher()
+        handler = ScoutJobHandler(lambda _: _runtime(config_path, store=store, fetchers=(fetcher,)))
+        handler.timeout_s = 0.05
+        registry = JobRegistry()
+        registry.register("scout.run", handler)
+        engine = InMemoryJobEngine(registry, AllowScope(), lambda: NOW)
+        once = RetryPolicy(max_attempts=1, backoff_s=0, backoff_factor=1, max_backoff_s=0)
+        queued = await engine.enqueue(_spec().model_copy(update={"retry": once}))
+        stop = asyncio.Event()
+        worker = asyncio.create_task(engine.run_worker(stop))
+        try:
+            record = await engine.get(queued.job_id, SCOPE)
+            for _ in range(300):
+                record = await engine.get(queued.job_id, SCOPE)
+                if record.status is JobStatus.FAILED:
+                    break
+                await asyncio.sleep(0.02)
+            assert record.status is JobStatus.FAILED
+            assert record.last_error_code == "job_timeout"
+            runs = await store.list_runs(SCOPE)
+            assert len(runs) == 1 and runs[0].stop_reason == "cancelled"
+        finally:
+            stop.set()
+            fetcher.release.set()
+            await worker
+
+    asyncio.run(run())

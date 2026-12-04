@@ -587,3 +587,148 @@ def test_ended_map_prunes_old_entries() -> None:
 
     asyncio.run(go())
     assert set(engine._ended) == {"recent", "new"}
+
+
+def _plain_handler(timeout_s=None):
+    class Payload(BaseModel):
+        value: int
+
+    class Handler:
+        payload_model = Payload
+        needs_sandbox = None
+
+        async def run(self, ctx, payload):
+            await asyncio.sleep(3600)
+
+    handler = Handler()
+    if timeout_s is not None:
+        handler.timeout_s = timeout_s
+    return handler
+
+
+def test_request_and_schedule_carry_timeout_only_for_timed_handlers() -> None:
+    if temporal._TEMPORAL_ERROR is not None:
+        pytest.skip("temporalio optional extra is not installed")
+    requests = []
+
+    class Handle:
+        async def describe(self):
+            raise RuntimeError("stop after start")
+
+    class Client:
+        async def start_workflow(self, workflow, request, **kwargs):
+            requests.append(request)
+            return Handle()
+
+        async def create_schedule(self, schedule_id, schedule, **kwargs):
+            requests.append(schedule.action.args[0])
+
+    registry = JobRegistry()
+    registry.register("timed", _plain_handler(12.5))
+    registry.register("plain", _plain_handler())
+    now = datetime(2026, 1, 1, tzinfo=UTC)
+    engine = temporal.TemporalJobEngine(Client(), registry, object(), lambda: now)
+    for index, job_type in enumerate(("timed", "plain")):
+        spec = JobSpec(job_type=job_type, scope=SCOPE, payload={"value": 1}, idempotency_key=f"k{index}", run_at=now)
+        with pytest.raises(JobError):
+            asyncio.run(engine.enqueue(spec))
+        asyncio.run(engine.add_schedule(SCOPE, job_type=job_type, cron="0 * * * *", payload={"value": 1}))
+    start_timed, schedule_timed, start_plain, schedule_plain = requests
+    assert start_timed["timeout_s"] == 12.5 and schedule_timed["timeout_s"] == 12.5
+    assert "timeout_s" not in start_plain and "timeout_s" not in schedule_plain
+
+
+def test_schedule_id_is_unchanged_by_timeout() -> None:
+    if temporal._TEMPORAL_ERROR is not None:
+        pytest.skip("temporalio optional extra is not installed")
+    ids = []
+
+    class Client:
+        async def create_schedule(self, schedule_id, schedule, **kwargs):
+            ids.append(schedule_id)
+
+    for timeout in (None, 99):
+        registry = JobRegistry()
+        registry.register("job", _plain_handler(timeout))
+        engine = temporal.TemporalJobEngine(Client(), registry, object(), lambda: datetime(2026, 1, 1, tzinfo=UTC))
+        asyncio.run(engine.add_schedule(SCOPE, job_type="job", cron="0 * * * *", payload={"value": 1}))
+    assert ids[0] == ids[1]
+
+
+def test_activity_start_to_close_with_and_without_timeout() -> None:
+    if temporal._TEMPORAL_ERROR is not None:
+        pytest.skip("temporalio optional extra is not installed")
+    from rag_foundry_worker.jobs.temporal_workflow import activity_start_to_close
+
+    assert activity_start_to_close({"heartbeat_timeout_s": 17}).total_seconds() == 86400
+    assert activity_start_to_close({"timeout_s": 100, "heartbeat_timeout_s": 17}).total_seconds() == 147
+    assert activity_start_to_close({"timeout_s": 100}).total_seconds() == 160
+
+
+def test_activity_raises_retryable_job_timeout_for_hung_handler(monkeypatch) -> None:
+    if temporal._TEMPORAL_ERROR is not None:
+        pytest.skip("temporalio optional extra is not installed")
+
+    class Guard:
+        async def check(self, scope):
+            return None
+
+    registry = JobRegistry()
+    registry.register("hung", _plain_handler(0.05))
+    engine = temporal.TemporalJobEngine(SimpleNamespace(), registry, Guard(), lambda: datetime.now(UTC))
+    monkeypatch.setattr(temporal.activity, "info", lambda: SimpleNamespace(workflow_run_id="run", attempt=1))
+    monkeypatch.setattr(temporal.activity, "heartbeat", lambda *details: None)
+    request = {
+        "job_id": "job-id",
+        "run_id": "run",
+        "job_type": "hung",
+        "payload": {"value": 1},
+        "scope": {"tenant_id": SCOPE.tenant_id, "project_id": SCOPE.project_id},
+        "timeout_s": 0.05,
+    }
+    with pytest.raises(temporal.ApplicationError) as exc:
+        asyncio.run(engine._run_activity(request))
+    assert exc.value.type == "job_timeout" and exc.value.non_retryable is False
+
+
+def test_failure_type_maps_timeouts_and_is_always_str() -> None:
+    if temporal._TEMPORAL_ERROR is not None:
+        pytest.skip("temporalio optional extra is not installed")
+    from temporalio.api.enums.v1 import TimeoutType as ProtoTimeoutType
+    from temporalio.api.failure.v1 import Failure, TimeoutFailureInfo
+    from temporalio.exceptions import TimeoutError as TemporalTimeoutError
+    from temporalio.exceptions import TimeoutType
+
+    def sdk(kind):
+        return TemporalTimeoutError("t", type=kind, last_heartbeat_details=[])
+
+    assert temporal._failure_type(sdk(TimeoutType.START_TO_CLOSE)) == "job_timeout"
+    assert temporal._failure_type(sdk(TimeoutType.SCHEDULE_TO_CLOSE)) == "job_timeout"
+    assert temporal._failure_type(sdk(TimeoutType.HEARTBEAT)) == "job_lease_lost"
+    assert temporal._failure_type(sdk(TimeoutType.SCHEDULE_TO_START)) == "job_handler_error"
+    start = Failure(timeout_failure_info=TimeoutFailureInfo(timeout_type=ProtoTimeoutType.TIMEOUT_TYPE_START_TO_CLOSE))
+    assert temporal._failure_type(start) == "job_timeout"
+    beat = Failure(timeout_failure_info=TimeoutFailureInfo(timeout_type=ProtoTimeoutType.TIMEOUT_TYPE_HEARTBEAT))
+    assert temporal._failure_type(beat) == "job_lease_lost"
+    for kind in (TimeoutType.START_TO_CLOSE, TimeoutType.HEARTBEAT, TimeoutType.SCHEDULE_TO_START):
+        assert isinstance(temporal._failure_type(sdk(kind)), str)
+
+
+def test_closed_workflow_reports_final_attempt_from_history() -> None:
+    if temporal._TEMPORAL_ERROR is not None:
+        pytest.skip("temporalio optional extra is not installed")
+    from temporalio.api.history.v1 import ActivityTaskStartedEventAttributes, HistoryEvent
+
+    engine = _engine_with_record()
+    handle, _ = _closed_handle("COMPLETED")
+
+    async def fetch_history(**kwargs):
+        events = [
+            HistoryEvent(activity_task_started_event_attributes=ActivityTaskStartedEventAttributes(attempt=attempt))
+            for attempt in (2, 3)
+        ]
+        return SimpleNamespace(events=events)
+
+    handle.fetch_history = fetch_history
+    record = asyncio.run(engine._record_from_handle("workflow", SCOPE, handle))
+    assert record.status.value == "succeeded" and record.attempt == 3

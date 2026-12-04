@@ -212,8 +212,9 @@ asyncio.run(main())
                 record = await engine.get(job_id, scope)
             took = time.monotonic() - killed_at
             assert record.status.value == "succeeded", record.status
-            # A closed workflow has no pending activity, so the record reports attempt 1; ctx.attempt is the truth.
+            # A closed workflow reports its final attempt from the history (P8.6-06 fix), matching ctx.attempt.
             assert attempts == [2]
+            assert record.attempt == 2
             assert list(root.iterdir()) == []
             print(
                 f"OUTCOME crash: status={record.status.value} record_attempt={record.attempt} "

@@ -98,6 +98,7 @@ def _load_model_selection(
 class ScoutJobHandler:
     payload_model = ScoutRunPayload
     needs_sandbox = None
+    timeout_s = 7200  # D3: scout.run is bounded to 2 hours on every engine
 
     def __init__(self, runtime_factory: Callable[[JobContext], Any]) -> None:
         self._runtime_factory = runtime_factory
