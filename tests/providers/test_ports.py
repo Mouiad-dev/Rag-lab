@@ -85,9 +85,7 @@ def test_tool_message_needs_tool_calling_capability() -> None:
 
 
 def test_tool_calls_increase_the_chat_cost_estimate() -> None:
-    profile = make_profile(local=False).model_copy(
-        update={"cost_per_mtok_in": 1, "cost_per_mtok_out": 1}
-    )
+    profile = make_profile(local=False).model_copy(update={"cost_per_mtok_in": 1, "cost_per_mtok_out": 1})
     plain = ChatRequest(messages=MSG, max_output_tokens=1)
     with_tool_call = ChatRequest(
         messages=(

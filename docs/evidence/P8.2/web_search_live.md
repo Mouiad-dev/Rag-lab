@@ -25,3 +25,26 @@ source_hostnames=['www.un.org', 'www.unodc.org']
 What this shows: the minimised query (4 terms, 5 stopwords dropped) went to the real SearXNG adapter and 3 results came
 back from public hosts. It is an adapter check only: no model call, no answer, no grading. R44 with a model and the real
 web adapter together has not been run (the 2026-11-28 R44 model run used an injected fake web, see `agentic_live.md`).
+
+## 2026-12-04 re-run (P8.6): R44 with a model and the real SearXNG adapter (n=1, not an evaluation)
+
+Local Ollama (`gemma4:e4b`, `bge-m3`) plus SearXNG from `docker compose --profile web` (random `SEARXNG_SECRET` in the
+shell only; queries went to public engines; container removed afterwards with `docker compose --profile web rm -sf searxng`).
+
+```bash
+RAG_LIVE_OLLAMA=1 RAG_LIVE_WEB=1 RAG_SEARXNG_URL=http://127.0.0.1:8888 \
+  uv run pytest tests/live/test_web_fallback_live.py tests/live/test_web_search_live.py -m live -v -s -p no:cacheprovider
+```
+
+Result: `2 passed in 48.02s`. R44 end to end (`test_r44_web_fallback_real_searxng_live`), per case (query hash only is logged):
+
+| Case | status | reason | searches | decision | result_count | hostnames |
+|---|---|---|---|---|---|---|
+| public_en | answered | public_web | 1 | sent, 5 terms, dropped stopword 2 | 3 | en.wikipedia.org, www.loc.gov |
+| public_ar | answered | public_web | 1 | sent, 4 terms, dropped stopword 1 | 3 | archive.org, foulabook.com, www.goodreads.com |
+| canary_in_question | answered | public_web | 1 | sent, 5 terms, dropped private_term 1, stopword 2 | 3 | en.wikipedia.org, www.loc.gov |
+
+The canary case sent the same query hash as `public_en` (the private term was dropped before sending). Adapter-only
+test `test_r44_enriched_web_search_live`: sent, 4 terms, stopword 5 dropped, 3 results, hostnames ['www.un.org'].
+Answers were not graded; "answered" is a status. n=1, not an evaluation. This closes "R44 with a model and the real web
+adapter not run".

@@ -33,12 +33,16 @@ _MAX_TRIAGED = 5
 class _CappedFetcher:
     """Lower the per-source item limit so the live run stays small."""
 
-    def __init__(self, inner, cap: int) -> None:
+    def __init__(self, inner, cap: int, error_log: list[str] | None = None) -> None:
         self._inner = inner
         self._cap = cap
+        self._error_log = error_log
 
     async def fetch(self, since, limit):
-        return await self._inner.fetch(since, min(limit, self._cap))
+        batch = await self._inner.fetch(since, min(limit, self._cap))
+        if self._error_log is not None:
+            self._error_log.extend(batch.error_codes)  # the report keeps only the count, so record the codes here
+        return batch
 
 
 def _digest(path: Path) -> str:
@@ -59,7 +63,9 @@ def test_scout_dry_run_live():
     )
     chat, budget, _ledger, _profile = _load_model_selection(_ROOT / "config" / "providers.example.json", config)
     assert chat is not None and budget is not None
-    fetchers = [_CappedFetcher(f, _PER_SOURCE_ITEMS) for f in _make_fetchers(config, lambda: datetime.now(UTC))]
+    error_log: list[str] = []
+    raw_fetchers = _make_fetchers(config, lambda: datetime.now(UTC))
+    fetchers = [_CappedFetcher(f, _PER_SOURCE_ITEMS, error_log) for f in raw_fetchers]
     store = InMemoryScoutStore()
 
     async def run():
@@ -77,6 +83,7 @@ def test_scout_dry_run_live():
 
     report = asyncio.run(run())
     print(f"stop_reason={report.stop_reason} counts={dict(report.counts)}")
+    print(f"fetch_error_codes={error_log}")
     assert report.stop_reason
     assert report.dry_run is True
     fetched_urls = {finding.candidate.source.url for finding in report.findings}

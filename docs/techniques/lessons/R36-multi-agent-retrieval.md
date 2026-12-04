@@ -34,3 +34,5 @@ Sequential specialists only; no parallel fan-out. Name-only conflict matching. A
 ## What validation needs
 
 A tool-calling chat model, then the same labelled questions through R35 single and R36, with per-case calls, tokens, wall time, fan-out, disagreements and answer quality reported separately; a human check that recorded conflicts are real; a decision on keeping the package or moving to the manual pattern.
+
+Live (P8.6, 2026-12-04): a local Ollama tool-calling path exists (`gemma4:e4b`) and R36 ran live on 3 questions: multi answered 3 of 3, single (R35) 2 of 3, 21 vs 12 model calls, 1 disagreement; one run, answers not graded ([evidence](../../evidence/P8.3/tools_live.md)).

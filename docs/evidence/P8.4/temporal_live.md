@@ -82,3 +82,34 @@ made with `docker create`, not by killing a real worker process mid-run.
 Repeat runs on 2026-12-04 after the round-2 changes: 1 run had `test_isolation_properties` fail (the failure output was
 not kept, so the cause is unknown); `test_isolation_properties` alone then passed, and 3 full runs passed
 (3 passed, 1 skipped each). Recorded as an unexplained flake: 1 failure in 6 runs of that test today.
+
+## 2026-12-04 re-run (P8.6): handler_timeout, ops tests, sandbox re-run (n=1, not an evaluation)
+
+Each file ran against a FRESH server (`docker run -d --rm --name rf-temporal-dev -p 127.0.0.1:7233:7233
+temporalio/temporal:1.10.1@sha256:b228dadf9cdb6c7c02a1394b89dd76f827aac9760e458fce42f0899a10141225 server start-dev
+--ip 0.0.0.0 --headless`, 6 s wait, `docker rm -f` after):
+
+```bash
+RAG_TEMPORAL_TESTS=1 RAG_TEMPORAL_ADDRESS=127.0.0.1:7233 uv run --extra temporal pytest tests/worker/jobs/test_temporal_contract.py -v -s -p no:cacheprovider -rs
+RAG_TEMPORAL_TESTS=1 RAG_TEMPORAL_ADDRESS=127.0.0.1:7233 uv run --extra temporal pytest tests/worker/jobs/test_temporal_live_ops.py -v -s -p no:cacheprovider -rs
+```
+
+Schedule list on each fresh server: empty (header only), so there was no scout schedule to delete and the recreate step
+did not apply.
+
+Contract: `1 skipped in 8.26s`. The SKIPPED is the capability-skip report, not a failure. Reason, copied:
+"Temporal contract checks skipped for missing capabilities: check_retry_then_failed: fake_clock; check_recovery_at_least_once:
+owns_leases; check_fresh_heartbeat_not_recovered: owns_leases; check_exhausted_lease_fails: owns_leases;
+check_schedule_fires: engine_driven_schedules; check_schedule_restart_coalesces: engine_driven_schedules;
+check_disabled_schedule_never_fires: engine_driven_schedules; check_schedule_scope_and_impossible_cron: engine_driven_schedules".
+8 checks were skipped for capabilities. `check_handler_timeout` is not in that list, so it ran and did not fail. The test
+does not print a per-check pass count, so the number of passed checks is not recorded.
+
+Ops tests: `2 passed in 83.84s`.
+- `test_schedule_fires_then_disable_stops`: first_fire_s=1.7, calls_at_disable=1, calls_settled=1, calls_final=1, waited_past_boundary_s=58.7
+- `test_killed_worker_job_finishes_on_new_worker_and_reaps`: status=succeeded, record_attempt=2, handler_attempts=[2], recovery_s=15.6, root_empty=True
+
+Docker sandbox re-run (P8.6-10 ACL fix), next to the earlier reap notes (same command as the Docker reap section):
+3 runs, each `3 passed, 1 skipped` (32.43 s, 31.74 s, 34.18 s); skip = symlink test ("bind mounts on Docker Desktop for
+Windows may not preserve symlinks"). `test_isolation_properties` passed 3 of 3, so the earlier unexplained flake did not
+recur in these 3 runs (cause found: Python 3.13 Windows mkdir 0o700 ACL, fixed in P8.6-10).

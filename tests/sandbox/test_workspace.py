@@ -313,7 +313,7 @@ def test_icacls_argv_and_system_dir_path(tmp_path, monkeypatch):
     monkeypatch.setattr(ws_mod, "_system_directory", lambda: FAKE_SYS)
     monkeypatch.setattr(ws_mod, "_current_user_sid", lambda: "S-1-5-21-1-2-3-1001")
     ws, h = make(tmp_path)
-    (argv, kwargs), = calls
+    ((argv, kwargs),) = calls
     assert argv == [
         FAKE_SYS + chr(92) + "icacls.exe",
         str(ws.root / h.sandbox_id),
@@ -338,9 +338,7 @@ def test_relative_path_refused_before_subprocess(monkeypatch):
 
 @pytest.mark.skipif(not WIN, reason="Windows ACL")
 def test_icacls_failure_leaves_nothing(tmp_path, monkeypatch):
-    monkeypatch.setattr(
-        ws_mod.subprocess, "run", lambda argv, **k: subprocess.CompletedProcess(argv, 5, b"", b"")
-    )
+    monkeypatch.setattr(ws_mod.subprocess, "run", lambda argv, **k: subprocess.CompletedProcess(argv, 5, b"", b""))
     ws = RunWorkspace(tmp_path / "root")
     with pytest.raises(SandboxError) as ei:
         run(ws.create("r", SCOPE_A, SandboxSpec()))

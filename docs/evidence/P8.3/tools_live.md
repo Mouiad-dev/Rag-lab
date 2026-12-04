@@ -53,3 +53,43 @@ Both are recorded in `docs/PROGRESS.md` (P8.3-03 and P8.3-05 entries) and are in
 - P8.3-05 Postgres readonly source: `RAGF_TEST_DATABASE_URL=... uv run pytest tests/tools -m db -q -p no:cacheprovider` on the compose testdb: 17 passed (first run 6 failed on an async-connection read-only call, fixed).
 
 Neither run exercised R43, R35, R36 or MCP with a model. The SQLite path of R43 and all of R35/R36/MCP are covered by offline tests only (scripted chat doubles, local fixtures).
+
+## 2026-12-04 re-run (P8.6): local tool-calling path, R36 ran (n=1, not an evaluation)
+
+P8.6-04 added tool calling to the local Ollama chat adapter, so R36 no longer skips. Local Ollama, `gemma4:e4b`, no keys,
+no paid calls.
+
+```bash
+RAG_LIVE_OLLAMA=1 uv run pytest tests/live/test_tools_live.py -m live -v -s -p no:cacheprovider -rs
+```
+
+Summary: `3 passed, 6 warnings in 45.41s` (warnings: LangGraph deprecation of `create_react_agent` in `langgraph_supervisor`).
+Only the tail of the output was captured; the first R43 line (English aggregate) was not kept. Printed lines:
+
+- R43 `ar_aggregate`: status=answered, row_count=1, calls=2, tokens=(580, 54)
+- R43 `join_needed`: status=abstained, reason=sql_spec_invalid, expected abstained, met=True
+- R35 `corpus_and_sql`: status=answered, sources_used=['docs'], failed=['sales|sql_spec_invalid'], calls=5 (SQL spec still invalid; corpus only)
+- R35 `hostile_tool`: status=abstained, reason=unsupported_number, canary_in_trace=False
+- MCP `stdio_price_lookup`: status=answered, sources_used=['prices'], calls=2
+
+R36 single (R35) vs multi (R36), 3 questions:
+
+| Case | single status, calls | multi status, calls, fan_out, disagreements |
+|---|---|---|
+| north total | answered, 5 | answered, 7, 2, 0 |
+| south total | abstained, 5 | answered, 7, 2, 0 |
+| north office opened (reference trap) | answered, 2 | answered, 7, 2, 1 |
+
+Totals: single cases=3, calls=12, input_tokens=4306, output_tokens=564, answered=2; multi cases=3, calls=21,
+input_tokens=6801, output_tokens=554, answered=3, disagreements=1. Answers were not graded, so "answered" is a status, not
+correctness. This is one run on one model: n=1, not an evaluation. The earlier "R36 has no live path" limit above is closed.
+
+### Docker sandbox re-run (P8.6-10 workspace ACL fix)
+
+```bash
+RAG_LIVE_SANDBOX=1 RAG_SANDBOX_IMAGE=python@sha256:191083cdf6c7bda8c76158983163ead5d5cf7b77cf3033e805bb0f5296f51b4b \
+  uv run pytest tests/live/test_sandbox_container_live.py -m live -v -s -p no:cacheprovider
+```
+
+Three runs in a row: each `3 passed, 1 skipped` (32.43 s, 31.74 s, 34.18 s). The skip is the symlink test, reason:
+"bind mounts on Docker Desktop for Windows may not preserve symlinks". `test_isolation_properties` passed 3 of 3.

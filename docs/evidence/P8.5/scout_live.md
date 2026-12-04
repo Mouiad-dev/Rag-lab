@@ -33,3 +33,23 @@ RAG_LIVE_SCOUT=1 uv run pytest tests/live/test_scout_live.py -m live -v -s -p no
 ```
 
 Needs Ollama running with `gemma4:e4b`. `GITHUB_TOKEN` is optional (higher GitHub search limit).
+
+## 2026-12-04 re-run (P8.6): off_topic outcome, fetch error codes printed (n=1, not an evaluation)
+
+The test now also prints the fetch error codes (recorded by wrapping the fetchers, because the report keeps only the count).
+
+```bash
+RAG_LIVE_SCOUT=1 uv run pytest tests/live/test_scout_live.py -m live -v -s -p no:cacheprovider
+```
+
+Result: `1 passed in 48.37s`. Printed:
+
+```
+stop_reason=cap_triaged counts={'fetched': 13, 'findings': 13, 'triaged': 5, 'proposals': 4, 'duplicates': 0, 'off_topic': 1, 'errors': 0, 'near_dup_done': 0, 'near_dup_skipped': 1, 'keyword_digest': 0}
+fetch_error_codes=[]
+```
+
+Counts: fetched 13, triaged 5, off_topic 1, proposals 4. `triage_invalid` is not in the report counts, so it is not
+recorded. No fetch errors, so 13 (below the 20 cap) is what the sources returned, not an error effect. This run made
+4 proposals (the earlier run made 0), so the proposal path ran live once; quality of the proposals was not judged.
+n=1, not an evaluation.

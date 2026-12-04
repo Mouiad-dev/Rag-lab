@@ -23,4 +23,4 @@ Local live run with an injected fake web adapter (one run, `gemma4:e4b`, [eviden
 
 The owner must run the real adapter live. Validate privacy minimisation against sensitive names, digits and identifiers; measure relevance grading and hostile-result rejection with labelled results; exercise freshness conflicts, checkpoint recovery and search-cost accounting; and test a saved snapshot path before claiming repeatability.
 
-
+Real adapter (P8.6, 2026-12-04): one run with local `gemma4:e4b` and a real SearXNG: 3 of 3 cases (EN, AR, canary) sent 1 minimised query and answered labelled `public_web`; answers not graded ([evidence](../../evidence/P8.2/web_search_live.md)).
