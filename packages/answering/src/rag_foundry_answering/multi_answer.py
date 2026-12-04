@@ -45,6 +45,7 @@ class SourceEvidence(_Frozen):
 class SourceFailure(_Frozen):
     source_id: str
     code: str
+    approval_id: str | None = None  # opaque approval request id only, never arguments
 
 
 class MultiSourceAnswer(_Frozen):
@@ -55,3 +56,4 @@ class MultiSourceAnswer(_Frozen):
     sources_used: tuple[str, ...]
     sources_failed: tuple[SourceFailure, ...]
     warnings: tuple[str, ...]
+    approvals: tuple[str, ...] = ()  # approval request ids that block the run (ids only)
