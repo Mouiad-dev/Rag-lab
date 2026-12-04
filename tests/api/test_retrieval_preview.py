@@ -522,7 +522,10 @@ def test_concurrent_rerank_previews_one_is_429(make_env, tmp_path, monkeypatch):
     class Slow(FakeReranker):
         async def rerank(self, query, documents, *, top_n=None):
             entered.set()
-            while not release.is_set():
+            # Bounded wait: if the gate were missing, the second request would block here, so cap it.
+            for _ in range(500):
+                if release.is_set():
+                    break
                 await asyncio.sleep(0.01)
             return await super().rerank(query, documents, top_n=top_n)
 
