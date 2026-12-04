@@ -14,6 +14,7 @@ from rag_foundry_storage.sql._tx import write
 from rag_foundry_storage.sql.extraction_repository import SqlExtractionRepository
 from rag_foundry_storage.sql.index_repository import SqlIndexRepository
 from rag_foundry_storage.sql.models import Project, Tenant
+from rag_foundry_storage.sql.pipeline_repository import SqlPipelineRepository
 from rag_foundry_storage.sql.prompt_store import SqlPromptTemplateStore
 from rag_foundry_storage.sql.repository import SqlDocumentRepository
 from rag_foundry_storage.sql.settings_repository import SqlSettingsOverrideRepository
@@ -50,6 +51,7 @@ class SqlUnitOfWork:
             "indexes": SqlIndexRepository(self._session),
             "prompts": SqlPromptTemplateStore(self._session),
             "settings": SqlSettingsOverrideRepository(self._session),
+            "pipelines": SqlPipelineRepository(self._session),
         }
         return self
 
@@ -78,6 +80,10 @@ class SqlUnitOfWork:
     @property
     def settings(self):
         return self._repo("settings")
+
+    @property
+    def pipelines(self):
+        return self._repo("pipelines")
 
     async def commit(self) -> None:
         self._check_owner()
