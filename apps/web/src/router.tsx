@@ -6,21 +6,11 @@ import {
   redirect,
   type RouterHistory,
 } from "@tanstack/react-router";
-import { useTranslation } from "react-i18next";
 import { apiClient, type ApiClient } from "./api/client.ts";
+import ChunkingPage from "./chunking/ChunkingPage.tsx";
 import Shell from "./components/Shell.tsx";
 import DocumentsPage from "./documents/DocumentsPage.tsx";
 import VersionPage from "./documents/VersionPage.tsx";
-
-function ChunkingPlaceholder() {
-  const { t } = useTranslation();
-  return (
-    <section>
-      <h2>{t("chunking.title")}</h2>
-      <p>{t("chunking.planned")}</p>
-    </section>
-  );
-}
 
 export interface AppRouterOptions {
   client?: ApiClient;
@@ -71,7 +61,20 @@ export function createAppRouter({
   const chunkingRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: "/chunking",
-    component: ChunkingPlaceholder,
+    validateSearch: (
+      search: Record<string, unknown>,
+    ): { documentId?: string; versionId?: string; viewId?: string } => {
+      const out: { documentId?: string; versionId?: string; viewId?: string } = {};
+      if (typeof search.documentId === "string") out.documentId = search.documentId;
+      if (typeof search.versionId === "string") out.versionId = search.versionId;
+      if (typeof search.viewId === "string") out.viewId = search.viewId;
+      return out;
+    },
+    component: function ChunkingRoute() {
+      const search = chunkingRoute.useSearch();
+      const key = `${search.documentId ?? ""}|${search.versionId ?? ""}|${search.viewId ?? ""}`;
+      return <ChunkingPage key={key} client={client} initial={search} />;
+    },
   });
   const routeTree = rootRoute.addChildren([
     indexRoute,
