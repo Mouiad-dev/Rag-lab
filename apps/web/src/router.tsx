@@ -11,6 +11,7 @@ import ChunkingPage from "./chunking/ChunkingPage.tsx";
 import Shell from "./components/Shell.tsx";
 import DocumentsPage from "./documents/DocumentsPage.tsx";
 import VersionPage from "./documents/VersionPage.tsx";
+import PipelinesPage from "./pipelines/PipelinesPage.tsx";
 import SettingsPage from "./settings/SettingsPage.tsx";
 
 export interface AppRouterOptions {
@@ -82,12 +83,35 @@ export function createAppRouter({
     path: "/settings",
     component: () => <SettingsPage client={client} />,
   });
+  const pipelinesRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/pipelines",
+    validateSearch: (search: Record<string, unknown>): { pipelineId?: string } =>
+      typeof search.pipelineId === "string" && search.pipelineId !== ""
+        ? { pipelineId: search.pipelineId }
+        : {},
+    component: function PipelinesRoute() {
+      const search = pipelinesRoute.useSearch();
+      const navigate = pipelinesRoute.useNavigate();
+      return (
+        <PipelinesPage
+          key={search.pipelineId ?? ""}
+          client={client}
+          pipelineId={search.pipelineId}
+          onOpen={(id) => {
+            void navigate({ search: id === undefined ? {} : { pipelineId: id } });
+          }}
+        />
+      );
+    },
+  });
   const routeTree = rootRoute.addChildren([
     indexRoute,
     documentsRoute,
     versionRoute,
     chunkingRoute,
     settingsRoute,
+    pipelinesRoute,
   ]);
   return createRouter({ routeTree, ...(history ? { history } : {}) });
 }
