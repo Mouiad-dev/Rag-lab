@@ -22,6 +22,7 @@ members = [
     "rag-foundry-evaluation",
     "rag-foundry-indexing",
     "rag-foundry-ingestion",
+    "rag-foundry-jobs",
     "rag-foundry-providers",
     "rag-foundry-sandbox",
     "rag-foundry-scout",
@@ -45,6 +46,7 @@ dev = [
     { name = "rag-foundry-evaluation", editable = "packages/evaluation" },
     { name = "rag-foundry-indexing", editable = "packages/indexing" },
     { name = "rag-foundry-ingestion", extras = ["html", "pdf"], editable = "packages/ingestion" },
+    { name = "rag-foundry-jobs", editable = "packages/jobs" },
     { name = "rag-foundry-providers", extras = ["ollama"], editable = "packages/providers" },
     { name = "rag-foundry-sandbox", editable = "packages/sandbox" },
     { name = "rag-foundry-scout", editable = "packages/scout" },
@@ -2086,6 +2088,23 @@ requires-dist = [
 provides-extras = ["html", "pdf"]
 
 [[package]]
+name = "rag-foundry-jobs"
+version = "0.0.0"
+source = { editable = "packages/jobs" }
+dependencies = [
+    { name = "pydantic" },
+    { name = "rag-foundry-domain" },
+    { name = "rag-foundry-sandbox" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "pydantic", specifier = ">=2.14.2" },
+    { name = "rag-foundry-domain", editable = "packages/domain" },
+    { name = "rag-foundry-sandbox", editable = "packages/sandbox" },
+]
+
+[[package]]
 name = "rag-foundry-providers"
 version = "0.0.0"
 source = { editable = "packages/providers" }
@@ -2194,6 +2213,7 @@ dependencies = [
 sql = [
     { name = "alembic" },
     { name = "psycopg", extra = ["binary"] },
+    { name = "rag-foundry-jobs" },
     { name = "rag-foundry-scout" },
     { name = "sqlalchemy", extra = ["asyncio"] },
 ]
@@ -2203,6 +2223,7 @@ requires-dist = [
     { name = "alembic", marker = "extra == 'sql'", specifier = "==1.20.0" },
     { name = "psycopg", extras = ["binary"], marker = "extra == 'sql'", specifier = "==3.3.6" },
     { name = "rag-foundry-domain", editable = "packages/domain" },
+    { name = "rag-foundry-jobs", marker = "extra == 'sql'", editable = "packages/jobs" },
     { name = "rag-foundry-scout", marker = "extra == 'sql'", editable = "packages/scout" },
     { name = "sqlalchemy", extras = ["asyncio"], marker = "extra == 'sql'", specifier = "==2.1.6" },
 ]
@@ -2258,6 +2279,7 @@ dependencies = [
     { name = "rag-foundry-domain" },
     { name = "rag-foundry-indexing" },
     { name = "rag-foundry-ingestion", extra = ["html", "pdf"] },
+    { name = "rag-foundry-jobs" },
     { name = "rag-foundry-providers", extra = ["ollama"] },
     { name = "rag-foundry-scout" },
     { name = "rag-foundry-storage", extra = ["sql"] },
@@ -2277,6 +2299,7 @@ requires-dist = [
     { name = "rag-foundry-domain", editable = "packages/domain" },
     { name = "rag-foundry-indexing", editable = "packages/indexing" },
     { name = "rag-foundry-ingestion", extras = ["pdf", "html"], editable = "packages/ingestion" },
+    { name = "rag-foundry-jobs", editable = "packages/jobs" },
     { name = "rag-foundry-providers", extras = ["ollama"], editable = "packages/providers" },
     { name = "rag-foundry-scout", editable = "packages/scout" },
     { name = "rag-foundry-storage", extras = ["sql"], editable = "packages/storage" },

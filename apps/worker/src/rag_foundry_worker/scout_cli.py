@@ -12,6 +12,7 @@ from pathlib import Path
 from pydantic import ValidationError
 from rag_foundry_core.settings import load_settings
 from rag_foundry_domain import LOCAL_DEV_SCOPE
+from rag_foundry_jobs.ports import JobError
 from rag_foundry_providers.budget import BudgetedChatModel, RunBudget
 from rag_foundry_providers.capabilities import Capabilities
 from rag_foundry_providers.fake import ScriptedStructuredChat, fake_chat_profile
@@ -29,7 +30,6 @@ from rag_foundry_techniques.errors import CatalogueError
 from sqlalchemy.exc import OperationalError
 
 from rag_foundry_worker.catalogue_path import resolve_catalogue_path
-from rag_foundry_worker.jobs.ports import JobError
 
 
 def _repo_root() -> Path:

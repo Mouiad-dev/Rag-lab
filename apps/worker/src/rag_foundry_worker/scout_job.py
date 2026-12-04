@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict, StrictBool
+from rag_foundry_jobs.ports import JobContext, JobError
 from rag_foundry_providers.budget import RunBudget
 from rag_foundry_providers.capabilities import Capability
 from rag_foundry_providers.config import load_providers_config
@@ -21,8 +22,6 @@ from rag_foundry_scout.pipeline import run_scout
 from rag_foundry_scout.ports import Fetcher, ScoutStoreError
 from rag_foundry_storage.sql.scout_store import SqlScoutStore
 from rag_foundry_techniques.catalogue import Catalogue
-
-from rag_foundry_worker.jobs.ports import JobContext, JobError
 
 
 class ScoutRunPayload(BaseModel):

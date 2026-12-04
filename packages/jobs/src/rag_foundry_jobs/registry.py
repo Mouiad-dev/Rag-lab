@@ -8,7 +8,7 @@ from typing import Any
 
 from pydantic import BaseModel, ValidationError
 
-from rag_foundry_worker.jobs.ports import JobContext, JobError, JobHandler
+from rag_foundry_jobs.ports import JobContext, JobError, JobHandler
 
 _SECRET_PARTS = ("key", "token", "secret", "password", "auth", "cookie", "bearer", "dsn")
 

@@ -7,7 +7,7 @@ from pydantic import BaseModel
 from rag_foundry_domain.documents import Scope
 from rag_foundry_sandbox.ports import SandboxHandle, SandboxSpec
 
-from rag_foundry_worker.jobs.models import JobRecord, JobSpec
+from rag_foundry_jobs.models import JobRecord, JobSpec
 
 
 class JobError(Exception):

@@ -8,10 +8,10 @@ from types import SimpleNamespace
 import pytest
 from pydantic import BaseModel
 from rag_foundry_domain.documents import Scope
+from rag_foundry_jobs.models import JobSpec, RetryPolicy
+from rag_foundry_jobs.ports import JobError
+from rag_foundry_jobs.registry import JobRegistry
 from rag_foundry_worker.jobs import temporal
-from rag_foundry_worker.jobs.models import JobSpec, RetryPolicy
-from rag_foundry_worker.jobs.ports import JobError
-from rag_foundry_worker.jobs.registry import JobRegistry
 
 SCOPE = Scope(
     tenant_id="7f3c2b1e-5d4a-4c8b-9e6f-1a2b3c4d5e6f",

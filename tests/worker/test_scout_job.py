@@ -6,6 +6,9 @@ from pathlib import Path
 
 import pytest
 from rag_foundry_domain.documents import Scope
+from rag_foundry_jobs.models import JobSpec, JobStatus, RetryPolicy
+from rag_foundry_jobs.ports import JobError
+from rag_foundry_jobs.registry import JobRegistry
 from rag_foundry_providers.budget import BudgetedChatModel, RunBudget
 from rag_foundry_providers.capabilities import Capabilities
 from rag_foundry_providers.config import Endpoint, ProvidersConfig
@@ -18,9 +21,6 @@ from rag_foundry_scout.models import Candidate, SourceRef
 from rag_foundry_scout.ports import ScoutStoreError
 from rag_foundry_techniques.catalogue import Catalogue
 from rag_foundry_worker.jobs.memory import InMemoryJobEngine
-from rag_foundry_worker.jobs.models import JobSpec, JobStatus, RetryPolicy
-from rag_foundry_worker.jobs.ports import JobError
-from rag_foundry_worker.jobs.registry import JobRegistry
 from rag_foundry_worker.scout_job import (
     FEED_MIN_REQUEST_INTERVAL_SECONDS,
     ScoutJobHandler,

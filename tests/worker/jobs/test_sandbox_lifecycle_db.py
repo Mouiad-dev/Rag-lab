@@ -12,10 +12,10 @@ from pathlib import Path
 import pytest
 from pydantic import BaseModel, SecretStr
 from rag_foundry_domain.documents import Scope
+from rag_foundry_jobs.ports import JobContext
+from rag_foundry_jobs.registry import JobRegistry
 from rag_foundry_sandbox import CredentialBroker, FakeSandbox, SandboxSpec
-from rag_foundry_worker.jobs.ports import JobContext
 from rag_foundry_worker.jobs.postgres import PostgresJobEngine, SqlScopeGuard
-from rag_foundry_worker.jobs.registry import JobRegistry
 
 _URL = os.environ.get("RAGF_TEST_DATABASE_URL")
 pytestmark = [pytest.mark.db, pytest.mark.skipif(not _URL, reason="RAGF_TEST_DATABASE_URL is not set")]
@@ -60,10 +60,10 @@ def test_take_expired_does_not_transition_ids_not_reaped():
 
 
 async def _take_expired_does_not_transition_ids_not_reaped():
+    from rag_foundry_jobs.models import JobSpec, JobStatus, RetryPolicy
     from rag_foundry_storage.sql.database import create_database
     from rag_foundry_storage.sql.job_store import SqlJobStore
     from rag_foundry_storage.sql.uow import ensure_local_scope
-    from rag_foundry_worker.jobs.models import JobSpec, JobStatus, RetryPolicy
 
     db = create_database(SecretStr(_URL))
     scope = Scope(tenant_id=str(uuid.uuid4()), project_id=str(uuid.uuid4()))
@@ -123,9 +123,9 @@ sys.path[:0] = {
 from pydantic import BaseModel
 from rag_foundry_domain.documents import Scope
 from rag_foundry_sandbox import SandboxSpec
-from rag_foundry_worker.jobs.models import JobSpec, RetryPolicy
+from rag_foundry_jobs.models import JobSpec, RetryPolicy
 from rag_foundry_worker.jobs.postgres import PostgresJobEngine, SqlScopeGuard
-from rag_foundry_worker.jobs.registry import JobRegistry
+from rag_foundry_jobs.registry import JobRegistry
 from rag_foundry_storage.sql.database import create_database
 from rag_foundry_storage.sql.job_store import SqlJobStore
 from rag_foundry_storage.sql.uow import ensure_local_scope

@@ -8,10 +8,10 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from pydantic import BaseModel, ConfigDict
 from rag_foundry_domain.documents import Scope
-from rag_foundry_worker.jobs.models import JobRecord, JobSpec, JobStatus, RetryPolicy
-from rag_foundry_worker.jobs.ports import JobContext, JobError
+from rag_foundry_jobs.models import JobRecord, JobSpec, JobStatus, RetryPolicy
+from rag_foundry_jobs.ports import JobContext, JobError
+from rag_foundry_jobs.registry import JobRegistry
 from rag_foundry_worker.jobs.postgres import PostgresJobEngine, _Context
-from rag_foundry_worker.jobs.registry import JobRegistry
 
 _SCOPE = Scope(
     tenant_id="7f3c2b1e-5d4a-4c8b-9e6f-1a2b3c4d5e6f",

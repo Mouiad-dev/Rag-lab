@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from rag_foundry_worker.jobs.ports import JobError
+from rag_foundry_jobs.ports import JobError
 
 
 def resolve_catalogue_path(configured: Path | None) -> Path:

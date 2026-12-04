@@ -54,7 +54,7 @@ def test_schedule_fires_then_disable_stops() -> None:
 
 
 async def _schedule_fires_then_disable_stops(address: str) -> None:
-    from rag_foundry_worker.jobs.registry import JobRegistry
+    from rag_foundry_jobs.registry import JobRegistry
 
     calls: list[str] = []
     fired = asyncio.Event()
@@ -120,7 +120,7 @@ def test_killed_worker_job_finishes_on_new_worker_and_reaps(tmp_path) -> None:
 
 
 async def _killed_worker_job_finishes_on_new_worker_and_reaps(address: str, tmp_path: Path) -> None:
-    from rag_foundry_worker.jobs.registry import JobRegistry
+    from rag_foundry_jobs.registry import JobRegistry
 
     repo = Path(__file__).resolve().parents[3]
     root = tmp_path / "sandbox-root"
@@ -142,8 +142,8 @@ sys.path[:0] = {paths!r}
 from pydantic import BaseModel
 from rag_foundry_domain.documents import Scope
 from rag_foundry_sandbox import CredentialBroker, FakeSandbox, SandboxSpec
-from rag_foundry_worker.jobs.models import JobSpec, RetryPolicy
-from rag_foundry_worker.jobs.registry import JobRegistry
+from rag_foundry_jobs.models import JobSpec, RetryPolicy
+from rag_foundry_jobs.registry import JobRegistry
 from rag_foundry_worker.jobs.temporal import create_temporal_engine
 class Payload(BaseModel): value: str
 class Guard:

@@ -16,10 +16,12 @@ sql = [
     "alembic==1.20.0",
     "psycopg[binary]==3.3.6",
     "rag-foundry-scout",  # SqlScoutStore implements the ScoutStore port
+    "rag-foundry-jobs",
 ]
 
 [tool.uv.sources]
 rag-foundry-domain = { workspace = true }
+rag-foundry-jobs = { workspace = true }
 rag-foundry-scout = { workspace = true }
 
 [tool.hatch.build.targets.wheel]

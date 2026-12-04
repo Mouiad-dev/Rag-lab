@@ -10,12 +10,12 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from pydantic import BaseModel, SecretStr
 from rag_foundry_domain.documents import Scope
+from rag_foundry_jobs.models import JobSpec, JobStatus, RetryPolicy
+from rag_foundry_jobs.ports import JobContext, JobError
+from rag_foundry_jobs.registry import JobRegistry
 from rag_foundry_sandbox import CredentialBroker, FakeSandbox
 from rag_foundry_worker.jobs.contract import JOB_ENGINE_CHECKS, CapabilityMissing, _Clock
-from rag_foundry_worker.jobs.models import JobSpec, JobStatus, RetryPolicy
-from rag_foundry_worker.jobs.ports import JobContext, JobError
 from rag_foundry_worker.jobs.postgres import PostgresJobEngine, SqlScopeGuard
-from rag_foundry_worker.jobs.registry import JobRegistry
 from sqlalchemy import text
 
 _URL = os.environ.get("RAGF_TEST_DATABASE_URL")

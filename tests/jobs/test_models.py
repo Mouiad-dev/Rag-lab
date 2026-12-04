@@ -3,7 +3,7 @@ from datetime import UTC, datetime
 import pytest
 from pydantic import ValidationError
 from rag_foundry_domain.documents import Scope
-from rag_foundry_worker.jobs.models import MAX_PAYLOAD_BYTES, JobSpec, RetryPolicy
+from rag_foundry_jobs.models import MAX_PAYLOAD_BYTES, JobSpec, RetryPolicy
 
 SCOPE = Scope(
     tenant_id="7f3c2b1e-5d4a-4c8b-9e6f-1a2b3c4d5e6f",

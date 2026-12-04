@@ -25,6 +25,7 @@ COPY packages/scout/pyproject.toml packages/scout/pyproject.toml
 COPY packages/workflows/pyproject.toml packages/workflows/pyproject.toml
 COPY packages/evaluation/pyproject.toml packages/evaluation/pyproject.toml
 COPY packages/sandbox/pyproject.toml packages/sandbox/pyproject.toml
+COPY packages/jobs/pyproject.toml packages/jobs/pyproject.toml
 COPY packages/tools/pyproject.toml packages/tools/pyproject.toml
 COPY apps/api/pyproject.toml apps/api/pyproject.toml
 COPY apps/worker/pyproject.toml apps/worker/pyproject.toml

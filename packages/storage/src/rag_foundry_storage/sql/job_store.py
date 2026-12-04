@@ -11,8 +11,8 @@ from typing import Any
 from pydantic import ValidationError
 from rag_foundry_domain.documents import Scope
 from rag_foundry_domain.errors import StoreError
-from rag_foundry_worker.jobs.models import JobRecord, JobSpec, JobStatus, RetryPolicy
-from rag_foundry_worker.jobs.ports import JobError
+from rag_foundry_jobs.models import JobRecord, JobSpec, JobStatus, RetryPolicy
+from rag_foundry_jobs.ports import JobError
 from sqlalchemy import text
 from sqlalchemy.exc import DataError, IntegrityError, InterfaceError, OperationalError
 

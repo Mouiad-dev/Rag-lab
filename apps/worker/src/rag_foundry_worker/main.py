@@ -16,6 +16,8 @@ from typing import Any
 
 from rag_foundry_core.settings import Settings, load_settings
 from rag_foundry_domain import LOCAL_DEV_SCOPE
+from rag_foundry_jobs.ports import JobError
+from rag_foundry_jobs.registry import JobRegistry
 from rag_foundry_scout.config import ScoutConfig, load_scout_config
 from rag_foundry_storage.sql.database import Database, open_database, run_db_main
 from rag_foundry_storage.sql.job_store import SqlJobStore
@@ -23,9 +25,7 @@ from rag_foundry_techniques.catalogue import load_catalogue
 from sqlalchemy.exc import OperationalError
 
 from rag_foundry_worker.catalogue_path import resolve_catalogue_path
-from rag_foundry_worker.jobs.ports import JobError
 from rag_foundry_worker.jobs.postgres import PostgresJobEngine, SqlScopeGuard
-from rag_foundry_worker.jobs.registry import JobRegistry
 from rag_foundry_worker.scout_job import ScoutJobHandler, ScoutJobRuntime
 from rag_foundry_worker.scout_schedule import ensure_scout_schedule
 

@@ -5,8 +5,8 @@ from datetime import UTC, datetime
 import pytest
 from rag_foundry_core.settings import Settings, load_settings
 from rag_foundry_domain import LOCAL_DEV_SCOPE
-from rag_foundry_worker.jobs.ports import JobError
-from rag_foundry_worker.jobs.registry import JobRegistry
+from rag_foundry_jobs.ports import JobError
+from rag_foundry_jobs.registry import JobRegistry
 from rag_foundry_worker.jobs.temporal import TemporalJobEngine
 from rag_foundry_worker.scout_job import ScoutRunPayload
 from rag_foundry_worker.scout_schedule import ensure_scout_schedule

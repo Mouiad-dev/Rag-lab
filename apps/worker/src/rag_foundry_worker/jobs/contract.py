@@ -11,11 +11,10 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict
 from rag_foundry_domain.documents import Scope
+from rag_foundry_jobs.models import JobSpec, JobStatus, RetryPolicy
+from rag_foundry_jobs.ports import JobContext, JobEngine, JobError, ScopeGuard
+from rag_foundry_jobs.registry import JobRegistry
 from rag_foundry_sandbox.ports import SandboxSpec
-
-from rag_foundry_worker.jobs.models import JobSpec, JobStatus, RetryPolicy
-from rag_foundry_worker.jobs.ports import JobContext, JobEngine, JobError, ScopeGuard
-from rag_foundry_worker.jobs.registry import JobRegistry
 
 
 class _Payload(BaseModel):

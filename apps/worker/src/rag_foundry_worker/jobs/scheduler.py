@@ -4,8 +4,9 @@ from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+from rag_foundry_jobs.ports import JobError
+
 from rag_foundry_worker.jobs.cron import next_after
-from rag_foundry_worker.jobs.ports import JobError
 
 
 class Scheduler:

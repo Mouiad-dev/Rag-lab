@@ -6,9 +6,9 @@ from datetime import UTC, datetime
 from typing import Any
 
 from rag_foundry_domain import Scope
+from rag_foundry_jobs.ports import JobError
 
 from rag_foundry_worker.jobs.cron import CronInvalid, next_after
-from rag_foundry_worker.jobs.ports import JobError
 
 
 async def ensure_scout_schedule(engine_kind: str, store_or_engine: Any, scope: Scope, cron: str) -> dict:

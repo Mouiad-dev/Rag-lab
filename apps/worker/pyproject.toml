@@ -15,6 +15,7 @@ dependencies = [
     "rag-foundry-ingestion[pdf,html]",
     "rag-foundry-providers[ollama]",
     "rag-foundry-storage[sql]",
+    "rag-foundry-jobs",
     "rag-foundry-scout",
     "rag-foundry-techniques",
 ]
@@ -36,6 +37,7 @@ rag-foundry-core = { workspace = true }
 rag-foundry-answering = { workspace = true }
 rag-foundry-chunking = { workspace = true }
 rag-foundry-domain = { workspace = true }
+rag-foundry-jobs = { workspace = true }
 rag-foundry-indexing = { workspace = true }
 rag-foundry-ingestion = { workspace = true }
 rag-foundry-providers = { workspace = true }
