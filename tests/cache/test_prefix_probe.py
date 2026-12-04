@@ -58,7 +58,7 @@ class FakeChat:
                 self.clock.now += 0.010  # time passes before every chunk, empty or not
             yield ChatChunk(delta=delta)
         if self.usage_on_stream:
-            yield ChatChunk(delta="", usage=self._usage(Operation.CHAT_STREAM))
+            yield ChatChunk(delta="", usage=self._usage(Operation.CHAT_STREAM), finish_reason="stop")
 
 
 def _run(chat, clock=None, **overrides):

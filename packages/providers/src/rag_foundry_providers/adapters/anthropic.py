@@ -514,7 +514,7 @@ class AnthropicChatModel:
                 raise self._bad()
             billed = self._try_usage(usage_raw, Operation.CHAT_STREAM, start)
             try:
-                self._finish(stop_reason)
+                finish = self._finish(stop_reason)
             except ProviderCallError as exc:
                 exc.usage = billed  # a billed 200 that still failed (refusal and so on)
                 raise
@@ -526,4 +526,4 @@ class AnthropicChatModel:
                 await response.aclose()
             if client is not None:
                 await client.aclose()
-        yield ChatChunk(delta="", usage=usage)
+        yield ChatChunk(delta="", usage=usage, finish_reason=finish)

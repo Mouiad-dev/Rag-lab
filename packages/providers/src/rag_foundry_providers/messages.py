@@ -60,6 +60,13 @@ class ChatResult(_Frozen):
 class ChatChunk(_Frozen):
     delta: str
     usage: Usage | None = None
+    finish_reason: Literal["stop", "length", "tool_calls"] | None = None
+
+    @model_validator(mode="after")
+    def _final_chunk_complete(self) -> Self:
+        if (self.usage is None) != (self.finish_reason is None):
+            raise ValueError("finish_reason is set if and only if usage is set (final chunk)")
+        return self
 
 
 class TokenLogprob(_Frozen):

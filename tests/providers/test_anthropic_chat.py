@@ -854,3 +854,11 @@ def test_budget_guard_refuses_over_cap_before_http() -> None:
     assert calls == []
     run(chat.complete(small))
     assert len(calls) == 1
+
+
+@pytest.mark.parametrize(("stop", "finish"), [("end_turn", "stop"), ("max_tokens", "length")])
+def test_stream_final_chunk_carries_finish_reason(stop, finish) -> None:
+    model = _model(lambda r: httpx.Response(200, content=_sse(*_stream_events(stop=stop))))
+    chunks = run(_drain(model, _req()))
+    assert chunks[-1].finish_reason == finish
+    assert all(c.finish_reason is None for c in chunks[:-1])

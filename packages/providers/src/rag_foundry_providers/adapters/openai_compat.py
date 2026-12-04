@@ -467,7 +467,7 @@ class OpenAICompatibleChatModel:
             try:
                 if forbidden:
                     raise self._bad()
-                self._finish(finish_raw)
+                finish = self._finish(finish_raw)
             except ProviderCallError as exc:
                 exc.usage = billed  # a billed 200 that still failed
                 raise
@@ -477,4 +477,4 @@ class OpenAICompatibleChatModel:
                 await response.aclose()
             if client is not None:
                 await client.aclose()
-        yield ChatChunk(delta="", usage=usage)
+        yield ChatChunk(delta="", usage=usage, finish_reason=finish)

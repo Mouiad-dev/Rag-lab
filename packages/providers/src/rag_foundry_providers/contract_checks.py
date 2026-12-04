@@ -114,6 +114,9 @@ async def check_chat_stream(model: Any) -> None:
     if with_usage != [len(chunks) - 1]:
         _fail(f"exactly one chunk, the last, must carry usage; usage chunk indices: {with_usage}")
     _check_usage(chunks[-1].usage, model.profile, Operation.CHAT_STREAM)
+    with_finish = [i for i, c in enumerate(chunks) if c.finish_reason is not None]
+    if with_finish != [len(chunks) - 1]:
+        _fail(f"exactly one chunk, the last, must carry finish_reason; indices: {with_finish}")
     joined = "".join(c.delta for c in chunks)
     if not joined:
         _fail("concatenated stream text is empty")

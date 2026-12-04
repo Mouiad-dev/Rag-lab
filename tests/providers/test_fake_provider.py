@@ -202,3 +202,14 @@ def test_rerank_order_ties_and_top_n() -> None:
         run(reranker.rerank("red fox", docs, top_n=-1))
     assert result.usage.input_tokens == 2 + sum(len(d.split()) for d in docs)
     assert run(reranker.rerank("x", [])).items == ()
+
+
+def test_fake_stream_finish_reason_configurable() -> None:
+    request = req("hi there")
+
+    async def last(model):
+        return [c async for c in model.stream(request)][-1]
+
+    assert asyncio.run(last(FakeChatModel(fake_chat_profile()))).finish_reason == "stop"
+    cut = FakeChatModel(fake_chat_profile(), stream_finish_reason="length")
+    assert asyncio.run(last(cut)).finish_reason == "length"

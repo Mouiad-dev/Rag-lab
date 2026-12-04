@@ -87,7 +87,7 @@ class Scripted:
         self.calls += 1
         yield ChatChunk(delta="a")
         yield ChatChunk(delta="b")
-        yield ChatChunk(delta="c", usage=_usage(self.profile, self.cost, Operation.CHAT_STREAM))
+        yield ChatChunk(delta="c", usage=_usage(self.profile, self.cost, Operation.CHAT_STREAM), finish_reason="stop")
 
 
 def _worst(profile=None):

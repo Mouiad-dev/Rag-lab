@@ -493,14 +493,14 @@ class OllamaChatModel:
                 raise map_http_error(httpx, exc, pid) from exc
             if final is None:
                 raise self._bad()
-            self._finish(final)
+            finish = self._finish(final)
             usage = self._usage(final, request, "".join(parts), Operation.CHAT_STREAM, start)
         finally:
             if response is not None:
                 await response.aclose()
             if client is not None:
                 await client.aclose()
-        yield ChatChunk(delta="", usage=usage)
+        yield ChatChunk(delta="", usage=usage, finish_reason=finish)
 
 
 class OllamaRawCompletionModel:
