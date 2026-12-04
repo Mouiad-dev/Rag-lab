@@ -20,6 +20,7 @@ GROUPS = {
     "repo": [
         [PY, str(SCRIPTS / "verify_package.py")],
         [PY, str(SCRIPTS / "build_flow.py"), "--check"],
+        [PY, str(SCRIPTS / "export_openapi.py"), "--check"],
     ],
     "lint": [
         [PY, "-m", "ruff", "check", "."],
