@@ -13,7 +13,7 @@ from rag_foundry_sandbox.ports import Sandbox, SandboxHandle
 from rag_foundry_worker.jobs.cron import next_after
 from rag_foundry_worker.jobs.models import JobRecord, JobSpec, JobStatus
 from rag_foundry_worker.jobs.ports import JobError, ScopeGuard
-from rag_foundry_worker.jobs.registry import JobRegistry, payload_hash
+from rag_foundry_worker.jobs.registry import JobRegistry, handler_timeout_s, payload_hash, run_handler
 
 
 class InMemoryJobStore:
@@ -119,7 +119,7 @@ class _Context:
 class InMemoryJobEngine:
     """Test-only, non-durable engine implementing the shared job contract."""
 
-    capabilities = frozenset({"owns_leases", "fake_clock", "engine_driven_schedules"})
+    capabilities = frozenset({"owns_leases", "fake_clock", "engine_driven_schedules", "handler_timeout"})
 
     def __init__(
         self,
@@ -351,10 +351,11 @@ class InMemoryJobEngine:
         spec = self.store.specs[record.job_id]
         handler = self.registry.get(spec.job_type)
         payload = handler.payload_model.model_validate(spec.payload)
+        timeout_s = handler_timeout_s(handler)
         try:
             sandbox_spec = getattr(handler, "needs_sandbox", None)
             if sandbox_spec is None:
-                await handler.run(context, payload)
+                await run_handler(handler, context, payload, timeout_s)
             else:
                 if self.sandbox is None:
                     raise JobError("sandbox_not_configured", retryable=False)
@@ -369,7 +370,7 @@ class InMemoryJobEngine:
                     )
                     if not recorded:
                         raise JobError("job_store_unavailable")
-                    await handler.run(context, payload)
+                    await run_handler(handler, context, payload, timeout_s)
         except SandboxError:
             await self._finish_error(record, "job_handler_error", True)
         except asyncio.CancelledError:

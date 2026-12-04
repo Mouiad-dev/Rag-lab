@@ -22,6 +22,7 @@ class JobError(Exception):
             "idempotency_conflict",
             "scope_denied",
             "job_handler_error",
+            "job_timeout",
             "job_lease_lost",
             "job_error_code_invalid",
             "job_store_unavailable",
@@ -65,6 +66,8 @@ class JobContext(Protocol):
 
 @runtime_checkable
 class JobHandler(Protocol):
+    # Optional: a handler may also declare `timeout_s: float | None` (seconds, finite, > 0).
+    # It is deliberately not a Protocol member so handlers without it still match.
     payload_model: type[BaseModel]
     needs_sandbox: SandboxSpec | None
 

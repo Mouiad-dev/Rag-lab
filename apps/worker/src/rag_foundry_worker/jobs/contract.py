@@ -568,6 +568,55 @@ async def check_schedule_scope_and_impossible_cron(factory: EngineFactory) -> No
     _require(await engine.scheduler.tick() == 1, "a foreign-scope disable leaves the schedule active")
 
 
+async def check_handler_timeout(factory: EngineFactory) -> None:
+    async def run_case(run: Callable[[JobContext, _Payload], Awaitable[None]]):
+        stop = asyncio.Event()
+
+        async def wrapped(ctx: JobContext, payload: _Payload) -> None:
+            stop.set()
+            await run(ctx, payload)
+
+        handler = _Handler(wrapped)
+        handler.timeout_s = 0.05
+        registry = JobRegistry()
+        registry.register("contract", handler)
+        engine = await factory(registry, _AllowGuard(), _Clock(), None)
+        _require_capability(engine, "handler_timeout")
+        created = await engine.enqueue(_spec())
+        await asyncio.wait_for(engine.run_worker(stop), timeout=STEP_TIMEOUT_S)
+        return await engine.get(created.job_id, _SCOPE)
+
+    async def hang(ctx: JobContext, payload: _Payload) -> None:
+        await asyncio.Event().wait()
+
+    result = await run_case(hang)
+    _require(
+        result.status is JobStatus.FAILED and result.last_error_code == "job_timeout" and result.attempt == 1,
+        "a handler exceeding timeout_s fails with job_timeout",
+    )
+
+    async def swallow(ctx: JobContext, payload: _Payload) -> None:
+        try:
+            await asyncio.Event().wait()
+        except asyncio.CancelledError:
+            return None
+
+    result = await run_case(swallow)
+    _require(
+        result.status is JobStatus.FAILED and result.last_error_code == "job_timeout",
+        "a handler that swallows the timeout cancellation is still job_timeout",
+    )
+
+    async def own_timeout(ctx: JobContext, payload: _Payload) -> None:
+        raise TimeoutError
+
+    result = await run_case(own_timeout)
+    _require(
+        result.status is JobStatus.FAILED and result.last_error_code == "job_handler_error",
+        "a handler's own TimeoutError is job_handler_error, not job_timeout",
+    )
+
+
 async def _noop(ctx: JobContext, payload: _Payload) -> None:
     return None
 
@@ -606,4 +655,5 @@ JOB_ENGINE_CHECKS = (
     check_schedule_restart_coalesces,
     check_disabled_schedule_never_fires,
     check_schedule_scope_and_impossible_cron,
+    check_handler_timeout,
 )

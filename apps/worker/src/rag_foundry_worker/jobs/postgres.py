@@ -22,7 +22,7 @@ from sqlalchemy import text
 from rag_foundry_worker.jobs.cron import next_after
 from rag_foundry_worker.jobs.models import JobRecord, JobSpec, JobStatus
 from rag_foundry_worker.jobs.ports import JobContext, JobEngine, JobError, ScopeGuard
-from rag_foundry_worker.jobs.registry import JobRegistry, payload_hash
+from rag_foundry_worker.jobs.registry import JobRegistry, handler_timeout_s, payload_hash, run_handler
 from rag_foundry_worker.jobs.scheduler import Scheduler
 
 _LOG = logging.getLogger(__name__)
@@ -90,7 +90,7 @@ class _Context(JobContext):
 class PostgresJobEngine(JobEngine):
     """Execute durable jobs using fenced, short SQL store operations."""
 
-    capabilities = frozenset({"owns_leases", "fake_clock", "engine_driven_schedules"})
+    capabilities = frozenset({"owns_leases", "fake_clock", "engine_driven_schedules", "handler_timeout"})
 
     def __init__(
         self,
@@ -283,7 +283,7 @@ class PostgresJobEngine(JobEngine):
         async def invoke_handler():
             sandbox_spec = getattr(handler, "needs_sandbox", None)
             if sandbox_spec is None:
-                return await handler.run(context, payload)
+                return await run_handler(handler, context, payload, timeout_s)
             if self.sandbox is None:
                 raise JobError("sandbox_not_configured", retryable=False)
             async with sandbox_run(
@@ -294,8 +294,9 @@ class PostgresJobEngine(JobEngine):
                     record.job_id, record.scope, {"backend_id": handle.backend_id, "sandbox_id": handle.sandbox_id}
                 ):
                     raise JobError("job_store_unavailable")
-                return await handler.run(context, payload)
+                return await run_handler(handler, context, payload, timeout_s)
 
+        timeout_s = handler_timeout_s(handler)
         handler_task = asyncio.create_task(invoke_handler())
         context._handler_task = handler_task
         heartbeat_task = asyncio.create_task(self._heartbeat_loop(record, context, handler_task))
