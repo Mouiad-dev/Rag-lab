@@ -2,5 +2,21 @@
   "app.title": "RAG Foundry",
   "lang.switch": "Switch language",
   "lang.en": "English",
-  "lang.ar": "Arabic"
+  "lang.ar": "Arabic",
+  "nav.label": "Sections",
+  "nav.planned": "planned ({{phase}})",
+  "nav.documents": "Documents",
+  "nav.chunking": "Chunking",
+  "nav.retrieval": "Retrieval",
+  "nav.pipelines": "Pipelines",
+  "nav.settings": "Settings",
+  "nav.assistant": "Assistant",
+  "nav.tasks": "Tasks",
+  "nav.experiments": "Experiments",
+  "nav.catalogue": "Catalogue",
+  "nav.scout": "Scout",
+  "status.loading": "Checking API...",
+  "status.ok": "API ok v{{version}}",
+  "status.unreachable": "API unreachable",
+  "shell.main.empty": "No sections are available yet. They are planned for later steps."
 }

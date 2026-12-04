@@ -17,6 +17,7 @@
     "check:api": "node scripts/check-api.mjs"
   },
   "dependencies": {
+    "@tanstack/react-query": "5.108.1",
     "i18next": "27.2.2",
     "openapi-fetch": "0.17.0",
     "react": "19.3.1",

@@ -1,12 +1,6 @@
-import { useTranslation } from "react-i18next";
-import LanguageSwitch from "./components/LanguageSwitch.tsx";
+import Shell from "./components/Shell.tsx";
+import type { ApiClient } from "./api/client.ts";
 
-export default function App() {
-  const { t } = useTranslation();
-  return (
-    <main>
-      <h1>{t("app.title")}</h1>
-      <LanguageSwitch />
-    </main>
-  );
+export default function App({ client }: { client?: ApiClient }) {
+  return <Shell {...(client ? { client } : {})} />;
 }

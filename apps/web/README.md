@@ -1,6 +1,6 @@
 # apps/web
 
-React + TypeScript + Vite UI (Arabic RTL and English LTR). Currently a placeholder page with lint, format check, typecheck and one Vitest test. The UI is not served by Docker yet.
+React + TypeScript + Vite UI (Arabic RTL and English LTR). Currently a bilingual shell (header, language switch, API status, disabled "planned" navigation) with lint, format check, typecheck and Vitest tests. The UI is not served by Docker yet.
 
 ## Prerequisites
 
@@ -19,3 +19,12 @@ npm run build        # tsc -b && vite build
 ```
 
 CI runs these in the `web` job of `.github/workflows/ci.yml`.
+
+## Run against the local API
+
+```bash
+uv run rag-foundry-api   # repo root; API on its configured port
+cd apps/web && npm run dev
+```
+
+The header shows "API ok vX" when `/health` answers. Set `VITE_API_BASE_URL` (non-secret) if the API is not on the same origin as the dev server.
