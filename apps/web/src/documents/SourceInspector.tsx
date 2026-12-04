@@ -115,18 +115,26 @@ interface Highlight {
   end: number;
 }
 
+export interface InitialTarget {
+  blockId: string;
+  start?: number | undefined;
+  end?: number | undefined;
+}
+
 interface Props {
   client: ApiClient;
   viewId: string;
+  initialTarget?: InitialTarget | undefined;
 }
 
-export default function SourceInspector({ client, viewId }: Props) {
+export default function SourceInspector({ client, viewId, initialTarget }: Props) {
   const { t } = useTranslation();
   const [raw, setRaw] = useState("");
   const [invalid, setInvalid] = useState(false);
   const [results, setResults] = useState<AnchorResolution[]>([]);
   const [highlight, setHighlight] = useState<Highlight | null>(null);
   const markRef = useRef<HTMLElement | null>(null);
+  const outlineRef = useRef<HTMLParagraphElement | null>(null);
 
   const view = useQuery({
     queryKey: ["view", PROJECT_ID, viewId],
@@ -196,11 +204,38 @@ export default function SourceInspector({ client, viewId }: Props) {
   // Split the canonical text into code points once; offsets index this array.
   const points = useMemo(() => (data ? Array.from(data.canonical_text) : []), [data]);
 
+  // Deep link: resolve the target against the loaded blocks (code points within one block).
+  const target = useMemo(() => {
+    if (!initialTarget || !data) return null;
+    const b = data.blocks.find((x) => x.block_id === initialTarget.blockId);
+    if (!b) return { ok: false as const };
+    const length = b.end - b.start;
+    const { start, end } = initialTarget;
+    const hasRange = start !== undefined && end !== undefined;
+    if (hasRange && end > length) return { ok: false as const };
+    return {
+      ok: true as const,
+      blockId: b.block_id,
+      range: hasRange && start < end ? { start, end } : null,
+    };
+  }, [initialTarget, data]);
+
+  const effective = useMemo<Highlight | null>(
+    () =>
+      highlight ??
+      (target?.ok && target.range
+        ? { index: -1, blockId: target.blockId, start: target.range.start, end: target.range.end }
+        : null),
+    [highlight, target],
+  );
+
   useEffect(() => {
-    if (highlight !== null) {
+    if (effective !== null) {
       markRef.current?.scrollIntoView?.({ block: "center" });
+    } else if (target?.ok) {
+      outlineRef.current?.scrollIntoView?.({ block: "center" });
     }
-  }, [highlight]);
+  }, [effective, target]);
   return (
     <div>
       <h4>{t("inspector.title")}</h4>
@@ -209,13 +244,24 @@ export default function SourceInspector({ client, viewId }: Props) {
       {view.isError && !(view.error instanceof ViewTooLargeError) && (
         <p role="alert">{t("error.load")}</p>
       )}
+      {target && !target.ok && <p role="alert">{t("inspector.reason.range_out_of_bounds")}</p>}
       {data && (
         <div aria-label={t("inspector.blocks.label")} role="group">
           {data.blocks.map((b) => {
             const chars = points.slice(b.start, b.end);
-            const h = highlight?.blockId === b.block_id ? highlight : null;
+            const h = effective?.blockId === b.block_id ? effective : null;
+            const outlined = target?.ok === true && !effective && target.blockId === b.block_id;
             return (
-              <p key={b.block_id} dir="auto" style={{ whiteSpace: "pre-wrap" }}>
+              <p
+                key={b.block_id}
+                dir="auto"
+                ref={outlined ? outlineRef : undefined}
+                data-outlined={outlined ? "true" : undefined}
+                style={{
+                  whiteSpace: "pre-wrap",
+                  ...(outlined ? { outline: "2px solid currentColor" } : {}),
+                }}
+              >
                 {h ? (
                   <>
                     {chars.slice(0, h.start).join("")}

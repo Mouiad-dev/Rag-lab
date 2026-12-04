@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory } from "@tanstack/react-router";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, expect, test } from "vitest";
 import App from "../App.tsx";
 import { createApiClient } from "../api/client.ts";
@@ -305,4 +305,99 @@ test("with several exact results the highlighted row is marked", async () => {
   expect(rows[0]?.textContent).not.toContain(en["inspector.highlighted"]);
   expect(rows[1]?.textContent).toContain(en["inspector.highlighted"]);
   expect((await screen.findByText("world", { selector: "mark" })).textContent).toBe("world");
+});
+
+// Deep link (P9.4-08a): ?view=&block=&start=&end= opens the inspector on that span.
+function setupAt(search: string, handler: Handler = viewHandler) {
+  const stub: typeof globalThis.fetch = (input, init) => {
+    const req = input instanceof Request ? input : new Request(input, init);
+    const path = new URL(req.url).pathname;
+    if (path === "/health") return Promise.resolve(json({ status: "ok", version: "1.0.0" }));
+    if (path.endsWith("/versions")) return Promise.resolve(json(versionBody));
+    if (path.endsWith(`/versions/${VER}/views`)) return Promise.resolve(json([summary]));
+    return Promise.resolve(handler(req));
+  };
+  const client = createApiClient({ baseUrl: "http://localhost", fetch: stub });
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const history = createMemoryHistory({
+    initialEntries: [`/documents/${DOC}/versions/${VER}${search}`],
+  });
+  render(
+    <QueryClientProvider client={queryClient}>
+      <App client={client} history={history} pollMs={10} />
+    </QueryClientProvider>,
+  );
+}
+
+test("deep link highlights exactly the block 2 text by code points", async () => {
+  setupAt(`?view=${VIEW}&block=b2&start=2&end=6`);
+  await screen.findByText(BLOCK1);
+  const mark = await waitFor(() => {
+    const m = document.querySelector("mark");
+    expect(m).not.toBeNull();
+    return m as HTMLElement;
+  });
+  expect(mark.textContent).toBe(Array.from(BLOCK2).slice(2, 6).join(""));
+  expect(mark.parentElement?.textContent).toBe(BLOCK2);
+  expect(document.querySelectorAll("mark")).toHaveLength(1);
+  expect(screen.getByText(BLOCK1)).toBeInTheDocument();
+  expect(screen.getByText(BLOCK1).querySelector("mark")).toBeNull();
+});
+
+test("deep link past the block length shows out of bounds and no mark", async () => {
+  setupAt(`?view=${VIEW}&block=b1&start=2&end=40`);
+  expect(await screen.findByText(en["inspector.reason.range_out_of_bounds"])).toBeInTheDocument();
+  expect(document.querySelectorAll("mark")).toHaveLength(0);
+});
+
+test("deep link to an unknown block shows out of bounds", async () => {
+  setupAt(`?view=${VIEW}&block=nope&start=0&end=1`);
+  expect(await screen.findByText(en["inspector.reason.range_out_of_bounds"])).toBeInTheDocument();
+  expect(document.querySelectorAll("mark")).toHaveLength(0);
+});
+
+test("deep link with start equal to end outlines the block without a mark", async () => {
+  setupAt(`?view=${VIEW}&block=b2&start=3&end=3`);
+  const p = await screen.findByText(BLOCK2);
+  expect(p).toHaveAttribute("data-outlined", "true");
+  expect(document.querySelectorAll("mark")).toHaveLength(0);
+});
+
+test("deep link with only a block outlines the block", async () => {
+  setupAt(`?view=${VIEW}&block=b1`);
+  expect(await screen.findByText(BLOCK1)).toHaveAttribute("data-outlined", "true");
+  expect(document.querySelectorAll("mark")).toHaveLength(0);
+});
+
+test("bad view, bad block or start greater than end are ignored and the page renders", async () => {
+  setupAt("?view=bad%20view&block=b%2F1&start=5&end=2");
+  expect(await screen.findByText(en["views.title"])).toBeInTheDocument();
+  expect(screen.queryByText(en["inspector.title"])).not.toBeInTheDocument();
+  expect(screen.queryByText(en["inspector.reason.range_out_of_bounds"])).not.toBeInTheDocument();
+});
+
+test("start greater than end drops the range but keeps the block outline", async () => {
+  setupAt(`?view=${VIEW}&block=b1&start=5&end=2`);
+  expect(await screen.findByText(BLOCK1)).toHaveAttribute("data-outlined", "true");
+  expect(document.querySelectorAll("mark")).toHaveLength(0);
+});
+
+test("highlighted markup renders as text, not as an element", async () => {
+  const evil = "<img src=x onerror=alert(1)>";
+  const text = `ab${evil}cd`;
+  const body = {
+    ...summary,
+    canonical_text: text,
+    blocks: [block("b1", 0, 0, Array.from(text).length)],
+  };
+  setupAt(`?view=${VIEW}&block=b1&start=2&end=${String(2 + evil.length)}`, (req) =>
+    new URL(req.url).pathname.endsWith(`/views/${VIEW}`) ? json(body) : json({ results: [] }),
+  );
+  const mark = await waitFor(() => {
+    const m = document.querySelector("mark");
+    expect(m).not.toBeNull();
+    return m as HTMLElement;
+  });
+  expect(mark.textContent).toBe(evil);
+  expect(document.querySelector("img")).toBeNull();
 });

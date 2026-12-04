@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import type { ApiClient } from "../api/client.ts";
 import { PROJECT_ID } from "../config.ts";
-import SourceInspector from "./SourceInspector.tsx";
+import SourceInspector, { type InitialTarget } from "./SourceInspector.tsx";
 
 const ACTIVE = new Set(["queued", "running", "retry_wait"]);
 const KNOWN_JOB_ERRORS = new Set(["unsupported_extractor"]);
@@ -15,13 +15,22 @@ interface Props {
   // A concrete version ID, or "latest" (the documents list does not carry the version ID).
   versionId: string;
   pollMs?: number;
+  initialView?: string;
+  initialTarget?: InitialTarget;
 }
 
-export default function VersionPage({ client, documentId, versionId, pollMs = 1000 }: Props) {
+export default function VersionPage({
+  client,
+  documentId,
+  versionId,
+  pollMs = 1000,
+  initialView,
+  initialTarget,
+}: Props) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const [jobId, setJobId] = useState<string | null>(null);
-  const [inspectId, setInspectId] = useState<string | null>(null);
+  const [inspectId, setInspectId] = useState<string | null>(initialView ?? null);
 
   const versions = useQuery({
     queryKey: ["versions", PROJECT_ID, documentId],
@@ -181,7 +190,14 @@ export default function VersionPage({ client, documentId, versionId, pollMs = 10
           ))}
         </ul>
       )}
-      {inspectId !== null && <SourceInspector key={inspectId} client={client} viewId={inspectId} />}
+      {inspectId !== null && (
+        <SourceInspector
+          key={inspectId}
+          client={client}
+          viewId={inspectId}
+          initialTarget={inspectId === initialView ? initialTarget : undefined}
+        />
+      )}
     </section>
   );
 }
