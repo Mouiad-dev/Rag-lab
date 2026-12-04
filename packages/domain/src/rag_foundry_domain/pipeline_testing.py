@@ -59,7 +59,7 @@ class InMemoryPipelineRepository:
 
     @staticmethod
     def _revision(
-        record: _Record, pipeline_id: str, revision: int, new: NewSavedPipeline, now: datetime
+        record: _Record, pipeline_id: str, revision: int, new: NewSavedPipeline, now: datetime, actor: str
     ) -> SavedPipeline:
         return SavedPipeline(
             id=pipeline_id,
@@ -72,6 +72,7 @@ class InMemoryPipelineRepository:
             spec_schema_version=new.spec_schema_version,
             spec_sha256=new.spec_sha256,
             created_by=record.created_by,
+            updated_by=actor,
             created_at=record.created_at,
             updated_at=now,
         )
@@ -82,7 +83,7 @@ class InMemoryPipelineRepository:
         now = datetime.now(UTC)
         pipeline_id = new_id()
         record = _Record(scope.tenant_id, scope.project_id, actor, now)
-        record.revisions.append(self._revision(record, pipeline_id, 1, new, now))
+        record.revisions.append(self._revision(record, pipeline_id, 1, new, now, actor))
         self._records[pipeline_id] = record
         return record.revisions[-1]
 
@@ -105,6 +106,7 @@ class InMemoryPipelineRepository:
                 spec_schema_version=row.spec_schema_version,
                 spec_sha256=row.spec_sha256,
                 created_by=row.created_by,
+                updated_by=row.updated_by,
                 created_at=row.created_at,
                 updated_at=row.updated_at,
             )
@@ -123,12 +125,14 @@ class InMemoryPipelineRepository:
     async def add_revision(
         self, scope: Scope, pipeline_id: str, new: NewSavedPipeline, *, expected_revision: int, actor: str
     ) -> SavedPipeline:
+        if type(expected_revision) is not int:
+            raise ValueError("invalid expected revision")
         record = self._find(scope, pipeline_id)
         if expected_revision != record.revisions[-1].revision:
             raise PipelineError("revision_conflict")
         if self._name_taken(scope, new.name, except_id=pipeline_id):
             raise PipelineError("name_taken")
-        row = self._revision(record, pipeline_id, len(record.revisions) + 1, new, datetime.now(UTC))
+        row = self._revision(record, pipeline_id, len(record.revisions) + 1, new, datetime.now(UTC), actor)
         record.revisions.append(row)
         return row
 
@@ -205,7 +209,9 @@ async def check_revisions(factory: PipelineRepoFactory) -> None:
     assert await repo.get(scope, first.id) == second
     assert await repo.get_revision(scope, first.id, 2) == second
     old = await repo.get_revision(scope, first.id, 1)
-    assert old.spec_json == first.spec_json and old.description == "d1" and old.revision == 1
+    assert old == first
+    assert (first.updated_by, second.updated_by, second.created_by) == (ACTOR, "someone-else", ACTOR)
+    assert old.updated_by == ACTOR
     assert old.spec_json != second.spec_json
     assert (
         await _code(
@@ -220,6 +226,9 @@ async def check_revisions(factory: PipelineRepoFactory) -> None:
         == "revision_conflict"
     )
     assert (await repo.get(scope, first.id)).revision == 2
+    await _raises(
+        repo.add_revision(scope, first.id, make_new_pipeline("p"), expected_revision=True, actor=ACTOR), ValueError
+    )
     for missing in (0, 3, -1):
         await _not_found(repo.get_revision(scope, first.id, missing))
 
@@ -269,7 +278,8 @@ async def check_paging_and_order(factory: PipelineRepoFactory) -> None:
     assert sorted(row.id for row in rows) == sorted(ids)
     keys = [(row.updated_at, row.id) for row in rows]
     assert keys == sorted(keys, reverse=True)
-    assert next(row for row in rows if row.id == ids[0]).revision == 2
+    assert rows[0].id == ids[0] and rows[0].revision == 2
+    assert rows[0].updated_by == ACTOR
     assert not hasattr(rows[0], "spec_json")
     paged = [row.id for row in await repo.list(scope, offset=0, limit=2)]
     paged += [row.id for row in await repo.list(scope, offset=2, limit=2)]

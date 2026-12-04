@@ -75,6 +75,7 @@ class SavedPipeline:
     spec_schema_version: int
     spec_sha256: str
     created_by: str
+    updated_by: str
     created_at: datetime
     updated_at: datetime
 
@@ -90,6 +91,7 @@ class PipelineSummary:
     spec_schema_version: int
     spec_sha256: str
     created_by: str
+    updated_by: str
     created_at: datetime
     updated_at: datetime
 
