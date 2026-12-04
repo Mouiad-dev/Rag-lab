@@ -2883,7 +2883,7 @@ export interface operations {
         parameters: {
             query?: {
                 /** @description Resume after this seq; Last-Event-ID wins. */
-                after?: number;
+                after?: string | null;
             };
             header?: {
                 "Last-Event-ID"?: string | null;

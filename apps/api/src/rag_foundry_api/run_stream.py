@@ -10,10 +10,11 @@ from __future__ import annotations
 import logging
 import os
 import re
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Awaitable, Callable, MutableMapping
 from contextlib import aclosing
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
+import anyio
 from fastapi import Depends, FastAPI, Header, Query
 from fastapi.sse import EventSourceResponse, ServerSentEvent
 from pydantic import BaseModel, ConfigDict
@@ -68,6 +69,49 @@ def _require_hub(hub: RunHubDep):
     return hub
 
 
+_Message = MutableMapping[str, Any]
+
+
+class SseDisconnectGuard:
+    """Pure ASGI guard: a client leaving mid-frame must not log a traceback.
+
+    FastAPI's SSE keepalive task raises BrokenResourceError inside an ExceptionGroup when the client is gone while
+    a frame is pending. Only an all-disconnect group after the response started is swallowed; anything else
+    propagates unchanged.
+    """
+
+    def __init__(self, app: Callable[..., Awaitable[None]]) -> None:
+        self.app = app
+
+    async def __call__(self, scope: MutableMapping[str, Any], receive: Callable, send: Callable) -> None:
+        path = scope.get("path", "")
+        if (
+            scope["type"] != "http"
+            or scope.get("method") != "GET"
+            or "/runs/" not in path
+            or not path.endswith("/events")
+        ):
+            await self.app(scope, receive, send)
+            return
+        started = False
+
+        async def tracking_send(message: _Message) -> None:
+            nonlocal started
+            if message["type"] == "http.response.start":
+                started = True
+            await send(message)
+
+        try:
+            await self.app(scope, receive, tracking_send)
+        except BaseExceptionGroup as group:
+            if not started:
+                raise
+            _, rest = group.split((anyio.BrokenResourceError, anyio.ClosedResourceError))
+            if rest is not None:
+                raise
+            logger.info("run_stream client_disconnected")
+
+
 def _parse_seq(raw: str) -> int:
     if not _SEQ.fullmatch(raw) or int(raw) > _MAX_SEQ:
         raise api_error(422, "invalid_last_event_id", "invalid last event id")
@@ -86,13 +130,14 @@ async def _open_stream(
     run_id: str,
     auth: Auth,
     hub: RunHubDep,
-    after: Annotated[int, Query(ge=0, le=_MAX_SEQ, description="Resume after this seq; Last-Event-ID wins.")] = 0,
+    after: Annotated[str | None, Query(description="Resume after this seq; Last-Event-ID wins.")] = None,
     last_event_id: Annotated[str | None, Header(alias="Last-Event-ID")] = None,
 ) -> AsyncIterator[RunEvent]:
     """Dependency, so the scoped lookup (404) happens before the SSE response starts."""
     scope = auth.scope_for(project_id)
     live_hub = _require_hub(hub)
-    after_seq = _parse_seq(last_event_id) if last_event_id is not None else after
+    raw = last_event_id if last_event_id is not None else after
+    after_seq = _parse_seq(raw) if raw is not None else 0
     return await live_hub.subscribe(scope, run_id, after_seq)
 
 

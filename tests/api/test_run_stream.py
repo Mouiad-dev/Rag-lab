@@ -129,13 +129,7 @@ class Conn:
     async def close(self):
         self.disconnect.set()
         self.release.set()
-        try:
-            await asyncio.wait_for(asyncio.shield(self.task), 5)
-        except BaseExceptionGroup as group:
-            # FastAPI 0.162 raises BrokenResourceError from its SSE keepalive task when the client leaves while a
-            # frame is pending; nothing else may escape.
-            _, others = group.split(anyio.BrokenResourceError)
-            assert others is None
+        await asyncio.wait_for(asyncio.shield(self.task), 5)  # no exception at all
 
 
 def _parse(raw):
@@ -536,7 +530,7 @@ def test_startup_warning_is_logged_once_without_values(monkeypatch, caplog):
 
 
 @pytest.mark.parametrize("value", ["abc", "-1", "1.5", "", "99999999999999999999", "1 2"])
-def test_bad_last_event_id_is_422(value):
+def test_bad_last_event_id_is_422(value):  # also covers ?after= below
     async def main():
         hub, _, _ = _stub_hub()
         app = _app(hub)
@@ -545,8 +539,8 @@ def test_bad_last_event_id_is_422(value):
         reply = json.loads(await conn.body())
         assert conn.status == 422 and reply["error"]["code"] == "invalid_last_event_id"
         assert conn.headers["content-type"].startswith("application/json")
-        negative = await call(app, "GET", f"{RUNS}/{run_id}/events", query="after=-1")
-        assert negative.status == 422 and negative.json["error"]["code"] == "validation_error"
+        bad_query = await call(app, "GET", f"{RUNS}/{run_id}/events", query=f"after={value}" if value else "after=")
+        assert bad_query.status == 422 and bad_query.json["error"]["code"] == "invalid_last_event_id"
         await asyncio.sleep(0.01)
 
     asyncio.run(main())
@@ -717,3 +711,34 @@ def test_replay_after_grace_reads_from_postgres():
     factory = asyncio.SelectorEventLoop if sys.platform == "win32" else None
     with asyncio.Runner(loop_factory=factory) as runner:
         runner.run(main())
+
+
+def _guard_case(started, errors):
+    from rag_foundry_api.run_stream import SseDisconnectGuard
+
+    async def inner(scope, receive, send):
+        if started:
+            await send({"type": "http.response.start", "status": 200, "headers": []})
+        raise ExceptionGroup("x", errors)
+
+    async def noop(_message):
+        return None
+
+    scope = {"type": "http", "method": "GET", "path": f"{RUNS}/r/events"}
+    return SseDisconnectGuard(inner)(scope, None, noop)
+
+
+def test_guard_swallows_only_all_disconnect_groups_after_start(caplog):
+    caplog.set_level(logging.INFO)
+    asyncio.run(_guard_case(True, [anyio.BrokenResourceError(), anyio.ClosedResourceError()]))
+    assert "run_stream client_disconnected" in caplog.text
+
+
+def test_guard_propagates_mixed_group_after_start():
+    with pytest.raises(ExceptionGroup):
+        asyncio.run(_guard_case(True, [anyio.BrokenResourceError(), RuntimeError()]))
+
+
+def test_guard_propagates_before_response_start():
+    with pytest.raises(ExceptionGroup):
+        asyncio.run(_guard_case(False, [anyio.BrokenResourceError()]))

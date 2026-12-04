@@ -21,7 +21,7 @@ from rag_foundry_api.errors import register_error_handlers
 from rag_foundry_api.limits import UploadSizeLimitMiddleware
 from rag_foundry_api.pipelines import register_pipeline_routes
 from rag_foundry_api.retrieval import register_retrieval_routes
-from rag_foundry_api.run_stream import register_run_stream_routes, warn_if_multi_process
+from rag_foundry_api.run_stream import SseDisconnectGuard, register_run_stream_routes, warn_if_multi_process
 from rag_foundry_api.runs import register_run_routes
 from rag_foundry_api.saved_pipelines import register_saved_pipeline_routes
 from rag_foundry_api.scout import register_scout_routes
@@ -45,6 +45,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.settings = resolved
     register_error_handlers(app)
     app.add_middleware(UploadSizeLimitMiddleware, max_upload_bytes=resolved.max_upload_bytes)
+    app.add_middleware(SseDisconnectGuard)
     register_document_routes(app)
     register_anchor_routes(app)
     register_run_routes(app)

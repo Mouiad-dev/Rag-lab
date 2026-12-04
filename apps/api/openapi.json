@@ -5402,12 +5402,16 @@
             "name": "after",
             "required": false,
             "schema": {
-              "default": 0,
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
               "description": "Resume after this seq; Last-Event-ID wins.",
-              "maximum": 9223372036854775807,
-              "minimum": 0,
-              "title": "After",
-              "type": "integer"
+              "title": "After"
             }
           },
           {
