@@ -11,6 +11,10 @@ CODES = frozenset(
         "tool_result_too_large",
         "approval_required",
         "approval_invalid",
+        "approval_pending",
+        "approval_denied",
+        "approval_expired",
+        "approval_not_configured",
     }
 )
 
@@ -18,8 +22,10 @@ CODES = frozenset(
 class ToolError(Exception):
     """A stable tool error code without arguments or result content."""
 
-    def __init__(self, code: str) -> None:
+    def __init__(self, code: str, *, approval_id: str | None = None) -> None:
         if code not in CODES:
             raise ValueError("unknown tool error code")
         super().__init__(code)
         self.code = code
+        # Opaque approval request ID only; never arguments or results.
+        self.approval_id = approval_id
