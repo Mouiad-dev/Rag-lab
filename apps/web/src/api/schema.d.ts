@@ -38,6 +38,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{project_id}/chunking:preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Preview Chunking */
+        post: operations["preview_chunking_api_v1_projects__project_id__chunking_preview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project_id}/documents": {
         parameters: {
             query?: never;
@@ -390,6 +407,18 @@ export interface components {
             /** Status */
             status: string;
         };
+        /** ChunkingPreviewRequest */
+        ChunkingPreviewRequest: {
+            /** Strategies */
+            strategies: components["schemas"]["StrategyRequest"][];
+            /** View Id */
+            view_id: string;
+        };
+        /** ChunkingPreviewResponse */
+        ChunkingPreviewResponse: {
+            /** Strategies */
+            strategies: components["schemas"]["StrategyResult"][];
+        };
         /** Citation */
         Citation: {
             /** Anchors */
@@ -543,6 +572,28 @@ export interface components {
          * @enum {string}
          */
         Precision: "exact_text" | "exact_region" | "approximate_region" | "page_only" | "unavailable";
+        /** PreviewChunk */
+        PreviewChunk: {
+            /** End */
+            end: number;
+            /** Heading Path */
+            heading_path: string[] | null;
+            /** Parent Id */
+            parent_id: string | null;
+            /** Start */
+            start: number;
+            /** Token Count */
+            token_count: number;
+        };
+        /** PreviewParent */
+        PreviewParent: {
+            /** End */
+            end: number;
+            /** Id */
+            id: string;
+            /** Start */
+            start: number;
+        };
         /** Proposal */
         Proposal: {
             /** Claims */
@@ -896,6 +947,35 @@ export interface components {
             /** Provider Namespace */
             provider_namespace: string;
         };
+        /** StrategyRequest */
+        StrategyRequest: {
+            /** Config */
+            config: {
+                [key: string]: unknown;
+            };
+            /** Label */
+            label: string;
+            /** Technique Id */
+            technique_id: string;
+        };
+        /** StrategyResult */
+        StrategyResult: {
+            /** Chunks */
+            chunks: components["schemas"]["PreviewChunk"][];
+            /** Label */
+            label: string;
+            /** Overlap Chars */
+            overlap_chars: number;
+            /** Parents */
+            parents: components["schemas"]["PreviewParent"][];
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "ok" | "requires_models" | "not_applicable" | "too_many_chunks";
+            /** Technique Id */
+            technique_id: string;
+        };
         /**
          * TextRange
          * @description Zero-based, half-open range of Unicode code points in canonical block text.
@@ -1126,6 +1206,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AnchorResolveResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    preview_chunking_api_v1_projects__project_id__chunking_preview_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChunkingPreviewRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChunkingPreviewResponse"];
                 };
             };
             /** @description Validation Error */

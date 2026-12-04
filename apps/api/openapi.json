@@ -373,6 +373,46 @@
         "title": "CataloguePatchValue",
         "type": "object"
       },
+      "ChunkingPreviewRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "strategies": {
+            "items": {
+              "$ref": "#/components/schemas/StrategyRequest"
+            },
+            "maxItems": 4,
+            "minItems": 1,
+            "title": "Strategies",
+            "type": "array"
+          },
+          "view_id": {
+            "title": "View Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "view_id",
+          "strategies"
+        ],
+        "title": "ChunkingPreviewRequest",
+        "type": "object"
+      },
+      "ChunkingPreviewResponse": {
+        "properties": {
+          "strategies": {
+            "items": {
+              "$ref": "#/components/schemas/StrategyResult"
+            },
+            "title": "Strategies",
+            "type": "array"
+          }
+        },
+        "required": [
+          "strategies"
+        ],
+        "title": "ChunkingPreviewResponse",
+        "type": "object"
+      },
       "Citation": {
         "additionalProperties": false,
         "properties": {
@@ -766,6 +806,79 @@
         ],
         "title": "Precision",
         "type": "string"
+      },
+      "PreviewChunk": {
+        "properties": {
+          "end": {
+            "title": "End",
+            "type": "integer"
+          },
+          "heading_path": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Heading Path"
+          },
+          "parent_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent Id"
+          },
+          "start": {
+            "title": "Start",
+            "type": "integer"
+          },
+          "token_count": {
+            "title": "Token Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "start",
+          "end",
+          "token_count",
+          "heading_path",
+          "parent_id"
+        ],
+        "title": "PreviewChunk",
+        "type": "object"
+      },
+      "PreviewParent": {
+        "properties": {
+          "end": {
+            "title": "End",
+            "type": "integer"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "start": {
+            "title": "Start",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "start",
+          "end"
+        ],
+        "title": "PreviewParent",
+        "type": "object"
       },
       "Proposal": {
         "additionalProperties": false,
@@ -1706,6 +1819,81 @@
         "title": "SourceRef",
         "type": "object"
       },
+      "StrategyRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "config": {
+            "additionalProperties": true,
+            "title": "Config",
+            "type": "object"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "technique_id": {
+            "title": "Technique Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "label",
+          "technique_id",
+          "config"
+        ],
+        "title": "StrategyRequest",
+        "type": "object"
+      },
+      "StrategyResult": {
+        "properties": {
+          "chunks": {
+            "items": {
+              "$ref": "#/components/schemas/PreviewChunk"
+            },
+            "title": "Chunks",
+            "type": "array"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "overlap_chars": {
+            "title": "Overlap Chars",
+            "type": "integer"
+          },
+          "parents": {
+            "items": {
+              "$ref": "#/components/schemas/PreviewParent"
+            },
+            "title": "Parents",
+            "type": "array"
+          },
+          "status": {
+            "enum": [
+              "ok",
+              "requires_models",
+              "not_applicable",
+              "too_many_chunks"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "technique_id": {
+            "title": "Technique Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "label",
+          "technique_id",
+          "status",
+          "chunks",
+          "parents",
+          "overlap_chars"
+        ],
+        "title": "StrategyResult",
+        "type": "object"
+      },
       "TextRange": {
         "additionalProperties": false,
         "description": "Zero-based, half-open range of Unicode code points in canonical block text.\n\nNot UTF-8 bytes and not UTF-16 code units.",
@@ -2248,6 +2436,55 @@
           }
         },
         "summary": "Resolve Anchors"
+      }
+    },
+    "/api/v1/projects/{project_id}/chunking:preview": {
+      "post": {
+        "operationId": "preview_chunking_api_v1_projects__project_id__chunking_preview_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChunkingPreviewRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChunkingPreviewResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Preview Chunking"
       }
     },
     "/api/v1/projects/{project_id}/documents": {

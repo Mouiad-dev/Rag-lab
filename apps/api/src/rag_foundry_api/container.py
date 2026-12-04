@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 
 from rag_foundry_answering.runner import LocalRunner, ollama_model_factory
+from rag_foundry_chunking import register_builtin_plugins
 from rag_foundry_core.settings import Settings
 from rag_foundry_domain import LOCAL_DEV_SCOPE
 from rag_foundry_domain.runtime_settings import RuntimeSettings
@@ -17,6 +19,22 @@ from rag_foundry_jobs.extraction import EXTRACTION_JOB_TYPE, ExtractionJobPayloa
 from rag_foundry_jobs.ports import JobError, JobQueue
 from rag_foundry_jobs.registry import validate_job_payload
 from rag_foundry_scout.ports import ScoutStore
+from rag_foundry_techniques.catalogue import load_catalogue
+from rag_foundry_techniques.catalogue_path import resolve_catalogue_path
+from rag_foundry_techniques.errors import TechniqueError
+from rag_foundry_techniques.registry import TechniqueRegistry
+
+logger = logging.getLogger(__name__)
+
+
+def _load_chunking_registry(settings: Settings) -> TechniqueRegistry | None:
+    try:
+        registry = TechniqueRegistry(load_catalogue(resolve_catalogue_path(settings.techniques_catalogue_path)))
+        register_builtin_plugins(registry)
+    except (TechniqueError, OSError, ValueError):
+        logger.warning("technique_registry_unavailable")
+        return None
+    return registry
 
 
 @dataclass(frozen=True)
@@ -28,6 +46,7 @@ class AppContainer:
     scout: ScoutStore | None = None
     jobs: JobQueue | None = None
     extraction: ExtractionService | None = None
+    chunking_registry: TechniqueRegistry | None = None
 
 
 @asynccontextmanager
@@ -35,8 +54,9 @@ async def open_container(
     settings: Settings, runtime_settings: tuple[RuntimeSettings, frozenset[str]]
 ) -> AsyncIterator[AppContainer]:
     base, file_keys = runtime_settings
+    chunking_registry = _load_chunking_registry(settings)
     if settings.database_url is None:
-        yield AppContainer(settings, None, None, None)
+        yield AppContainer(settings, None, None, None, chunking_registry=chunking_registry)
         return
 
     from rag_foundry_ingestion.extract import EXTRACTORS, ExtractionLimits
@@ -71,6 +91,6 @@ async def open_container(
         extraction = ExtractionService(store, factory, extractors=EXTRACTORS, limits=ExtractionLimits())
         if settings.environment in ("dev", "test"):
             await ensure_local_scope(factory, LOCAL_DEV_SCOPE)
-        yield AppContainer(settings, intake, anchors, runs, scout, jobs, extraction)
+        yield AppContainer(settings, intake, anchors, runs, scout, jobs, extraction, chunking_registry)
     finally:
         await database.dispose()

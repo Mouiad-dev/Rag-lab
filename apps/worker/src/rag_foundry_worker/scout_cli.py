@@ -26,10 +26,9 @@ from rag_foundry_scout.report import render_markdown
 from rag_foundry_storage.sql.database import open_database, run_db_main
 from rag_foundry_storage.sql.scout_store import SqlScoutStore
 from rag_foundry_techniques.catalogue import load_catalogue
+from rag_foundry_techniques.catalogue_path import resolve_catalogue_path
 from rag_foundry_techniques.errors import CatalogueError
 from sqlalchemy.exc import OperationalError
-
-from rag_foundry_worker.catalogue_path import resolve_catalogue_path
 
 
 def _repo_root() -> Path:

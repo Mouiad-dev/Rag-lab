@@ -12,6 +12,7 @@ from rag_foundry_ingestion.extraction import ExtractionService
 from rag_foundry_ingestion.intake import IntakeService
 from rag_foundry_jobs.ports import JobQueue
 from rag_foundry_scout.ports import ScoutStore
+from rag_foundry_techniques.registry import TechniqueRegistry
 
 from rag_foundry_api.container import AppContainer
 
@@ -51,6 +52,10 @@ def get_extraction_service(container: ContainerDep):
     return container.extraction if container else None
 
 
+def get_chunking_registry(container: ContainerDep):
+    return container.chunking_registry if container else None
+
+
 SettingsDep = Annotated[Settings, Depends(get_settings)]
 IntakeDep = Annotated[IntakeService | None, Depends(get_intake_service)]
 AnchorsDep = Annotated[AnchorService | None, Depends(get_anchor_service)]
@@ -58,3 +63,4 @@ RunsDep = Annotated[LocalRunner | None, Depends(get_run_service)]
 ScoutStoreDep = Annotated[ScoutStore | None, Depends(get_scout_store)]
 JobsDep = Annotated[JobQueue | None, Depends(get_job_queue)]
 ExtractionDep = Annotated[ExtractionService | None, Depends(get_extraction_service)]
+ChunkingRegistryDep = Annotated[TechniqueRegistry | None, Depends(get_chunking_registry)]

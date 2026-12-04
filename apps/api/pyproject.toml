@@ -12,6 +12,8 @@ dependencies = [
     "rag-foundry-domain",
     "rag-foundry-jobs",
     "rag-foundry-ingestion",
+    "rag-foundry-techniques",
+    "rag-foundry-chunking",
     "rag-foundry-storage[sql]",
     "rag-foundry-answering",
     "rag-foundry-indexing",
@@ -30,6 +32,8 @@ rag-foundry-contracts = { workspace = true }
 rag-foundry-domain = { workspace = true }
 rag-foundry-jobs = { workspace = true }
 rag-foundry-ingestion = { workspace = true }
+rag-foundry-techniques = { workspace = true }
+rag-foundry-chunking = { workspace = true }
 rag-foundry-storage = { workspace = true }
 rag-foundry-answering = { workspace = true }
 rag-foundry-indexing = { workspace = true }

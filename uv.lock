@@ -1917,6 +1917,7 @@ dependencies = [
     { name = "fastapi" },
     { name = "python-multipart" },
     { name = "rag-foundry-answering" },
+    { name = "rag-foundry-chunking" },
     { name = "rag-foundry-contracts" },
     { name = "rag-foundry-core" },
     { name = "rag-foundry-domain" },
@@ -1925,6 +1926,7 @@ dependencies = [
     { name = "rag-foundry-jobs" },
     { name = "rag-foundry-providers", extra = ["ollama"] },
     { name = "rag-foundry-storage", extra = ["sql"] },
+    { name = "rag-foundry-techniques" },
     { name = "uvicorn" },
 ]
 
@@ -1933,6 +1935,7 @@ requires-dist = [
     { name = "fastapi", specifier = ">=0.162.0" },
     { name = "python-multipart", specifier = "==0.0.32" },
     { name = "rag-foundry-answering", editable = "packages/answering" },
+    { name = "rag-foundry-chunking", editable = "packages/chunking" },
     { name = "rag-foundry-contracts", editable = "packages/contracts" },
     { name = "rag-foundry-core", editable = "packages/core" },
     { name = "rag-foundry-domain", editable = "packages/domain" },
@@ -1941,6 +1944,7 @@ requires-dist = [
     { name = "rag-foundry-jobs", editable = "packages/jobs" },
     { name = "rag-foundry-providers", extras = ["ollama"], editable = "packages/providers" },
     { name = "rag-foundry-storage", extras = ["sql"], editable = "packages/storage" },
+    { name = "rag-foundry-techniques", editable = "packages/techniques" },
     { name = "uvicorn", specifier = ">=0.54.0" },
 ]
 

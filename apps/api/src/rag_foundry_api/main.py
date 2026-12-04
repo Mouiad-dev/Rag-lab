@@ -13,6 +13,7 @@ from rag_foundry_core.settings import Settings, load_settings
 from rag_foundry_domain.runtime_settings import RuntimeSettings, load_runtime_settings_file
 
 from rag_foundry_api.anchors import register_anchor_routes
+from rag_foundry_api.chunking import register_chunking_routes
 from rag_foundry_api.container import open_container
 from rag_foundry_api.documents import register_document_routes
 from rag_foundry_api.errors import register_error_handlers
@@ -42,6 +43,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     register_run_routes(app)
     register_scout_routes(app)
     register_view_routes(app)
+    register_chunking_routes(app)
 
     @app.get("/health")
     def health() -> dict[str, str]:

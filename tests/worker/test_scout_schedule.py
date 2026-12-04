@@ -120,7 +120,7 @@ def test_enabled_setting_and_config_seeds_exactly_once(monkeypatch):
 
 
 def test_techniques_catalogue_setting_and_fallback(monkeypatch, tmp_path):
-    from rag_foundry_worker.catalogue_path import resolve_catalogue_path
+    from rag_foundry_techniques.catalogue_path import resolve_catalogue_path
 
     assert Settings().techniques_catalogue_path is None
     monkeypatch.setenv("RAG_FOUNDRY_TECHNIQUES_CATALOGUE", str(tmp_path / "t.json"))
