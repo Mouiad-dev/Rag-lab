@@ -283,3 +283,24 @@ test("Arabic flips dir and the dialog handles Tab and Escape", async () => {
   fireEvent.keyDown(yes, { key: "Escape" });
   expect(screen.queryByRole("dialog")).toBeNull();
 });
+
+test("job polling continues after one failed refetch while jobs are active", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  let n = 0;
+  const calls = setup((req, call) => {
+    if (call.method === "GET" && call.path === JOBS) {
+      n += 1;
+      if (n === 2) return errorBody("storage_unavailable", 500);
+      return json([job("j1", n === 1 ? "running" : "succeeded", "2026-02-01T00:00:00Z")]);
+    }
+    return listHandler(() => [])(req, call);
+  });
+  await screen.findByText(en["tasks.jobs.status.running"]);
+  await act(() => vi.advanceTimersByTimeAsync(2100));
+  await waitFor(() => {
+    expect(n).toBeGreaterThanOrEqual(2);
+  });
+  await act(() => vi.advanceTimersByTimeAsync(2100));
+  expect(await screen.findByText(en["tasks.jobs.status.succeeded"])).toBeInTheDocument();
+  expect(calls.filter((c) => c.path === JOBS).length).toBeGreaterThanOrEqual(3);
+});

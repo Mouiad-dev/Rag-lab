@@ -155,7 +155,6 @@ function JobsSection({ client }: { client: ApiClient }) {
         : { before: tail.created_at, beforeId: tail.job_id };
     },
     refetchInterval: (query) => {
-      if (query.state.status === "error") return false;
       const pages = query.state.data?.pages ?? [];
       return pages.some((p) => p.some((j) => ACTIVE.has(j.status))) ? 2000 : false;
     },
@@ -215,7 +214,7 @@ function JobsSection({ client }: { client: ApiClient }) {
           <tbody>
             {all.map((j) => (
               <tr key={j.job_id}>
-                <td>{j.job_type}</td>
+                <td dir="auto">{j.job_type}</td>
                 <td>
                   {t(`tasks.jobs.status.${j.status}`)}
                   {requested.has(j.job_id) && j.status === "running" && (
@@ -357,11 +356,11 @@ function ApprovalsSection({ client }: { client: ApiClient }) {
             <li key={a.id}>
               <dl>
                 <dt>{t("tasks.approvals.tool")}</dt>
-                <dd>{a.tool}</dd>
+                <dd dir="auto">{a.tool}</dd>
                 <dt>{t("tasks.approvals.source")}</dt>
-                <dd>{a.source_id}</dd>
+                <dd dir="auto">{a.source_id}</dd>
                 <dt>{t("tasks.approvals.run")}</dt>
-                <dd>{a.run_id ?? t("tasks.approvals.run.none")}</dd>
+                <dd dir="auto">{a.run_id ?? t("tasks.approvals.run.none")}</dd>
                 <dt>{t("tasks.approvals.status")}</dt>
                 <dd>{t(`tasks.approvals.tab.${a.status}`)}</dd>
                 <dt>{t("tasks.approvals.expires")}</dt>
