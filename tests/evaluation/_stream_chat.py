@@ -34,4 +34,4 @@ class StreamScriptedChat:
         self.requests.append(request)
         for piece in self.pieces:
             yield ChatChunk(delta=piece)
-        yield ChatChunk(delta="", usage=self._usage(Operation.CHAT_STREAM))
+        yield ChatChunk(delta="", usage=self._usage(Operation.CHAT_STREAM), finish_reason="stop")

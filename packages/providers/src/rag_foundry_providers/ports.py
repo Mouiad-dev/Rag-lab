@@ -28,7 +28,7 @@ from rag_foundry_providers.messages import (
 class ChatModel(Protocol):
     """Chat completion port.
 
-    Streaming yields exactly one chunk carrying `usage`, and it is the last chunk.
+    Streaming yields exactly one chunk carrying `usage` and `finish_reason`, and it is the last chunk.
     Retries and timeouts belong to adapters, not callers or this port.
     """
 

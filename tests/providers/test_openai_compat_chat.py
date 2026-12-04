@@ -724,3 +724,10 @@ def test_leak_check_adapter_ledger_and_repr(caplog) -> None:
     for request in seen:  # key only in the Authorization header
         assert SENTINEL.encode() not in request.content and SENTINEL not in str(request.url)
         assert SENTINEL not in json.dumps({k: v for k, v in request.headers.items() if k != "authorization"})
+
+
+def test_stream_final_chunk_carries_finish_reason() -> None:
+    for finish in ("stop", "length"):
+        chunks = run(_drain(_model(lambda r, f=finish: httpx.Response(200, content=_sse(_events(f)))), _req()))
+        assert chunks[-1].finish_reason == finish
+        assert all(c.finish_reason is None for c in chunks[:-1])

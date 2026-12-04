@@ -552,3 +552,28 @@ def test_model_capabilities_via_api_show() -> None:
         transport = httpx.MockTransport(lambda r, b=body: httpx.Response(200, json=b))
         with pytest.raises(ProviderCallError):
             asyncio.run(ollama_model_capabilities("http://localhost:11434", "m", transport=transport))
+
+
+def test_stream_final_chunk_carries_finish_reason() -> None:
+    for reason in ("stop", "length"):
+        content = _nd(_chunk("a"), _final({"done_reason": reason}))
+        chunks = asyncio.run(_collect(_model(lambda r, c=content: httpx.Response(200, content=c))))
+        assert chunks[-1].finish_reason == reason
+        assert all(c.finish_reason is None for c in chunks[:-1])
+
+
+@pytest.mark.parametrize("bad", [None, "weird"])
+def test_stream_missing_or_unknown_done_reason_is_protocol_error(bad) -> None:
+    final = _final()
+    if bad is None:
+        del final["done_reason"]
+    else:
+        final["done_reason"] = bad
+    content = _nd(_chunk("a"), final)
+    with pytest.raises(ProviderCallError) as ei:
+        asyncio.run(_collect(_model(lambda r: httpx.Response(200, content=content))))
+    assert ei.value.reason == "bad_response"
+
+
+async def _collect(model):
+    return [c async for c in model.stream(_req())]

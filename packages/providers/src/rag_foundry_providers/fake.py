@@ -129,9 +129,16 @@ def _usage(
 
 
 class FakeChatModel:
-    def __init__(self, profile: ModelProfile, *, clock: Clock | None = None) -> None:
+    def __init__(
+        self,
+        profile: ModelProfile,
+        *,
+        clock: Clock | None = None,
+        stream_finish_reason: Literal["stop", "length"] = "stop",
+    ) -> None:
         self.profile = profile
         self._clock: Clock = clock if clock is not None else StepClock()
+        self._stream_finish_reason: Literal["stop", "length"] = stream_finish_reason
 
     @staticmethod
     def _text(request: ChatRequest) -> str:
@@ -182,7 +189,7 @@ class FakeChatModel:
         usage = _usage(
             self.profile, Operation.CHAT_STREAM, self._input_tokens(request), _tokens(text), self._clock, start
         )
-        yield ChatChunk(delta=pieces[-1], usage=usage)
+        yield ChatChunk(delta=pieces[-1], usage=usage, finish_reason=self._stream_finish_reason)
 
 
 class ScriptedStructuredChat(FakeChatModel):

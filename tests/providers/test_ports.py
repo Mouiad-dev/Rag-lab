@@ -164,7 +164,7 @@ class StubChat:
         return ChatResult(text="ok", finish_reason="stop", usage=make_usage())
 
     async def stream(self, request: ChatRequest) -> AsyncIterator[ChatChunk]:
-        yield ChatChunk(delta="ok", usage=make_usage(Operation.CHAT_STREAM))
+        yield ChatChunk(delta="ok", usage=make_usage(Operation.CHAT_STREAM), finish_reason="stop")
 
 
 class NotAPort:
@@ -176,3 +176,12 @@ def test_stub_satisfies_protocol() -> None:
     assert not isinstance(NotAPort(), ChatModel)
     assert not isinstance(StubChat(), EmbeddingModel)
     assert not isinstance(StubChat(), Reranker)
+
+
+def test_chat_chunk_finish_reason_iff_usage() -> None:
+    with pytest.raises(ValidationError):
+        ChatChunk(delta="x", finish_reason="stop")
+    with pytest.raises(ValidationError):
+        ChatChunk(delta="x", usage=make_usage(Operation.CHAT_STREAM))
+    final = ChatChunk(delta="", usage=make_usage(Operation.CHAT_STREAM), finish_reason="length")
+    assert final.finish_reason == "length"
