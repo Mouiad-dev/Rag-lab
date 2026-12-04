@@ -11,6 +11,7 @@ import en from "../i18n/locales/en.json";
 const IV_READY = "11111111-1111-4111-8111-111111111111";
 const IV_BUILDING = "22222222-2222-4222-8222-222222222222";
 const PID = "33333333-3333-4333-8333-333333333333";
+const NEW = "44444444-4444-4444-8444-444444444444";
 
 beforeEach(async () => {
   window.localStorage.clear();
@@ -84,6 +85,7 @@ interface Opts {
   validate?: Response | (() => Response);
   save?: () => Response;
   del?: () => Response;
+  detail?: string;
 }
 
 async function setup(entry: string, opts: Opts = {}) {
@@ -99,6 +101,12 @@ async function setup(entry: string, opts: Opts = {}) {
     if (path.endsWith("/pipelines:validate")) {
       const v = opts.validate ?? json({ valid: true, issues: [] });
       return typeof v === "function" ? v() : v;
+    }
+    if (opts.detail && path.endsWith(`/pipelines/${opts.detail}`)) {
+      if (method === "GET")
+        return json(view({ id: opts.detail, revision: 9, name: "latest name" }));
+      if (method === "PUT") return opts.save?.() ?? json(view({ id: opts.detail, revision: 8 }));
+      if (method === "DELETE") return new Response(null, { status: 204 });
     }
     if (path.endsWith(`/pipelines/${PID}`)) {
       if (method === "GET") return json(view());
@@ -180,18 +188,72 @@ test("invalid JSON blocks every request", async () => {
   expect(writes(calls)).toHaveLength(0);
 });
 
-test("save new posts once, saved pipeline puts with expected_revision, conflict shows reload", async () => {
-  const first = await setup("/pipelines");
+test("save new posts once, then saving again puts to the new id with the POST revision", async () => {
+  const { calls } = await setup("/pipelines", {
+    save: () => json(view({ id: NEW, revision: 7 }), 201),
+    detail: NEW,
+  });
   await pickIndex();
   fireEvent.change(screen.getByLabelText(en["pipelines.field.name"]), {
     target: { value: "fresh" },
   });
   click(en["pipelines.save"]);
   expect(await screen.findByText(en["pipelines.saved"])).toBeInTheDocument();
-  const posts = first.calls.filter((c) => c.method === "POST");
+  await screen.findByText(/Editing/);
+  const posts = calls.filter((c) => c.method === "POST");
   expect(posts).toHaveLength(1);
   expect(posts[0]?.body).toMatchObject({ name: "fresh", spec: { index_version_id: IV_READY } });
-  expect(first.calls.filter((c) => c.method === "PUT")).toHaveLength(0);
+  expect(calls.filter((c) => c.method === "PUT")).toHaveLength(0);
+  expect(screen.getByText(en["pipelines.saved"])).toBeInTheDocument();
+  click(en["pipelines.save"]);
+  await waitFor(() => {
+    expect(calls.filter((c) => c.method === "PUT")).toHaveLength(1);
+  });
+  const put = calls.find((c) => c.method === "PUT");
+  expect(put?.path.endsWith(`/pipelines/${NEW}`)).toBe(true);
+  expect(put?.body).toMatchObject({ expected_revision: 7 });
+});
+
+test("deleting a just-created pipeline returns to the New editor", async () => {
+  const { calls } = await setup("/pipelines", {
+    save: () => json(view({ id: NEW, revision: 7 }), 201),
+    detail: NEW,
+  });
+  await pickIndex();
+  fireEvent.change(screen.getByLabelText(en["pipelines.field.name"]), {
+    target: { value: "fresh" },
+  });
+  click(en["pipelines.save"]);
+  await screen.findByText(/Editing/);
+  click(en["pipelines.delete"]);
+  click(en["pipelines.delete.confirm"]);
+  await waitFor(() => {
+    expect(calls.filter((c) => c.method === "DELETE")).toHaveLength(1);
+  });
+  expect(calls.find((c) => c.method === "DELETE")?.path.endsWith(`/pipelines/${NEW}`)).toBe(true);
+  expect(await screen.findByRole("heading", { name: en["pipelines.new"] })).toBeInTheDocument();
+  expect(screen.queryByText(/Editing/)).not.toBeInTheDocument();
+});
+
+test("reload after a conflict on a just-created pipeline loads the latest revision", async () => {
+  const { calls } = await setup("/pipelines", {
+    save: () =>
+      calls.some((c) => c.method === "PUT")
+        ? json({ error: { code: "revision_conflict", message: "x" } }, 409)
+        : json(view({ id: NEW, revision: 7 }), 201),
+    detail: NEW,
+  });
+  await pickIndex();
+  fireEvent.change(screen.getByLabelText(en["pipelines.field.name"]), {
+    target: { value: "fresh" },
+  });
+  click(en["pipelines.save"]);
+  await screen.findByText(/Editing/);
+  click(en["pipelines.save"]);
+  await screen.findByText(/changed elsewhere/);
+  click(en["pipelines.reload"]);
+  expect(await screen.findByText(/Revision 9, created by/)).toBeInTheDocument();
+  expect(screen.getByDisplayValue("latest name")).toBeInTheDocument();
 });
 
 test("opened pipeline saves with PUT and expected_revision", async () => {

@@ -29,16 +29,20 @@ function errorCode(error: unknown, status: number): string {
   return status === 422 ? "validation_error" : "generic";
 }
 
-type Status = { kind: "valid" } | { kind: "saved" } | { kind: "deleted" } | null;
+type Status = { kind: "valid" } | { kind: "saved" } | null;
 
 function Editor({
   client,
   initial,
+  notice,
   onOpen,
+  onCreated,
   onReload,
 }: {
   client: ApiClient;
   initial: PipelineView | null;
+  notice: boolean;
+  onCreated: (view: PipelineView) => void;
   onOpen: (id: string | undefined) => void;
   onReload: () => void;
 }) {
@@ -50,7 +54,7 @@ function Editor({
   const [spec, setSpec] = useState<RetrievalPipelineSpec>(initial?.spec ?? emptySpec());
   const [invalidJson, setInvalidJson] = useState(false);
   const [issues, setIssues] = useState<PipelineIssue[]>([]);
-  const [status, setStatus] = useState<Status>(null);
+  const [status, setStatus] = useState<Status>(notice ? { kind: "saved" } : null);
   const [errorKey, setErrorKey] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
 
@@ -105,10 +109,12 @@ function Editor({
       return data;
     },
     onSuccess: (data) => {
+      const created = current === null;
       setCurrent(data);
       setErrorKey(null);
       setStatus({ kind: "saved" });
       void queryClient.invalidateQueries({ queryKey: ["pipelines", PROJECT_ID] });
+      if (created) onCreated(data);
     },
     onError: (err) => {
       setStatus(null);
@@ -262,6 +268,8 @@ export default function PipelinesPage({
 }) {
   const { t } = useTranslation();
   const [nonce, setNonce] = useState(0);
+  // A pipeline just created here: shown at once and carries the "saved" notice across the URL change.
+  const [created, setCreated] = useState<PipelineView | null>(null);
 
   const list = useQuery({
     queryKey: ["pipelines", PROJECT_ID],
@@ -276,7 +284,7 @@ export default function PipelinesPage({
 
   const detail = useQuery({
     queryKey: ["pipeline", PROJECT_ID, pipelineId, nonce],
-    enabled: pipelineId !== undefined,
+    enabled: pipelineId !== undefined && created?.id !== pipelineId,
     gcTime: 0,
     queryFn: async () => {
       const { data, error } = await client.GET(
@@ -290,6 +298,21 @@ export default function PipelinesPage({
 
   const [openId, setOpenId] = useState("");
 
+  function onCreatedView(view: PipelineView) {
+    setCreated(view);
+    onOpen(view.id);
+  }
+
+  function open(id: string | undefined) {
+    setCreated(null);
+    onOpen(id);
+  }
+
+  function reload() {
+    setCreated(null);
+    setNonce(nonce + 1);
+  }
+
   let editor;
   if (pipelineId === undefined) {
     editor = (
@@ -297,10 +320,22 @@ export default function PipelinesPage({
         key={`new-${String(nonce)}`}
         client={client}
         initial={null}
-        onOpen={onOpen}
-        onReload={() => {
-          setNonce(nonce + 1);
-        }}
+        notice={false}
+        onOpen={open}
+        onCreated={onCreatedView}
+        onReload={reload}
+      />
+    );
+  } else if (created !== null && created.id === pipelineId) {
+    editor = (
+      <Editor
+        key={`${created.id}-${String(nonce)}`}
+        client={client}
+        initial={created}
+        notice
+        onOpen={open}
+        onCreated={onCreatedView}
+        onReload={reload}
       />
     );
   } else if (detail.isError) {
@@ -311,10 +346,10 @@ export default function PipelinesPage({
         key={`${detail.data.id}-${String(nonce)}`}
         client={client}
         initial={detail.data}
-        onOpen={onOpen}
-        onReload={() => {
-          setNonce(nonce + 1);
-        }}
+        notice={false}
+        onOpen={open}
+        onCreated={onCreatedView}
+        onReload={reload}
       />
     );
   } else {
@@ -353,7 +388,7 @@ export default function PipelinesPage({
                   <button
                     type="button"
                     onClick={() => {
-                      onOpen(p.id);
+                      open(p.id);
                     }}
                   >
                     {t("pipelines.open", { name: p.name })}
@@ -369,7 +404,7 @@ export default function PipelinesPage({
           type="button"
           onClick={() => {
             setNonce(nonce + 1);
-            onOpen(undefined);
+            open(undefined);
           }}
         >
           {t("pipelines.new")}
@@ -388,7 +423,7 @@ export default function PipelinesPage({
           type="button"
           disabled={openId.trim() === ""}
           onClick={() => {
-            onOpen(openId.trim());
+            open(openId.trim());
           }}
         >
           {t("pipelines.openById.go")}

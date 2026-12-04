@@ -162,6 +162,7 @@ export default function PipelineBuilder({
 
   function configArea(row: Row, onText: (text: string) => void, id: string, ref?: string) {
     const bad = isBad(row);
+    const describedIds = [ref, bad ? `${id}-invalid` : undefined].filter(Boolean).join(" ");
     return (
       <>
         <label>
@@ -169,14 +170,18 @@ export default function PipelineBuilder({
           <textarea
             value={row.text}
             aria-invalid={bad}
-            {...(ref ? { "aria-describedby": ref } : {})}
+            {...(describedIds ? { "aria-describedby": describedIds } : {})}
             id={`${id}-config`}
             onChange={(event) => {
               onText(event.target.value);
             }}
           />
         </label>
-        {bad && <p role="alert">{t("pipelines.config.invalid")}</p>}
+        {bad && (
+          <p role="alert" id={`${id}-invalid`}>
+            {t("pipelines.config.invalid")}
+          </p>
+        )}
       </>
     );
   }

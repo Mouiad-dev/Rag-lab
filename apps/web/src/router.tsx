@@ -95,7 +95,6 @@ export function createAppRouter({
       const navigate = pipelinesRoute.useNavigate();
       return (
         <PipelinesPage
-          key={search.pipelineId ?? ""}
           client={client}
           pipelineId={search.pipelineId}
           onOpen={(id) => {
