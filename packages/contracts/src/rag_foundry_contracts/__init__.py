@@ -1,5 +1,13 @@
 """Public, framework-neutral RAG Foundry contracts (v1)."""
 
+from rag_foundry_contracts.pipelines import (
+    MAX_SELECTORS,
+    MAX_SPEC_BYTES,
+    RetrievalPipelineSpec,
+    StageRef,
+    canonical_json,
+    spec_sha256,
+)
 from rag_foundry_contracts.resolve import (
     MAX_RESOLVE_ANCHORS,
     AnchorResolution,
@@ -47,6 +55,12 @@ __all__ = [
     "TextRange",
     "UnsupportedContractVersionError",
     "check_contract_version",
+    "MAX_SELECTORS",
+    "MAX_SPEC_BYTES",
+    "RetrievalPipelineSpec",
+    "StageRef",
+    "canonical_json",
+    "spec_sha256",
     "MAX_QUESTION_CHARS",
     "MAX_RUN_K",
     "AbstentionReason",
