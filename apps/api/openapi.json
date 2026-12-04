@@ -218,6 +218,7 @@
         "additionalProperties": false,
         "properties": {
           "args_sha256": {
+            "pattern": "^[0-9a-f]{64}$",
             "title": "Args Sha256",
             "type": "string"
           },

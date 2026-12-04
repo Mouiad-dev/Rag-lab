@@ -12,7 +12,7 @@ from datetime import UTC, datetime
 from typing import Annotated, Literal
 
 from fastapi import Depends, FastAPI, Query
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 from rag_foundry_domain import NotFoundError
 from rag_foundry_domain.approvals import ApprovalRequest
 from rag_foundry_domain.errors import ApprovalError
@@ -57,7 +57,7 @@ class ApprovalDecisionRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     decision: Literal["approve", "reject"]
-    args_sha256: str
+    args_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
 
 
 def _view(row: ApprovalRequest, now: datetime) -> ApprovalView:

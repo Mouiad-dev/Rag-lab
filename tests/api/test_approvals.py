@@ -146,9 +146,20 @@ def test_other_scope_and_unknown_are_identical_404(env):
     assert env.client.get(_url(OTHER)).json()[0]["status"] == "pending"
 
 
-def test_unauthorized_project_is_rejected(env):
+def test_unauthorized_project_is_404_identical_to_unknown(env):
     stranger = Scope(tenant_id=SCOPE.tenant_id, project_id=str(uuid.uuid4()))
-    assert env.client.get(_url(stranger)).status_code in (403, 404)
+    unknown = _decide(env, str(uuid.uuid4()))
+    listed = env.client.get(_url(stranger))
+    decided = _decide(env, str(uuid.uuid4()), scope=stranger)
+    assert listed.status_code == decided.status_code == unknown.status_code == 404
+    assert _strip(listed.json()) == _strip(decided.json()) == _strip(unknown.json())
+
+
+def test_malformed_hash_is_422(env):
+    row = _add(env)
+    for bad in ("abc", "A" * 64, "g" * 64, HASH_A + "0"):
+        assert _decide(env, row.id, sha=bad).status_code == 422
+    assert env.client.get(_url(suffix="?status=pending")).json()[0]["id"] == row.id
 
 
 def test_args_json_returned_unchanged(env):
