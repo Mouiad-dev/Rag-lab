@@ -194,6 +194,39 @@ async def check_approval_expiry_and_hash(factory: ApprovalRepoFactory) -> None:
     await _raises(repo.decide(scope, fresh.id, approve=True, args_sha256=HASH_A, actor="bob", now=NAIVE), ValueError)
     await _raises(repo.list(scope, now=NAIVE), ValueError)
     assert (await repo.get(scope, fresh.id)).status == "pending"
+    # decide order: not_pending beats expired; unknown scope beats everything
+    ok = await repo.create(make_request(scope))
+    no = await repo.create(make_request(scope))
+    await repo.decide(scope, ok.id, approve=True, args_sha256=HASH_A, actor="bob", now=NOW)
+    await repo.decide(scope, no.id, approve=False, args_sha256=HASH_A, actor="bob", now=NOW)
+    for row in (ok, no):
+        for approve in (True, False):
+            code = await _code(repo.decide(scope, row.id, approve=approve, args_sha256=HASH_A, actor="eve", now=late))
+            assert code == "approval_not_pending"
+    foreign = make_scope()
+    for row in (request, ok):
+        await _raises(
+            repo.decide(foreign, row.id, approve=True, args_sha256=HASH_A, actor="eve", now=late), NotFoundError
+        )
+    # status filters after expiry: decided rows keep their stored status
+    approved_row = await repo.get(scope, ok.id)
+    rejected_row = await repo.get(scope, no.id)
+    assert (approved_row.status, rejected_row.status) == ("approved", "rejected")
+    after = approved_row.expires_at
+    assert [r.id for r in await repo.list(scope, status="approved", now=after)] == [ok.id]
+    assert [r.id for r in await repo.list(scope, status="rejected", now=after)] == [no.id]
+    expired_ids = {r.id for r in await repo.list(scope, status="expired", now=after)}
+    assert ok.id not in expired_ids and no.id not in expired_ids and request.id in expired_ids
+
+
+async def check_approval_ties(factory: ApprovalRepoFactory) -> None:
+    repo = await factory()
+    scope = make_scope()
+    pair = [await repo.create(make_request(scope, requested_at=NOW)) for _ in range(4)]
+    expected = [r.id for r in sorted(pair, key=lambda r: r.id, reverse=True)]
+    assert [r.id for r in await repo.list(scope, now=NOW)] == expected
+    found = await repo.find_latest(scope, source_id="src", tool="send_mail", args_sha256=HASH_A, call_actor="alice")
+    assert found is not None and found.id == expected[0]
 
 
 async def check_approval_list_and_find_latest(factory: ApprovalRepoFactory) -> None:
@@ -228,4 +261,5 @@ APPROVAL_REPOSITORY_CHECKS = (
     check_approval_decisions,
     check_approval_expiry_and_hash,
     check_approval_list_and_find_latest,
+    check_approval_ties,
 )

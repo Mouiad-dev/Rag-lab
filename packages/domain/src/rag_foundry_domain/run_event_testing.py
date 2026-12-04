@@ -103,13 +103,15 @@ async def check_event_conflict_and_size(factory: RunEventRepoFactory) -> None:
     repo = await factory()
     scope = make_scope()
     run_id = new_id()
-    await repo.append(make_event(scope, run_id, 1, '{"a":1}'))
+    event = make_event(scope, run_id, 1, '{"a":1}')
+    await repo.append(event)
     assert await _code(repo.append(make_event(scope, run_id, 1, '{"a":2}'))) == "seq_conflict"
-    assert (await repo.list_after(scope, run_id, 0))[0].data_json == '{"a":1}'
-    await repo.append(make_event(scope, run_id, 2, "x" * EVENT_MAX_BYTES))
+    assert (await repo.list_after(scope, run_id, 0))[0] == event
+    assert await repo.last(scope, run_id) == event
+    big = make_event(scope, run_id, 2, "x" * EVENT_MAX_BYTES)
+    await repo.append(big)
     assert await _code(repo.append(make_event(scope, run_id, 3, "x" * (EVENT_MAX_BYTES + 1)))) == "event_too_large"
-    last = await repo.last(scope, run_id)
-    assert last is not None and last.seq == 2
+    assert await repo.last(scope, run_id) == big
 
 
 RUN_EVENT_REPOSITORY_CHECKS = (
