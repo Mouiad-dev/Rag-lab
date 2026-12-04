@@ -13,6 +13,7 @@ from rag_foundry_core.settings import Settings, load_settings
 from rag_foundry_domain.runtime_settings import RuntimeSettings, load_runtime_settings_file
 
 from rag_foundry_api.anchors import register_anchor_routes
+from rag_foundry_api.approvals import register_approval_routes
 from rag_foundry_api.chunking import register_chunking_routes
 from rag_foundry_api.container import open_container
 from rag_foundry_api.documents import register_document_routes
@@ -51,6 +52,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     register_settings_view_routes(app)
     register_pipeline_routes(app)
     register_saved_pipeline_routes(app)
+    register_approval_routes(app)
     register_retrieval_routes(app)
 
     @app.get("/health")
