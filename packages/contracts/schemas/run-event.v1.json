@@ -13,6 +13,49 @@
       "title": "AbstentionReason",
       "type": "string"
     },
+    "AnswerDeltaEvent": {
+      "additionalProperties": false,
+      "properties": {
+        "at": {
+          "format": "date-time",
+          "title": "At",
+          "type": "string"
+        },
+        "contract_version": {
+          "default": "1.1",
+          "title": "Contract Version",
+          "type": "string"
+        },
+        "data": {
+          "$ref": "#/$defs/DeltaData"
+        },
+        "run_id": {
+          "maxLength": 64,
+          "minLength": 1,
+          "title": "Run Id",
+          "type": "string"
+        },
+        "seq": {
+          "minimum": 1,
+          "title": "Seq",
+          "type": "integer"
+        },
+        "type": {
+          "const": "answer_delta",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "run_id",
+        "seq",
+        "at",
+        "type",
+        "data"
+      ],
+      "title": "AnswerDeltaEvent",
+      "type": "object"
+    },
     "ApprovalData": {
       "additionalProperties": false,
       "properties": {
@@ -51,6 +94,49 @@
         "status"
       ],
       "title": "ApprovalData",
+      "type": "object"
+    },
+    "ApprovalRequiredEvent": {
+      "additionalProperties": false,
+      "properties": {
+        "at": {
+          "format": "date-time",
+          "title": "At",
+          "type": "string"
+        },
+        "contract_version": {
+          "default": "1.1",
+          "title": "Contract Version",
+          "type": "string"
+        },
+        "data": {
+          "$ref": "#/$defs/ApprovalData"
+        },
+        "run_id": {
+          "maxLength": 64,
+          "minLength": 1,
+          "title": "Run Id",
+          "type": "string"
+        },
+        "seq": {
+          "minimum": 1,
+          "title": "Seq",
+          "type": "integer"
+        },
+        "type": {
+          "const": "approval_required",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "run_id",
+        "seq",
+        "at",
+        "type",
+        "data"
+      ],
+      "title": "ApprovalRequiredEvent",
       "type": "object"
     },
     "Citation": {
@@ -166,6 +252,49 @@
       "title": "EvidenceData",
       "type": "object"
     },
+    "EvidenceEvent": {
+      "additionalProperties": false,
+      "properties": {
+        "at": {
+          "format": "date-time",
+          "title": "At",
+          "type": "string"
+        },
+        "contract_version": {
+          "default": "1.1",
+          "title": "Contract Version",
+          "type": "string"
+        },
+        "data": {
+          "$ref": "#/$defs/EvidenceData"
+        },
+        "run_id": {
+          "maxLength": 64,
+          "minLength": 1,
+          "title": "Run Id",
+          "type": "string"
+        },
+        "seq": {
+          "minimum": 1,
+          "title": "Seq",
+          "type": "integer"
+        },
+        "type": {
+          "const": "evidence",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "run_id",
+        "seq",
+        "at",
+        "type",
+        "data"
+      ],
+      "title": "EvidenceEvent",
+      "type": "object"
+    },
     "FailedData": {
       "additionalProperties": false,
       "properties": {
@@ -241,19 +370,134 @@
       "title": "Precision",
       "type": "string"
     },
-    "RunEventType": {
-      "enum": [
-        "run_started",
-        "stage",
-        "evidence",
-        "answer_delta",
-        "approval_required",
-        "run_completed",
-        "run_failed",
-        "run_cancelled"
+    "RunCancelledEvent": {
+      "additionalProperties": false,
+      "properties": {
+        "at": {
+          "format": "date-time",
+          "title": "At",
+          "type": "string"
+        },
+        "contract_version": {
+          "default": "1.1",
+          "title": "Contract Version",
+          "type": "string"
+        },
+        "data": {
+          "$ref": "#/$defs/EmptyData"
+        },
+        "run_id": {
+          "maxLength": 64,
+          "minLength": 1,
+          "title": "Run Id",
+          "type": "string"
+        },
+        "seq": {
+          "minimum": 1,
+          "title": "Seq",
+          "type": "integer"
+        },
+        "type": {
+          "const": "run_cancelled",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "run_id",
+        "seq",
+        "at",
+        "type",
+        "data"
       ],
-      "title": "RunEventType",
-      "type": "string"
+      "title": "RunCancelledEvent",
+      "type": "object"
+    },
+    "RunCompletedEvent": {
+      "additionalProperties": false,
+      "properties": {
+        "at": {
+          "format": "date-time",
+          "title": "At",
+          "type": "string"
+        },
+        "contract_version": {
+          "default": "1.1",
+          "title": "Contract Version",
+          "type": "string"
+        },
+        "data": {
+          "$ref": "#/$defs/CompletedData"
+        },
+        "run_id": {
+          "maxLength": 64,
+          "minLength": 1,
+          "title": "Run Id",
+          "type": "string"
+        },
+        "seq": {
+          "minimum": 1,
+          "title": "Seq",
+          "type": "integer"
+        },
+        "type": {
+          "const": "run_completed",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "run_id",
+        "seq",
+        "at",
+        "type",
+        "data"
+      ],
+      "title": "RunCompletedEvent",
+      "type": "object"
+    },
+    "RunFailedEvent": {
+      "additionalProperties": false,
+      "properties": {
+        "at": {
+          "format": "date-time",
+          "title": "At",
+          "type": "string"
+        },
+        "contract_version": {
+          "default": "1.1",
+          "title": "Contract Version",
+          "type": "string"
+        },
+        "data": {
+          "$ref": "#/$defs/FailedData"
+        },
+        "run_id": {
+          "maxLength": 64,
+          "minLength": 1,
+          "title": "Run Id",
+          "type": "string"
+        },
+        "seq": {
+          "minimum": 1,
+          "title": "Seq",
+          "type": "integer"
+        },
+        "type": {
+          "const": "run_failed",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "run_id",
+        "seq",
+        "at",
+        "type",
+        "data"
+      ],
+      "title": "RunFailedEvent",
+      "type": "object"
     },
     "RunPins": {
       "additionalProperties": false,
@@ -449,6 +693,49 @@
         "usage"
       ],
       "title": "RunResponse",
+      "type": "object"
+    },
+    "RunStartedEvent": {
+      "additionalProperties": false,
+      "properties": {
+        "at": {
+          "format": "date-time",
+          "title": "At",
+          "type": "string"
+        },
+        "contract_version": {
+          "default": "1.1",
+          "title": "Contract Version",
+          "type": "string"
+        },
+        "data": {
+          "$ref": "#/$defs/EmptyData"
+        },
+        "run_id": {
+          "maxLength": 64,
+          "minLength": 1,
+          "title": "Run Id",
+          "type": "string"
+        },
+        "seq": {
+          "minimum": 1,
+          "title": "Seq",
+          "type": "integer"
+        },
+        "type": {
+          "const": "run_started",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "run_id",
+        "seq",
+        "at",
+        "type",
+        "data"
+      ],
+      "title": "RunStartedEvent",
       "type": "object"
     },
     "RunStatus": {
@@ -686,6 +973,49 @@
       "title": "StageData",
       "type": "object"
     },
+    "StageEvent": {
+      "additionalProperties": false,
+      "properties": {
+        "at": {
+          "format": "date-time",
+          "title": "At",
+          "type": "string"
+        },
+        "contract_version": {
+          "default": "1.1",
+          "title": "Contract Version",
+          "type": "string"
+        },
+        "data": {
+          "$ref": "#/$defs/StageData"
+        },
+        "run_id": {
+          "maxLength": 64,
+          "minLength": 1,
+          "title": "Run Id",
+          "type": "string"
+        },
+        "seq": {
+          "minimum": 1,
+          "title": "Seq",
+          "type": "integer"
+        },
+        "type": {
+          "const": "stage",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "run_id",
+        "seq",
+        "at",
+        "type",
+        "data"
+      ],
+      "title": "StageEvent",
+      "type": "object"
+    },
     "TextRange": {
       "additionalProperties": false,
       "description": "Zero-based, half-open range of Unicode code points in canonical block text.\n\nNot UTF-8 bytes and not UTF-16 code units.",
@@ -708,66 +1038,45 @@
       "type": "object"
     }
   },
-  "additionalProperties": false,
-  "properties": {
-    "at": {
-      "format": "date-time",
-      "title": "At",
-      "type": "string"
+  "description": "One streamed run event; the wire shape is the flat object (discriminated on ``type``).",
+  "discriminator": {
+    "mapping": {
+      "answer_delta": "#/$defs/AnswerDeltaEvent",
+      "approval_required": "#/$defs/ApprovalRequiredEvent",
+      "evidence": "#/$defs/EvidenceEvent",
+      "run_cancelled": "#/$defs/RunCancelledEvent",
+      "run_completed": "#/$defs/RunCompletedEvent",
+      "run_failed": "#/$defs/RunFailedEvent",
+      "run_started": "#/$defs/RunStartedEvent",
+      "stage": "#/$defs/StageEvent"
     },
-    "contract_version": {
-      "default": "1.1",
-      "title": "Contract Version",
-      "type": "string"
-    },
-    "data": {
-      "anyOf": [
-        {
-          "$ref": "#/$defs/EmptyData"
-        },
-        {
-          "$ref": "#/$defs/StageData"
-        },
-        {
-          "$ref": "#/$defs/EvidenceData"
-        },
-        {
-          "$ref": "#/$defs/DeltaData"
-        },
-        {
-          "$ref": "#/$defs/ApprovalData"
-        },
-        {
-          "$ref": "#/$defs/CompletedData"
-        },
-        {
-          "$ref": "#/$defs/FailedData"
-        }
-      ],
-      "title": "Data"
-    },
-    "run_id": {
-      "maxLength": 64,
-      "minLength": 1,
-      "title": "Run Id",
-      "type": "string"
-    },
-    "seq": {
-      "minimum": 1,
-      "title": "Seq",
-      "type": "integer"
-    },
-    "type": {
-      "$ref": "#/$defs/RunEventType"
-    }
+    "propertyName": "type"
   },
-  "required": [
-    "run_id",
-    "seq",
-    "type",
-    "at",
-    "data"
+  "oneOf": [
+    {
+      "$ref": "#/$defs/RunStartedEvent"
+    },
+    {
+      "$ref": "#/$defs/StageEvent"
+    },
+    {
+      "$ref": "#/$defs/EvidenceEvent"
+    },
+    {
+      "$ref": "#/$defs/AnswerDeltaEvent"
+    },
+    {
+      "$ref": "#/$defs/ApprovalRequiredEvent"
+    },
+    {
+      "$ref": "#/$defs/RunCompletedEvent"
+    },
+    {
+      "$ref": "#/$defs/RunFailedEvent"
+    },
+    {
+      "$ref": "#/$defs/RunCancelledEvent"
+    }
   ],
-  "title": "RunEvent",
-  "type": "object"
+  "title": "RunEvent"
 }

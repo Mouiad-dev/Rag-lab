@@ -96,7 +96,7 @@ def test_completed_with_other_run_id_rejected():
 
 
 def test_arabic_delta_round_trips():
-    text = "العربية"
+    text = "\u0627\u0644\u0639\u0631\u0628\u064a\u0629"
     event = RunEvent.model_validate(_event("answer_delta", {"text": text}))
     assert RunEvent.model_validate_json(event.model_dump_json()).data.text == text
 
@@ -123,3 +123,29 @@ def test_committed_schema_matches_models():
     name = "run-event.v1.json"
     committed = (SCHEMA_DIR / name).read_bytes().decode("utf-8")
     assert committed == render(schemas()[name]), f"{name} drifted; run the export module"
+
+
+def test_json_schema_is_discriminated_per_type():
+    schema = schemas()["run-event.v1.json"]
+    assert "oneOf" in schema
+    assert schema["discriminator"]["propertyName"] == "type"
+    mapping = schema["discriminator"]["mapping"]
+    assert set(mapping) == {t.value for t in RunEventType}
+    defs = schema["$defs"]
+    for type_, ref in mapping.items():
+        branch = defs[ref.rsplit("/", 1)[1]]
+        assert branch["properties"]["type"]["const"] == type_
+        assert {"type", "data"} <= set(branch["required"])
+    completed = defs[mapping["run_completed"].rsplit("/", 1)[1]]
+    assert completed["properties"]["data"]["$ref"].endswith("/CompletedData")
+    started = defs[mapping["run_started"].rsplit("/", 1)[1]]
+    assert started["properties"]["data"]["$ref"].endswith("/EmptyData")
+
+
+def test_stream_fixture_validates_in_order():
+    lines = (ROOT / "packages" / "contracts" / "fixtures" / "run_events" / "stream.jsonl").read_bytes().decode("utf-8")
+    events = [RunEvent.model_validate_json(line) for line in lines.splitlines()]
+    assert [e.seq for e in events] == sorted({e.seq for e in events})
+    assert events[0].type is RunEventType.RUN_STARTED
+    assert events[-1].is_terminal
+    assert not any(e.is_terminal for e in events[:-1])
