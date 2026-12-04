@@ -87,6 +87,33 @@ def test_in_memory_repository_checks() -> None:
         asyncio.run(check(factory))
 
 
+def test_in_memory_list_index_versions_tie_breaks_by_id_desc() -> None:
+    from rag_foundry_domain.index_testing import make_new_index_version
+    from rag_foundry_domain.testing import (
+        InMemoryDocumentRepository,
+        InMemoryExtractionRepository,
+        make_new_extraction,
+        make_new_version,
+        make_scope,
+    )
+
+    async def run() -> None:
+        scope = make_scope()
+        docs = InMemoryDocumentRepository([scope])
+        views = InMemoryExtractionRepository(docs)
+        repo = InMemoryIndexRepository(views)
+        doc = await docs.create_document_or_get(scope, make_new_version("tie"), display_name="fixture")
+        view = (await views.create_view_or_get(scope, make_new_extraction(doc.version, tag="tie"))).view
+        made = [await repo.create_index_version(scope, make_new_index_version((view.id,))) for _ in range(3)]
+        same = made[0].created_at
+        for v in made:
+            repo._versions[v.id] = v.model_copy(update={"created_at": same})
+        listed = await repo.list_index_versions(scope)
+        assert [v.id for v in listed] == sorted((v.id for v in made), reverse=True)
+
+    asyncio.run(run())
+
+
 def test_indexing_error_codes() -> None:
     with pytest.raises(ValueError):
         IndexingError("bogus")

@@ -117,6 +117,13 @@ class IndexRepository(Protocol):
 
     async def get_index_version(self, scope: Scope, index_version_id: str) -> IndexVersion: ...
 
+    async def list_index_versions(self, scope: Scope, *, offset: int = 0, limit: int = 50) -> list[IndexVersion]:
+        """List the scope's index versions ordered by created_at desc, then id desc.
+
+        limit must be 1..100 and offset >= 0, otherwise ValueError.
+        """
+        ...
+
     async def list_chunks(
         self, scope: Scope, index_version_id: str, *, offset: int = 0, limit: int = 100
     ) -> list[ChunkRecord]: ...
