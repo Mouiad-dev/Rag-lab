@@ -1985,6 +1985,7 @@ export interface operations {
             query?: {
                 limit?: number;
                 before?: string | null;
+                before_id?: string | null;
             };
             header?: never;
             path: {

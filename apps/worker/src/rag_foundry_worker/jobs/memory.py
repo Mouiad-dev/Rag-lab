@@ -116,6 +116,14 @@ class _Context:
                 )
 
 
+def _before(record, before, before_id) -> bool:
+    if before is None:
+        return True
+    if before_id is None:
+        return record.created_at < before
+    return (record.created_at, record.job_id) < (before, before_id)
+
+
 class InMemoryJobEngine:
     """Test-only, non-durable engine implementing the shared job contract."""
 
@@ -199,11 +207,11 @@ class InMemoryJobEngine:
                 raise JobError("job_not_found", retryable=False)
             return record
 
-    async def list(self, scope: Scope, *, limit: int, before: datetime | None) -> list[JobListItem]:
+    async def list(
+        self, scope: Scope, *, limit: int, before: datetime | None, before_id: str | None = None
+    ) -> list[JobListItem]:
         async with self.store.lock:
-            rows = [
-                r for r in self.store.records.values() if r.scope == scope and (before is None or r.created_at < before)
-            ]
+            rows = [r for r in self.store.records.values() if r.scope == scope and _before(r, before, before_id)]
             rows.sort(key=lambda r: (r.created_at, r.job_id), reverse=True)
             return [JobListItem(record=r, job_type=self.store.specs[r.job_id].job_type) for r in rows[:limit]]
 

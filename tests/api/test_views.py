@@ -330,3 +330,21 @@ def test_temporal_engine_job_list_and_cancel_unavailable(tmp_path, request, meth
     base = f"/api/v1/projects/{SCOPE.project_id}/jobs"
     response = env.client.get(base) if method == "get" else env.client.post(f"{base}/{uuid.uuid4()}/cancel")
     assert response.status_code == 503 and response.json()["error"]["code"] == "engine_unavailable"
+
+
+def test_list_jobs_cursor_pages_through_identical_timestamps(tmp_path, request):
+    env = _setup(tmp_path, request)
+    ids = []
+    for _ in range(5):
+        ids += _queue_jobs(env, SCOPE, 1)  # every job has created_at == NOW
+    url = f"/api/v1/projects/{SCOPE.project_id}/jobs"
+    seen, params = [], {"limit": 2}
+    while True:
+        page = env.client.get(url, params=params).json()
+        if not page:
+            break
+        seen += [row["job_id"] for row in page]
+        params = {"limit": 2, "before": page[-1]["created_at"], "before_id": page[-1]["job_id"]}
+    assert seen == sorted(ids, reverse=True)
+    alone = env.client.get(url, params={"before_id": ids[0]})
+    assert alone.status_code == 422

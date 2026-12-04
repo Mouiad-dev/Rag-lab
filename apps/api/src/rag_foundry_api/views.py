@@ -1,5 +1,6 @@
 """Extraction job and immutable view routes."""
 
+import uuid
 from datetime import UTC, datetime, timedelta
 
 from fastapi import FastAPI, Query
@@ -178,15 +179,20 @@ async def list_jobs(
     settings: SettingsDep,
     limit: int = Query(50, ge=1, le=100),
     before: datetime | None = None,
+    before_id: uuid.UUID | None = None,
 ) -> list[JobListView]:
     scope = auth.scope_for(project_id)
     if settings.job_engine != "postgres":
         raise api_error(503, "engine_unavailable", "job engine is unavailable")
     if before is not None and (before.tzinfo is None or before.utcoffset() != timedelta(0)):
         raise api_error(422, "validation_error", "before must be a UTC timestamp")
+    if before_id is not None and before is None:
+        raise api_error(422, "validation_error", "before_id requires before")
     jobs = _available(jobs)
     try:
-        items = await jobs.list(scope, limit=limit, before=before)
+        items = await jobs.list(
+            scope, limit=limit, before=before, before_id=None if before_id is None else str(before_id)
+        )
     except JobError:
         raise api_error(503, "storage_unavailable", "job store is unavailable") from None
     return [

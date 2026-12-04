@@ -140,18 +140,30 @@ class SqlJobStore:
 
         return await self._execute(work)
 
-    async def list_jobs(self, scope: Scope, limit: int, before: datetime | None) -> list[JobListItem]:
+    async def list_jobs(
+        self, scope: Scope, limit: int, before: datetime | None, before_id: str | None = None
+    ) -> list[JobListItem]:
         if limit < 1:
             raise JobError("job_store_invalid", retryable=False)
         if before is not None:
             _check_time(before)
+        if before_id is not None and before is None:
+            raise JobError("job_store_invalid", retryable=False)
         columns = ", ".join(c.strip() for c in _JOB_COLUMNS.split(",") if c.strip() not in {"payload_json"})
 
         async def work(session):
-            clause = "" if before is None else " AND created_at < :before"
+            clause = ""
+            if before is not None:
+                clause = (
+                    " AND created_at < :before"
+                    if before_id is None
+                    else " AND (created_at, job_id) < (:before, CAST(:before_id AS uuid))"
+                )
             params: dict[str, Any] = {"lim": limit, **_scope_params(scope)}
             if before is not None:
                 params["before"] = before
+            if before_id is not None:
+                params["before_id"] = before_id
             result = await session.execute(
                 text(
                     f"SELECT {columns} FROM jobs WHERE tenant_id=:t AND project_id=:p{clause} "

@@ -38,8 +38,10 @@ class SqlJobQueue:
             raise JobError("job_not_found", retryable=False)
         return record
 
-    async def list(self, scope: Scope, *, limit: int, before: datetime | None) -> list[JobListItem]:
-        return await self.store.list_jobs(scope, limit, before)
+    async def list(
+        self, scope: Scope, *, limit: int, before: datetime | None, before_id: str | None = None
+    ) -> list[JobListItem]:
+        return await self.store.list_jobs(scope, limit, before, before_id)
 
     async def cancel(self, job_id: str, scope: Scope) -> JobRecord:
         record = await self.store.request_cancel(job_id, scope, self._now())

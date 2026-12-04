@@ -427,3 +427,22 @@ async def test_queue_cancel_uses_injected_clock_and_falls_back():
         assert exc.value.code == "job_not_found"
     finally:
         await db.dispose()
+
+
+@run
+async def test_list_jobs_cursor_pages_through_identical_timestamps():
+    db, scope, store = await _store()
+    try:
+        ids = [(await store.insert_or_get(_spec(scope, f"tie-{n}"), now=_T0)).job_id for n in range(5)]
+        seen, before, before_id = [], None, None
+        while True:
+            page = await store.list_jobs(scope, 2, before, before_id)
+            if not page:
+                break
+            seen += [r.record.job_id for r in page]
+            before, before_id = page[-1].record.created_at, page[-1].record.job_id
+        assert seen == sorted(ids, reverse=True)
+        with pytest.raises(JobError):
+            await store.list_jobs(scope, 2, None, ids[0])
+    finally:
+        await db.dispose()
