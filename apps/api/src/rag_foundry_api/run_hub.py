@@ -159,7 +159,7 @@ class RunHub:
     async def _drive(self, live: _Live, request: RunRequest, slot: Any) -> None:
         async def sink(event: AnswerEvent) -> None:
             await emit_mapped(event)
-            if live.terminal is not None:
+            if live.terminal is not None or live.cancelling:
                 raise _Stopped  # failed (e.g. oversize) or cancelled: stop the run, free its slot
 
         async def emit_mapped(event: AnswerEvent) -> None:
@@ -369,7 +369,7 @@ class RunHub:
         if live is None:
             return (await self._settle_interrupted(scope, run_id)).type
         async with live.lock:  # no append/commit is in flight while the task is cancelled
-            first = live.terminal is None and not live.cancelling
+            first = live.terminal is None and not live.cancelling and not live.ended
             if first:
                 live.cancelling = True
                 if live.task is not None and not live.task.done():
@@ -383,7 +383,11 @@ class RunHub:
                 await self._emit(live, "run_cancelled", {})
                 _LOG.info("run_id=%s cancelled", run_id)
             finally:
+                if live.terminal is None and not live.ended:
+                    self._end_unrecorded(live)
                 live.cancel_done.set()
+        elif live.ended and live.terminal is None:
+            return (await self._settle_interrupted(scope, run_id)).type
         elif live.cancelling:
             await live.cancel_done.wait()  # a concurrent cancel is finishing
         return live.terminal.type.value if live.terminal is not None else "run_failed"

@@ -540,3 +540,89 @@ def test_failed_terminal_persist_ends_live_state_and_later_read_is_interrupted()
         assert replay[-1].data.code == "run_interrupted"
 
     asyncio.run(main())
+
+
+class _FailingTypes:
+    def __init__(self, inner, types):
+        self.inner, self.types = inner, types
+
+    async def append(self, event):
+        if event.type in self.types:
+            raise RuntimeError("db down")
+        await self.inner.append(event)
+
+    def __getattr__(self, name):
+        return getattr(self.inner, name)
+
+
+def test_failed_cancel_persist_wakes_subscribers_and_drops_live_state():
+    async def main():
+        uow = InMemoryUnitOfWorkFactory()
+        inner = uow.run_events
+        uow.run_events = _FailingTypes(inner, {"run_cancelled"})
+        runner = StubRunner()
+        runner.script = _gated(runner)
+        hub, _ = _hub(runner, uow, grace_s=0)
+        run_id = await hub.start(SCOPE, REQUEST)
+        await runner.started.wait()
+        stream = await hub.subscribe(SCOPE, run_id, 0)
+        with pytest.raises(RuntimeError):
+            await hub.cancel(SCOPE, run_id)
+        events = await asyncio.wait_for(_collect(stream), 1)
+        assert not events[-1].is_terminal
+        await asyncio.sleep(0.01)
+        assert not hub._live
+        uow.run_events = inner
+        replay = await _collect(await hub.subscribe(SCOPE, run_id, 0))
+        assert replay[-1].data.code == "run_interrupted"
+
+    asyncio.run(main())
+
+
+def test_runner_that_swallows_cancellation_stops_at_next_sink_call():
+    async def main():
+        runner = StubRunner()
+        later = []
+
+        async def script(sink, run_id):
+            await sink(StageEvent("retrieving"))
+            runner.started.set()
+            try:
+                await runner.go.wait()
+            except asyncio.CancelledError:
+                pass  # swallowed
+            await sink(StageEvent("generating"))
+            later.append("ran")
+            return _response(run_id)
+
+        runner.script = script
+        hub, _ = _hub(runner)
+        run_id = await hub.start(SCOPE, REQUEST)
+        await runner.started.wait()
+        assert await asyncio.wait_for(hub.cancel(SCOPE, run_id), 1) == "run_cancelled"
+        assert later == [] and runner.active == 0
+
+    asyncio.run(main())
+
+
+def test_cancel_of_ended_run_does_not_hide_the_failure():
+    async def main():
+        uow = InMemoryUnitOfWorkFactory()
+        inner = uow.run_events
+        uow.run_events = _FailingTypes(inner, {"run_failed"})
+
+        async def script(sink, run_id):
+            raise ValueError("boom")
+
+        hub, _ = _hub(StubRunner(script), uow, grace_s=60)
+        run_id = await hub.start(SCOPE, REQUEST)
+        live = next(iter(hub._live.values()))
+        await asyncio.wait({live.task})
+        assert live.ended
+        uow.run_events = inner
+        assert await hub.cancel(SCOPE, run_id) == "run_failed"
+        stored = await _stored(uow, run_id)
+        assert [s.type for s in stored] == ["run_started", "run_failed"]
+        assert "run_interrupted" in stored[-1].data_json
+
+    asyncio.run(main())
