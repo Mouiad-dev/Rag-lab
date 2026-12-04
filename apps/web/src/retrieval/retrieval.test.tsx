@@ -12,6 +12,7 @@ const IV = "11111111-1111-4111-8111-111111111111";
 const DOC = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const DV = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
 const PID = "33333333-3333-4333-8333-333333333333";
+const PID2 = "44444444-4444-4444-8444-444444444444";
 
 beforeEach(async () => {
   window.localStorage.clear();
@@ -125,6 +126,7 @@ function previewBody(over: Record<string, unknown> = {}) {
 interface Opts {
   validate?: unknown;
   preview?: () => Response;
+  second?: boolean;
 }
 
 async function setup(entry: string, opts: Opts = {}) {
@@ -143,7 +145,11 @@ async function setup(entry: string, opts: Opts = {}) {
       return opts.preview?.() ?? json(previewBody());
     }
     if (path.endsWith(`/pipelines/${PID}`)) return json(saved);
-    if (path.endsWith("/pipelines")) return json([saved]);
+    // The second pipeline's details never arrive, so it stays loading.
+    if (path.endsWith(`/pipelines/${PID2}`)) return new Promise<Response>(() => undefined);
+    if (path.endsWith("/pipelines")) {
+      return json(opts.second ? [saved, { ...saved, id: PID2, name: "second one" }] : [saved]);
+    }
     return json({}, 404);
   };
   const client = createApiClient({ baseUrl: "http://localhost", fetch: stub });
@@ -187,6 +193,23 @@ test("validate issues are shown and preview is never called", async () => {
   expect(await screen.findByText(en["retrieval.issues.title"])).toBeInTheDocument();
   expect(screen.getByText(/index: The chosen index version is not ready\./)).toBeInTheDocument();
   expect(calls).toEqual(["validate"]);
+});
+
+test("switching pipeline blocks Run until the new spec loads", async () => {
+  const { calls } = await setup(`/retrieval?pipelineId=${PID}`, { second: true });
+  await ready();
+  typeQuery("hello");
+  const runButton = screen.getByRole("button", { name: en["retrieval.run"] });
+  expect(runButton).toBeEnabled();
+  await screen.findByRole("option", { name: "second one" });
+  fireEvent.change(screen.getByLabelText(en["retrieval.pipeline.label"]), {
+    target: { value: PID2 },
+  });
+  await waitFor(() => {
+    expect(screen.getByRole("button", { name: en["retrieval.run"] })).toBeDisabled();
+  });
+  fireEvent.click(screen.getByRole("button", { name: en["retrieval.run"] }));
+  expect(calls).toEqual([]);
 });
 
 test("valid pipeline calls validate then preview once each", async () => {

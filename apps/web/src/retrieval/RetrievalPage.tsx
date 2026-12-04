@@ -146,7 +146,10 @@ export default function RetrievalPage({
   const length = Array.from(query).length;
   const tooLong = length > MAX_QUERY_CODE_POINTS;
   const incomplete = spec.index_version_id === "";
-  const canRun = !run.isPending && !invalidJson && !incomplete && query.trim() !== "" && !tooLong;
+  // A newly picked saved pipeline must finish loading before Run, or the previous spec would run.
+  const specReady = pipelineId === undefined || loadedFor === pipelineId;
+  const canRun =
+    !run.isPending && specReady && !invalidJson && !incomplete && query.trim() !== "" && !tooLong;
 
   function issueMessage(issue: PipelineIssue): string {
     return i18n.exists(`pipelines.issue.${issue.code}`)
@@ -162,6 +165,7 @@ export default function RetrievalPage({
         {t("retrieval.pipeline.label")}
         <select
           value={pipelineId ?? ""}
+          disabled={run.isPending}
           onChange={(event) => {
             setIssues([]);
             setPreview(null);
