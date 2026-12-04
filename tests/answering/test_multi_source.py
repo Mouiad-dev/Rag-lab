@@ -535,3 +535,20 @@ def test_actor_is_a_required_keyword(source):
     del kw["actor"]
     with pytest.raises(TypeError):
         asyncio.run(workflow.answer(SCOPE_A, QUESTION, **kw))
+
+
+def test_resume_never_runs_an_approved_write_tool_a_second_time(source):
+    gate = _Gate()
+    first, _ = _write_run(gate, source)
+    asyncio.run(gate.decide(first.multi.approvals[0]))
+    cp = memory_checkpointer()
+    workflow = MultiSourceWorkflow(_config(WRITE_TOOL, max_sources=1))
+    crashed = _chat([_route("lookup", args=ARGS)], [], [], _crash)
+    kw = dict(checkpointer=cp, tool_sources={"lookup": gate.source})
+    with pytest.raises(WorkflowError):
+        asyncio.run(workflow.answer(SCOPE_A, QUESTION, run_id=RUN_ID, **_kw(source, crashed, **kw)))
+    assert gate.ran == [ARGS]  # ran once, in collect
+    chat = _chat([], [], ["The tool wrote the note [T1]."])
+    resumed = asyncio.run(workflow.resume(SCOPE_A, RUN_ID, **_kw(source, chat, **kw)))
+    assert gate.ran == [ARGS] and not chat.requests
+    assert resumed.status == "abstained" and resumed.reason == "source_changed"

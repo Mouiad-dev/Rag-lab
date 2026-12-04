@@ -12,7 +12,9 @@ and the default policy sends nothing. Nodes: `route -> gather -> answer`. Checkp
 and evidence hashes, never evidence text. `answer` reuses the evidence `gather` collected in this process. After a
 resume it collects again and a changed hash ends the run as `source_changed`. A resumed run never calls the web gate
 again (WebGate has no per-run budget, so a second call would be a second provider call): if the route includes a web
-source, `answer` ends as `source_changed` without a gate call. Read-only tool sources ARE called again on resume.
+source, `answer` ends as `source_changed` without a gate call. Read-only tool sources ARE called again on resume;
+a write tool source (`read_only: false`) is not: a resumed run that routed one ends as `source_changed` without
+calling it.
 Notes keep per routed source its id and `args_sha256`; the model-written tool args are kept in notes only when no
 8-character window of a string value occurs in the question, and are otherwise withheld (a resumed run then lists the
 tool as `tool_args_withheld`). Remaining risk: args that paraphrase the question, or hold other private text, are
@@ -622,9 +624,12 @@ class MultiSourceWorkflow:
             collected = ctx.services["cache"].get("collected")
             if collected is None:  # resumed run: collect again and compare with the stored hashes
                 if any(
-                    by_id[item["id"]].type == "web" for item in json.loads(str(state.notes.get("route_json", "[]")))
+                    by_id[item["id"]].type == "web" or not by_id[item["id"]].read_only
+                    for item in json.loads(str(state.notes.get("route_json", "[]")))
                 ):
-                    return abstain(state, "source_changed", {})  # no gate call on resume
+                    # no gate call on resume, and a write tool is never called a second time (approved bindings
+                    # are reusable, so a re-call would repeat the action)
+                    return abstain(state, "source_changed", {})
                 items, failures, _specs, _calls = await collect(state, ctx, planning=False)
                 stop = approval_stop(state, failures, {})
                 if stop is not None:

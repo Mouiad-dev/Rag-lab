@@ -26,7 +26,13 @@ from rag_foundry_domain.uow_testing import InMemoryUnitOfWorkFactory
 from rag_foundry_providers.ledger import UsageLedger
 from rag_foundry_techniques.kinds import RetrievalResult, RetrievedChunk
 from rag_foundry_tools.sql import SqliteReadonlySource
-from rag_foundry_tools.tooling import FunctionToolSource, ToolDescriptor, approving, schema_sha256
+from rag_foundry_tools.tooling import (
+    FunctionToolSource,
+    InMemoryApprovalStore,
+    ToolDescriptor,
+    approving,
+    schema_sha256,
+)
 from rag_foundry_workflows import WorkflowLimits, memory_checkpointer
 
 _TOOLS_TESTS = str(Path(__file__).resolve().parents[1] / "tools")
@@ -615,3 +621,39 @@ def test_specialist_with_pending_approval_abstains_the_run_and_lists_the_id(sour
         ("docs", "answered", None),
         ("writer", "abstained", "approval_pending"),
     ]
+
+
+@needs_extra
+def test_specialist_without_the_gate_carries_its_failure_up(source):
+    ran = []
+
+    async def lookup(_scope, _actor, args):
+        ran.append(args)
+        return "no"
+
+    schema = {
+        "type": "object",
+        "properties": {"query": {"type": "string", "maxLength": 40}},
+        "required": ["query"],
+        "additionalProperties": False,
+    }
+    descriptor = ToolDescriptor(
+        name="lookup",
+        description="Operator tool",
+        input_schema=schema,
+        input_schema_sha256=schema_sha256(schema),
+        read_only=False,
+        timeout_s=2,
+        max_result_chars=256,
+    )
+    raw = FunctionToolSource("writer", SCOPE_A, {"lookup": (descriptor, lookup)}, InMemoryApprovalStore(), lambda: NOW)
+    cp = memory_checkpointer()
+    run_id = "5b0c8d2e-1f3a-4b6c-9d7e-8a9b0c1d2e3f"
+    config = _config(DOCS, WRITER)
+    chat = _chat([tool_calls_reply(CALL_WRITER), DONE])
+    result = _run(config, source, chat, tool_sources={"writer": raw}, run_id=run_id, checkpointer=cp)
+    assert result.status == "abstained" and result.reason == "approval_not_configured" and not ran
+    runner = MultiAgentWorkflow(config)._runner(cp)
+    state, _ = asyncio.run(runner._stored(runner._config(SCOPE_A, run_id)))
+    (stored,) = _unpack(state.notes["specialist_results"])
+    assert stored["failed"] == [{"source_id": "writer", "code": "approval_not_configured", "approval_id": None}]

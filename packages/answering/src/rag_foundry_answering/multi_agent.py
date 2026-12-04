@@ -557,7 +557,7 @@ class MultiAgentWorkflow:
                 "input_tokens": totals.input_tokens,
                 "output_tokens": totals.output_tokens,
             }
-            if result.multi is not None and result.multi.approvals:
+            if result.multi is not None and result.reason in _APPROVAL_PRIORITY:
                 out.update(
                     approvals=list(result.multi.approvals),
                     failed=[
