@@ -1,0 +1,317 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { createMemoryHistory } from "@tanstack/react-router";
+import { fireEvent, render, screen } from "@testing-library/react";
+import { beforeEach, expect, test } from "vitest";
+import App from "../App.tsx";
+import { createApiClient } from "../api/client.ts";
+import i18n from "../i18n/index.ts";
+import en from "../i18n/locales/en.json";
+import { cpSlice, cpToUtf16 } from "./codepoints.ts";
+
+const DOC = "11111111-1111-4111-8111-111111111111";
+const VER = "22222222-2222-4222-8222-222222222222";
+const VIEW = "55555555-5555-4555-8555-555555555555";
+
+const ar = (...cps: number[]) => String.fromCodePoint(...cps);
+
+beforeEach(async () => {
+  window.localStorage.clear();
+  await i18n.changeLanguage("en");
+  window.localStorage.clear();
+});
+
+function json(body: unknown, status = 200) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "content-type": "application/json" },
+  });
+}
+
+const versionBody = [
+  {
+    version_id: VER,
+    document_id: DOC,
+    version_number: 1,
+    original_filename: "alpha.txt",
+    media_type: "text/plain",
+    sha256: "x",
+    size_bytes: 3,
+    text_encoding: "utf-8",
+    deduplicated: false,
+    created_at: "2026-01-01T00:00:00Z",
+  },
+];
+
+const summary = {
+  id: VIEW,
+  document_id: DOC,
+  document_version_id: VER,
+  extractor: "plain_text",
+  extractor_version: "1",
+  profile_id: "p",
+  block_count: 2,
+  char_count: 20,
+  canonical_sha256: "y",
+  unicode_version: "16",
+  warnings: [],
+  page_count: null,
+  created_at: "2026-01-01T00:00:00Z",
+};
+
+// Block 1: emoji (1 code point, 2 UTF-16 units) before the span "world". Block 2: Arabic.
+const BLOCK1 = "\u{1F600} hello world";
+const BLOCK2 =
+  ar(0x0645, 0x0631, 0x062d, 0x0628, 0x0627) +
+  " " +
+  ar(0x0628, 0x0627, 0x0644, 0x0639, 0x0627, 0x0644, 0x0645);
+const CANON = `${BLOCK1}\n${BLOCK2}`;
+const len1 = Array.from(BLOCK1).length;
+const len2 = Array.from(BLOCK2).length;
+const detail = {
+  ...summary,
+  canonical_text: CANON,
+  blocks: [block("b1", 0, 0, len1), block("b2", 1, len1 + 1, len1 + 1 + len2)],
+};
+
+function block(id: string, ordinal: number, start: number, end: number) {
+  return {
+    block_id: id,
+    ordinal,
+    kind: "paragraph",
+    start,
+    end,
+    heading_level: null,
+    page_index: null,
+    section_path: [],
+  };
+}
+
+function anchor(start: number, end: number, blockId = "b1", viewId = VIEW) {
+  return {
+    anchor_id: "a1",
+    block_id: blockId,
+    precision: "exact_text",
+    text_range: { start, end },
+    source: {
+      document_id: DOC,
+      document_version_id: VER,
+      extraction_view_id: viewId,
+      provider_namespace: "ragf",
+    },
+  };
+}
+
+type Handler = (req: Request) => Response;
+
+function setup(handler: Handler) {
+  const calls: Request[] = [];
+  const stub: typeof globalThis.fetch = (input, init) => {
+    const req = input instanceof Request ? input : new Request(input, init);
+    calls.push(req.clone());
+    const path = new URL(req.url).pathname;
+    if (path === "/health") return Promise.resolve(json({ status: "ok", version: "1.0.0" }));
+    if (path.endsWith("/versions")) return Promise.resolve(json(versionBody));
+    if (path.endsWith(`/versions/${VER}/views`)) return Promise.resolve(json([summary]));
+    return Promise.resolve(handler(req));
+  };
+  const client = createApiClient({ baseUrl: "http://localhost", fetch: stub });
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const history = createMemoryHistory({ initialEntries: [`/documents/${DOC}/versions/${VER}`] });
+  render(
+    <QueryClientProvider client={queryClient}>
+      <App client={client} history={history} pollMs={10} />
+    </QueryClientProvider>,
+  );
+  return { calls };
+}
+
+async function openInspector() {
+  fireEvent.click(await screen.findByRole("button", { name: en["inspector.select"] }));
+}
+
+function paste(value: unknown) {
+  fireEvent.change(screen.getByLabelText(en["inspector.anchor.label"]), {
+    target: { value: typeof value === "string" ? value : JSON.stringify(value) },
+  });
+  fireEvent.click(screen.getByRole("button", { name: en["inspector.anchor.submit"] }));
+}
+
+const viewHandler: Handler = (req) => {
+  const path = new URL(req.url).pathname;
+  if (path.endsWith(`/views/${VIEW}`)) return json(detail);
+  return json({ results: [] });
+};
+
+test("cpSlice uses code points for emoji and Arabic", () => {
+  const text = "\u{1F600}" + ar(0x0645, 0x0631, 0x062d, 0x0628, 0x0627);
+  expect(cpSlice(text, 1, 3)).toBe(ar(0x0645, 0x0631));
+  expect(cpSlice(text, 0, 1)).toBe("\u{1F600}");
+  expect(cpToUtf16(text, 1)).toBe(2);
+  expect(cpSlice(text, 3, 999)).toBe(ar(0x062d, 0x0628, 0x0627));
+});
+
+test("blocks render as text with dir=auto", async () => {
+  setup(viewHandler);
+  await openInspector();
+  const first = await screen.findByText(BLOCK1);
+  expect(first).toHaveAttribute("dir", "auto");
+  expect(screen.getByText(BLOCK2)).toHaveAttribute("dir", "auto");
+});
+
+test("exact anchor marks exactly the span after an emoji", async () => {
+  const { calls } = setup((req) => {
+    if (req.method === "POST") {
+      return json({
+        results: [{ anchor_id: "a1", status: "exact", exact: "world", block_id: "b1" }],
+      });
+    }
+    return viewHandler(req);
+  });
+  await openInspector();
+  await screen.findByText(BLOCK1);
+  // "\u{1F600} hello world": code points 8..13 are "world".
+  paste({ anchors: [anchor(8, 13)] });
+  const mark = await screen.findByText("world", { selector: "mark" });
+  expect(mark.textContent).toBe("world");
+  expect(document.querySelectorAll("mark")).toHaveLength(1);
+  expect(mark.parentElement?.textContent).toBe(BLOCK1);
+  expect(calls.some((c) => c.method === "POST")).toBe(true);
+});
+
+test("exact anchor marks an Arabic span", async () => {
+  setup((req) => {
+    if (req.method === "POST") {
+      return json({
+        results: [
+          {
+            anchor_id: "a1",
+            status: "exact",
+            exact: ar(0x0628, 0x0627, 0x0644, 0x0639, 0x0627, 0x0644, 0x0645),
+            block_id: "b2",
+          },
+        ],
+      });
+    }
+    return viewHandler(req);
+  });
+  await openInspector();
+  await screen.findByText(BLOCK2);
+  paste(anchor(6, 13, "b2"));
+  const mark = await screen.findByText(ar(0x0628, 0x0627, 0x0644, 0x0639, 0x0627, 0x0644, 0x0645), {
+    selector: "mark",
+  });
+  expect(mark).toBeInTheDocument();
+});
+
+test("mismatch shows the reason and no mark", async () => {
+  setup((req) => {
+    if (req.method === "POST") {
+      return json({
+        results: [{ anchor_id: "a1", status: "mismatch", reason: "quote_mismatch" }],
+      });
+    }
+    return viewHandler(req);
+  });
+  await openInspector();
+  await screen.findByText(BLOCK1);
+  paste({ anchors: [anchor(8, 13)] });
+  expect(await screen.findByText(/The quoted text does not match/)).toBeInTheDocument();
+  expect(document.querySelectorAll("mark")).toHaveLength(0);
+});
+
+test("invalid anchor JSON sends no request", async () => {
+  const { calls } = setup(viewHandler);
+  await openInspector();
+  await screen.findByText(BLOCK1);
+  paste("{not json");
+  expect(await screen.findByText(en["inspector.anchor.invalid"])).toBeInTheDocument();
+  paste({ anchors: [] });
+  paste({ anchors: [{ anchor_id: "a1" }] });
+  expect(calls.filter((c) => c.method === "POST")).toHaveLength(0);
+});
+
+test("view_too_large shows its message", async () => {
+  setup((req) => {
+    if (new URL(req.url).pathname.endsWith(`/views/${VIEW}`)) {
+      return json(
+        { error: { code: "view_too_large", message: "m", request_id: "r", retryable: false } },
+        413,
+      );
+    }
+    return json({ results: [] });
+  });
+  await openInspector();
+  expect(await screen.findByText(en["inspector.too_large"])).toBeInTheDocument();
+});
+
+const OTHER_VIEW = "66666666-6666-4666-8666-666666666666";
+
+test("exact result for another view gets no mark", async () => {
+  const { calls } = setup((req) => {
+    if (req.method === "POST") {
+      return json({
+        results: [{ anchor_id: "a1", status: "exact", exact: "world", block_id: "b1" }],
+      });
+    }
+    return viewHandler(req);
+  });
+  await openInspector();
+  await screen.findByText(BLOCK1);
+  paste({ anchors: [anchor(8, 13, "b1", OTHER_VIEW)] });
+  expect(await screen.findByText(en["inspector.status.exact"])).toBeInTheDocument();
+  expect(calls.some((c) => c.method === "POST")).toBe(true);
+  expect(document.querySelectorAll("mark")).toHaveLength(0);
+});
+
+test("invalid precision, missing text_range and bad version send no request", async () => {
+  const { calls } = setup(viewHandler);
+  await openInspector();
+  await screen.findByText(BLOCK1);
+  paste({ anchors: [{ ...anchor(8, 13), precision: "bogus" }] });
+  expect(await screen.findByText(en["inspector.anchor.invalid"])).toBeInTheDocument();
+  const noRange: Record<string, unknown> = { ...anchor(8, 13) };
+  delete noRange.text_range;
+  paste({ anchors: [noRange] });
+  paste({ contract_version: "2.0", anchors: [anchor(8, 13)] });
+  paste({ anchors: [{ ...anchor(8, 13), contract_version: "x" }] });
+  expect(calls.filter((c) => c.method === "POST")).toHaveLength(0);
+});
+
+test("a 422 response shows the invalid anchor message", async () => {
+  setup((req) => {
+    if (req.method === "POST") {
+      return json(
+        { error: { code: "validation_error", message: "m", request_id: "r", retryable: false } },
+        422,
+      );
+    }
+    return viewHandler(req);
+  });
+  await openInspector();
+  await screen.findByText(BLOCK1);
+  paste({ anchors: [anchor(8, 13)] });
+  expect(await screen.findByText(en["inspector.anchor.invalid"])).toBeInTheDocument();
+  expect(screen.queryByText(en["inspector.anchor.failed"])).not.toBeInTheDocument();
+});
+
+test("with several exact results the highlighted row is marked", async () => {
+  setup((req) => {
+    if (req.method === "POST") {
+      return json({
+        results: [
+          { anchor_id: "a1", status: "exact", exact: "x", block_id: "b1" },
+          { anchor_id: "a2", status: "exact", exact: "world", block_id: "b1" },
+        ],
+      });
+    }
+    return viewHandler(req);
+  });
+  await openInspector();
+  await screen.findByText(BLOCK1);
+  paste({ anchors: [anchor(8, 9, "b1", OTHER_VIEW), anchor(8, 13)] });
+  const rows = await screen.findAllByText(new RegExp(en["inspector.status.exact"]));
+  expect(rows).toHaveLength(2);
+  expect(rows[0]?.textContent).not.toContain(en["inspector.highlighted"]);
+  expect(rows[1]?.textContent).toContain(en["inspector.highlighted"]);
+  expect((await screen.findByText("world", { selector: "mark" })).textContent).toBe("world");
+});

@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import type { ApiClient } from "../api/client.ts";
 import { PROJECT_ID } from "../config.ts";
+import SourceInspector from "./SourceInspector.tsx";
 
 const ACTIVE = new Set(["queued", "running", "retry_wait"]);
 const KNOWN_JOB_ERRORS = new Set(["unsupported_extractor"]);
@@ -20,6 +21,7 @@ export default function VersionPage({ client, documentId, versionId, pollMs = 10
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const [jobId, setJobId] = useState<string | null>(null);
+  const [inspectId, setInspectId] = useState<string | null>(null);
 
   const versions = useQuery({
     queryKey: ["versions", PROJECT_ID, documentId],
@@ -165,11 +167,21 @@ export default function VersionPage({ client, documentId, versionId, pollMs = 10
                 version: view.extractor_version,
                 blocks: view.block_count,
                 chars: view.char_count,
-              })}
+              })}{" "}
+              <button
+                type="button"
+                aria-pressed={inspectId === view.id}
+                onClick={() => {
+                  setInspectId(view.id);
+                }}
+              >
+                {t("inspector.select")}
+              </button>
             </li>
           ))}
         </ul>
       )}
+      {inspectId !== null && <SourceInspector key={inspectId} client={client} viewId={inspectId} />}
     </section>
   );
 }
