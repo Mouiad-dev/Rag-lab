@@ -7,3 +7,4 @@ tests/evaluation/data/** text eol=lf
 tests/fixtures/** text=auto eol=lf
 *.pdf binary
 *.png binary
+apps/web/** text=auto eol=lf

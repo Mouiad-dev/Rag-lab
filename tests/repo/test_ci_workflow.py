@@ -22,7 +22,14 @@ def test_least_privilege():
 
 
 def test_expected_commands_and_runners():
-    for needle in ("uv sync --locked", "scripts/tasks.py check", "ubuntu-latest", "windows-latest"):
+    for needle in (
+        "uv sync --locked",
+        "scripts/tasks.py check",
+        "ubuntu-latest",
+        "windows-latest",
+        "npm ci",
+        "working-directory: apps/web",
+    ):
         assert needle in TEXT, needle
 
 
