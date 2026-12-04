@@ -161,3 +161,51 @@ def test_symlink_output_refused(tmp_path):
     with pytest.raises(SandboxError) as err:
         run(go())
     assert err.value.code == "symlink_refused"
+
+
+def test_reap_run_removes_crash_leftovers(tmp_path):
+    """A crashed worker leaves a labelled container and a workspace; a fresh backend reaps both (P8.4)."""
+    import hashlib
+
+    run_id = "live-reap"
+    sb = make(tmp_path)
+    handle = run(sb.create(run_id, SCOPE, SandboxSpec()))  # never destroyed: the "worker" crashed here
+    # Same label scheme as ContainerSandbox.build_create_argv (sha256(run_id)[:16]); keep them in step.
+    run_hash = hashlib.sha256(run_id.encode()).hexdigest()[:16]
+    try:
+        _reap_scenario(sb, handle, run_id, run_hash, tmp_path)
+    finally:  # never leave the hand-made container behind when an assertion fails
+        for container_id in labelled_containers(run_id):
+            subprocess.run(["docker", "rm", "-f", container_id.decode()], capture_output=True)
+
+
+def _reap_scenario(sb, handle, run_id, run_hash, tmp_path):
+    subprocess.run(
+        [
+            "docker",
+            "create",
+            "--pull",
+            "never",
+            "--network",
+            "none",
+            "--label",
+            "rag-foundry.sandbox=1",
+            "--label",
+            f"rag-foundry.run={run_hash}",
+            "--label",
+            f"rag-foundry.id={handle.sandbox_id}",
+            IMAGE,
+            "true",
+        ],
+        capture_output=True,
+        check=True,
+    )
+    assert len(labelled_containers(run_id)) == 1
+    assert (sb.root / handle.sandbox_id).exists()
+
+    fresh = make(tmp_path)  # a new worker process: no in-memory records
+    removed = run(fresh.reap_run(run_id, SCOPE))
+    assert removed == 2  # one container and one workspace
+    assert labelled_containers(run_id) == []
+    assert not (fresh.root / handle.sandbox_id).exists()
+    assert run(fresh.reap_run(run_id, SCOPE)) == 0  # idempotent

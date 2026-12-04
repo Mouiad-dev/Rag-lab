@@ -26,6 +26,7 @@ from rag_foundry_worker.jobs.registry import JobRegistry
 _TEMPORAL_ERROR: ModuleNotFoundError | None = None
 try:
     from temporalio import activity
+    from temporalio.api.enums.v1 import PendingActivityState
     from temporalio.client import (
         Client,
         Schedule,
@@ -35,6 +36,7 @@ try:
         SchedulePolicy,
         ScheduleSpec,
         WorkflowFailureError,
+        WorkflowHistoryEventFilterType,
     )
     from temporalio.common import (
         RetryPolicy as TemporalRetryPolicy,
@@ -61,6 +63,12 @@ else:
 def _require_temporal() -> None:
     if _TEMPORAL_ERROR is not None:
         raise JobError("engine_unavailable", retryable=False) from None
+
+
+# Termination reason that marks "cancelled before any activity started" (no worker had to see it).
+_CANCEL_REASON = "rag-job-cancelled-before-start"
+# Heartbeats carry cancellation to the activity; throttle them to 1 s so cancel lands quickly.
+_HEARTBEAT_THROTTLE = timedelta(seconds=1)
 
 
 def workflow_id_for(scope: Scope, idempotency_key: str) -> str:
@@ -141,6 +149,12 @@ class TemporalJobEngine(JobEngine):
         self._schedule_states: dict[str, _ScheduleState] = self.store.setdefault("schedules", {})
         self._records: dict[str, dict[str, Any]] = self.store.setdefault("records", {})
         self.scheduler = _TemporalScheduler(self)
+        # Jobs whose activity is running in this process, and jobs whose activity ended recently (job id ->
+        # monotonic end time, pruned after drain_timeout_s). run_worker drains both before it stops.
+        self._inflight: set[str] = set()
+        self._ended: dict[str, float] = {}
+        self.drain_timeout_s = 10.0
+        self.cancel_timeout_s = 10.0
 
     async def enqueue(self, spec: JobSpec) -> JobRecord:
         self.registry.validate_payload(spec.job_type, spec.payload)
@@ -236,6 +250,13 @@ class TemporalJobEngine(JobEngine):
             if stored_scope != scope:
                 raise JobError("job_not_found", retryable=False)
         status = _status(description.status)
+        cancelled_before_start = False
+        if "TERMINATED" in getattr(description.status, "name", str(description.status)).upper():
+            by_cancel, activity_started = await _terminated_as_cancel(handle)
+            if by_cancel:
+                status = JobStatus.CANCELLED
+                # attempt 0 only when history shows no activity start (see cancel() for the race window).
+                cancelled_before_start = not activity_started
         raw_info = getattr(description, "raw_info", None)
         # start_time is always decoded as a datetime, including before a
         # delayed workflow has produced its first history event.
@@ -253,7 +274,7 @@ class TemporalJobEngine(JobEngine):
         run_at = metadata.get("run_at") if metadata else values.get("run_at", description.start_time or created)
         raw_description = getattr(description, "raw_description", None)
         pending = getattr(raw_description, "pending_activities", ()) if raw_description is not None else ()
-        default_attempt = 0 if status in (JobStatus.QUEUED, JobStatus.RUNNING) else 1
+        default_attempt = 0 if status in (JobStatus.QUEUED, JobStatus.RUNNING) or cancelled_before_start else 1
         attempt = max((getattr(item, "attempt", 0) for item in pending), default=default_attempt)
         failure = next(
             (last_failure for item in pending if (last_failure := getattr(item, "last_failure", None))), None
@@ -287,10 +308,30 @@ class TemporalJobEngine(JobEngine):
             return record
         handle = self.client.get_workflow_handle(job_id)
         try:
+            description = await handle.describe()
+            pending = getattr(getattr(description, "raw_description", None), "pending_activities", ())
+            if _never_started(pending):
+                # No activity has started (none scheduled, or only a first attempt waiting for a worker), so no
+                # handler or sandbox exists and a cancel request would wait for a worker. Terminate now with a
+                # fixed reason that reads back as CANCELLED. Known window: an activity may start between
+                # describe and terminate; it then stops on its next heartbeat (about 1 s; sandbox_run cleans
+                # up) and the record reports attempt 1 when the history shows the start.
+                await handle.terminate(reason=_CANCEL_REASON)
+                return await self.get(job_id, scope)
             await handle.cancel()
+        except JobError:
+            raise
         except Exception:
-            raise JobError("job_not_found", retryable=False) from None
-        return await self.get(job_id, scope)
+            # The workflow may have closed between describe and terminate/cancel: report what it is now.
+            return await self.get(job_id, scope)
+        # Cancellation reaches the activity on its next heartbeat; wait (bounded) for the workflow to close.
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + self.cancel_timeout_s
+        record = await self.get(job_id, scope)
+        while record.status in (JobStatus.QUEUED, JobStatus.RUNNING) and loop.time() < deadline:
+            await asyncio.sleep(0.05)
+            record = await self.get(job_id, scope)
+        return record
 
     async def add_schedule(self, scope: Scope, *, job_type: str, cron: str, payload: dict) -> dict:
         try:
@@ -364,9 +405,48 @@ class TemporalJobEngine(JobEngine):
             task_queue=self.task_queue,
             workflows=[RagJobWorkflow],
             activities=[self._run_activity],
+            max_heartbeat_throttle_interval=_HEARTBEAT_THROTTLE,
+            default_heartbeat_throttle_interval=_HEARTBEAT_THROTTLE,
         )
         async with worker:
             await stop.wait()
+            await self._drain()
+
+    async def _drain(self) -> None:
+        """Keep the worker polling until activities here have ended and their workflows have closed.
+
+        The activity result still needs one workflow task to complete the workflow. Stopping the
+        worker right after the handler returns would leave the job RUNNING with nobody to close it.
+        Bounded by `drain_timeout_s`; anything still open is picked up by the next worker. Only closed
+        entries are removed, so concurrent run_worker calls on one engine never drop each other's jobs.
+        """
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + self.drain_timeout_s
+        while True:
+            waiting = set(self._inflight)
+            for job_id in list(self._ended):
+                if job_id in waiting:
+                    continue
+                try:
+                    description = await self.client.get_workflow_handle(job_id).describe()
+                except Exception:
+                    self._ended.pop(job_id, None)
+                    continue
+                if _status(description.status) is JobStatus.RUNNING:
+                    waiting.add(job_id)
+                else:
+                    self._ended.pop(job_id, None)
+            if not waiting or loop.time() >= deadline:
+                return
+            await asyncio.sleep(0.1)
+
+    def _activity_ended(self, job_id: str) -> None:
+        self._inflight.discard(job_id)
+        now = asyncio.get_running_loop().time()
+        for old, ended_at in list(self._ended.items()):
+            if now - ended_at > self.drain_timeout_s:
+                del self._ended[old]  # long ended: closed, or the next worker's job; keeps the map bounded
+        self._ended[job_id] = now
 
     async def recover(self) -> int:
         # Temporal owns activity leases and retries; retries reap the preceding sandbox.
@@ -380,6 +460,7 @@ class TemporalJobEngine(JobEngine):
         attempt = info.attempt
         run_id = temporal_run
         context = _Context(job_id, run_id, attempt, scope, asyncio.Event())
+        self._inflight.add(job_id)  # before the handler runs: it may set the worker's stop event
         try:
             if attempt > 1 and self.sandbox is not None:
                 try:
@@ -402,6 +483,8 @@ class TemporalJobEngine(JobEngine):
                     await handler.run(context, payload)
 
             child = asyncio.create_task(invoke())
+            # Heartbeat for the handler: keeps the lease alive and is how Temporal delivers cancellation.
+            beat = asyncio.create_task(_heartbeat_until_done(child, attempt))
             try:
                 await asyncio.shield(child)
             except asyncio.CancelledError:
@@ -409,6 +492,9 @@ class TemporalJobEngine(JobEngine):
                 child.cancel()
                 await asyncio.gather(child, return_exceptions=True)
                 raise
+            finally:
+                beat.cancel()
+                await asyncio.gather(beat, return_exceptions=True)
         except asyncio.CancelledError:
             context.cancelled.set()
             raise
@@ -418,6 +504,8 @@ class TemporalJobEngine(JobEngine):
             raise ApplicationError("job_handler_error", type="job_handler_error") from None
         except Exception:
             raise ApplicationError("job_handler_error", type="job_handler_error") from None
+        finally:
+            self._activity_ended(job_id)
 
     if _TEMPORAL_ERROR is None:
         _run_activity = activity.defn(name="rag_job_activity")(_run_activity)
@@ -479,6 +567,36 @@ def temporal_retry_policy(policy):
         maximum_interval=timedelta(seconds=policy.max_backoff_s),
         maximum_attempts=policy.max_attempts,
     )
+
+
+async def _heartbeat_until_done(child: asyncio.Task, attempt: int) -> None:
+    while not child.done():
+        activity.heartbeat(attempt)
+        await asyncio.sleep(_HEARTBEAT_THROTTLE.total_seconds() / 2)
+
+
+def _never_started(pending: Any) -> bool:
+    """True when no pending activity has started: none, or only a first attempt still SCHEDULED."""
+    return all(
+        getattr(item, "state", None) == PendingActivityState.PENDING_ACTIVITY_STATE_SCHEDULED
+        and getattr(item, "attempt", 1) <= 1
+        for item in pending
+    )
+
+
+async def _terminated_as_cancel(handle: Any) -> tuple[bool, bool]:
+    """(terminated by `cancel`, an activity start is in the history) for a terminated workflow."""
+    try:
+        history = await handle.fetch_history(event_filter_type=WorkflowHistoryEventFilterType.ALL_EVENT)
+    except Exception:
+        return False, False
+    by_cancel = started = False
+    for event in history.events:
+        if event.HasField("activity_task_started_event_attributes"):
+            started = True
+        if event.HasField("workflow_execution_terminated_event_attributes"):
+            by_cancel = event.workflow_execution_terminated_event_attributes.reason == _CANCEL_REASON
+    return by_cancel, started
 
 
 def _failure_type(failure: Any) -> str | None:

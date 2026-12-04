@@ -60,6 +60,11 @@ _SCOPE = Scope(
 )
 
 
+# How long a check waits for one engine step (worker pickup, handler start, terminal status).
+# Fits in-process engines; a networked engine's opt-in test may raise it (round trips, not logic).
+STEP_TIMEOUT_S = 0.2
+
+
 def _require(condition: bool, message: str) -> None:
     if not condition:
         raise AssertionError(message)
@@ -242,11 +247,11 @@ async def check_cancel_running(factory: EngineFactory) -> None:
     created = await engine.enqueue(_spec())
     stop = asyncio.Event()
     worker = asyncio.create_task(engine.run_worker(stop))
-    await asyncio.wait_for(started.wait(), timeout=0.2)
+    await asyncio.wait_for(started.wait(), timeout=STEP_TIMEOUT_S)
     result = await engine.cancel(created.job_id, _SCOPE)
     second = await engine.enqueue(_spec(key="second-job", payload={"value": 2}))
-    await asyncio.wait_for(second_succeeded.wait(), timeout=0.2)
-    deadline = asyncio.get_running_loop().time() + 0.2
+    await asyncio.wait_for(second_succeeded.wait(), timeout=STEP_TIMEOUT_S)
+    deadline = asyncio.get_running_loop().time() + STEP_TIMEOUT_S
     second_result = await engine.get(second.job_id, _SCOPE)
     while second_result.status is not JobStatus.SUCCEEDED:
         if asyncio.get_running_loop().time() >= deadline:
@@ -317,7 +322,7 @@ async def check_guard_denied(factory: EngineFactory) -> None:
     engine = await factory(registry, _DenyGuard(), _Clock(), None)
     created = await engine.enqueue(_spec())
     worker = asyncio.create_task(engine.run_worker(stop))
-    deadline = asyncio.get_running_loop().time() + 0.2
+    deadline = asyncio.get_running_loop().time() + STEP_TIMEOUT_S
     while True:
         result = await engine.get(created.job_id, _SCOPE)
         if result.status is JobStatus.FAILED:
@@ -409,7 +414,7 @@ async def check_fresh_heartbeat_not_recovered(factory: EngineFactory) -> None:
     created = await engine.enqueue(_spec())
     stop = asyncio.Event()
     worker = asyncio.create_task(engine.run_worker(stop))
-    await asyncio.wait_for(started.wait(), timeout=0.2)
+    await asyncio.wait_for(started.wait(), timeout=STEP_TIMEOUT_S)
     _require(await engine.recover() == 0, "fresh heartbeat lease is not recovered")
     await engine.cancel(created.job_id, _SCOPE)
     stop.set()
@@ -460,7 +465,7 @@ async def check_stale_completion_fenced(factory: EngineFactory) -> None:
     created = await engine.enqueue(_spec())
     stop = asyncio.Event()
     worker = asyncio.create_task(engine.run_worker(stop))
-    await asyncio.wait_for(started.wait(), timeout=0.2)
+    await asyncio.wait_for(started.wait(), timeout=STEP_TIMEOUT_S)
     cancel_task = asyncio.create_task(engine.cancel(created.job_id, _SCOPE))
     await asyncio.sleep(0)
     finish.set()

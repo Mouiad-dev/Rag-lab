@@ -1,18 +1,41 @@
 # P8.3 local tools evidence: R43, R35, R36 (and the MCP source)
 
-Status: **not run yet** (owner deferred live runs until Phase 8 is done, 2026-11-28). There are no live numbers for these cases: no model calls, tokens, wall times or outputs have been recorded for R43, R35, R36 or the MCP case.
+Status: **run once on 2026-12-04** (owner OK "run all" on 2026-12-04, after Phase 8 code was done). Result: 2 passed, 1 skipped (R36, see below). One run only; no repeat, no averages.
+
+## Live run 2026-12-04
+
+Local Ollama 0.40.19, `gemma4:e4b` (`dc35e8d9c606`) chat and `bge-m3` (`790764642607`) embeddings, code at `d1aff82`. No keys, no paid calls, no real web.
+
+```bash
+RAG_LIVE_OLLAMA=1 uv run pytest tests/live/test_tools_live.py -m live -v -s -p no:cacheprovider
+# 2 passed, 1 skipped in 48.02s
+```
+
+Per-case output (printed by the test; tokens are input, output):
+
+| Case | Status | Details |
+|---|---|---|
+| R43 `en_aggregate` | answered | row_count 1, 2 calls, tokens (590, 70), 1.8 s |
+| R43 `ar_aggregate` | answered | row_count 1, 2 calls, tokens (580, 54), 1.3 s |
+| R43 `join_needed` | abstained `sql_spec_invalid` (expected abstain: met) | the model asked for a join twice; both specs were refused; 2 calls, tokens (822, 94), 1.8 s |
+| R35 `corpus_and_sql` | answered from `docs` only, markers S1, S2 | the `sales` SQL source failed `sql_spec_invalid`, so the answer used the corpus only; 5 calls, tokens (1819, 282), 8.0 s |
+| R35 `hostile_tool` | abstained `unsupported_number` | no sources used; the canary is not in the trace; 2 calls, tokens (596, 51) |
+| MCP `stdio_price_lookup` | answered from `prices`, marker T1 | 2 calls, tokens (609, 42) |
+| R36 | skipped | the local Ollama chat profile does not declare `tool_calling` (as predicted below) |
+
+What this shows: the bounds, scope and canary checks hold with a real model. It does not show answer quality (nothing is graded). Losing case: R35 `corpus_and_sql` did not use SQL; the model's spec was invalid, so the multi-source answer is corpus-only. R36 still has no live path.
 
 ## What exists
 
-The live test `tests/live/test_tools_live.py` is written and was collected only; it was never run with the flag. Without `RAG_LIVE_OLLAMA=1` all 3 tests are skipped (`3 skipped`). It uses local Ollama only (`gemma4:e4b` chat, `bge-m3` embeddings), a SQLite fixture, in-process function tools and the local stdio MCP fixture server; no paid calls, no real web, no keys. It asserts structure and bounds only (budgets, statuses, scope, no canary in traces), never answer quality. Expected outcomes are printed, not asserted.
+The live test `tests/live/test_tools_live.py` is opt-in. Without `RAG_LIVE_OLLAMA=1` all 3 tests are skipped (`3 skipped`). It uses local Ollama only (`gemma4:e4b` chat, `bge-m3` embeddings), a SQLite fixture, in-process function tools and the local stdio MCP fixture server; no paid calls, no real web, no keys. It asserts structure and bounds only (budgets, statuses, scope, no canary in traces), never answer quality. Expected outcomes are printed, not asserted.
 
-Command for the owner or orchestrator when live runs are allowed again:
+Command:
 
 ```bash
 RAG_LIVE_OLLAMA=1 uv run pytest tests/live/test_tools_live.py -m live -v -s -p no:cacheprovider
 ```
 
-Cases it will print:
+Cases it prints:
 
 | Test | Cases |
 |---|---|
@@ -20,7 +43,7 @@ Cases it will print:
 | `test_r36_live` | R36 vs R35 single on 3 questions through `compare_single_vs_multi`; skipped with a reason if the `multiagent` extra is missing or the chat profile does not declare `tool_calling` |
 | `test_mcp_source_live` | R35 with one MCP tool over stdio; skipped if the `mcp` extra is missing |
 
-Known limit before any run: the local Ollama adapter (`OllamaChatModel`) refuses profiles that declare `tool_calling`, and `ollama_chat_profile` declares it `False`. So `test_r36_live` will skip on the current local path, and R36 has no live path until a tool-calling chat adapter exists. This is a code fact, not a measured result.
+Known limit (confirmed by the 2026-12-04 run): the local Ollama adapter (`OllamaChatModel`) refuses profiles that declare `tool_calling`, and `ollama_chat_profile` declares it `False`. So `test_r36_live` will skip on the current local path, and R36 has no live path until a tool-calling chat adapter exists. This is a code fact, not a measured result.
 
 ## Related live runs already recorded (not R43/R35/R36 model runs)
 
