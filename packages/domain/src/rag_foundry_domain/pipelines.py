@@ -27,6 +27,14 @@ def normalize_name(name: str) -> str:
     return unicodedata.normalize("NFC", name)
 
 
+NL_TAB = chr(10) + chr(9)
+NUL = chr(0)
+
+
+def _has_control(text: str, allowed: str = "") -> bool:
+    return any(ord(ch) < 0x20 and ch not in allowed for ch in text)
+
+
 def validate_page(offset: int, limit: int) -> None:
     if type(offset) is not int or type(limit) is not int or offset < 0 or not 1 <= limit <= LIST_LIMIT_MAX:
         raise ValueError("invalid page")
@@ -44,10 +52,10 @@ class NewSavedPipeline:
         if not isinstance(self.name, str) or not isinstance(self.description, str):
             raise ValueError("invalid pipeline")
         name = normalize_name(self.name)
-        if not 1 <= len(name) <= NAME_MAX or not name.strip():
+        if not 1 <= len(name) <= NAME_MAX or not name.strip() or _has_control(name):
             raise ValueError("invalid pipeline name")
         object.__setattr__(self, "name", name)
-        if len(self.description) > DESCRIPTION_MAX:
+        if len(self.description) > DESCRIPTION_MAX or _has_control(self.description, NL_TAB):
             raise ValueError("invalid pipeline description")
         if not isinstance(self.spec_json, str):
             raise ValueError("invalid pipeline spec")
@@ -55,7 +63,7 @@ class NewSavedPipeline:
             encoded = self.spec_json.encode("utf-8")
         except UnicodeEncodeError:
             raise ValueError("invalid pipeline spec") from None
-        if not encoded or len(encoded) > SPEC_MAX_BYTES:
+        if not encoded or len(encoded) > SPEC_MAX_BYTES or NUL in self.spec_json:
             raise ValueError("invalid pipeline spec")
         if type(self.spec_schema_version) is not int or self.spec_schema_version < 1:
             raise ValueError("invalid pipeline spec version")

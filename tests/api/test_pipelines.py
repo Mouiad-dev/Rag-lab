@@ -248,3 +248,10 @@ def test_invalid_config_response_does_not_echo_keys(env):
     assert response.status_code == 200
     assert "secret_value_xyz" not in response.text and "nested_secret_abc" not in response.text
     assert response.json()["issues"][0]["fields"] == ["unknown_field"]
+
+
+def test_oversize_spec_on_validate_is_pipeline_too_large(env):
+    version = _add(env.repo, SCOPE)
+    response = _validate(env, _body(version.id, retriever_config={"big": "x" * 20000}))
+    assert response.status_code == 422
+    assert response.json()["error"]["code"] == "pipeline_too_large"
