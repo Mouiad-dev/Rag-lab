@@ -74,6 +74,10 @@ class RunSlot:
         self._runner = runner
         self._released = False
 
+    @property
+    def released(self) -> bool:
+        return self._released
+
     def release(self) -> None:
         if not self._released:
             self._released = True
@@ -124,9 +128,14 @@ class LocalRunner:
         self._check_request(request)
         if request.technique_id == "R02":
             async with self._uow(read_only=True) as uow:
-                version = await uow.indexes.get_index_version(scope, request.index_version_id)
-                if version.state is not IndexState.READY:
-                    raise IndexingError("not_ready")
+                await self._ready_version(uow, scope, request)
+
+    @staticmethod
+    async def _ready_version(uow, scope: Scope, request: RunRequest):
+        version = await uow.indexes.get_index_version(scope, request.index_version_id)
+        if version.state is not IndexState.READY:
+            raise IndexingError("not_ready")
+        return version
 
     async def run(
         self,
@@ -138,15 +147,15 @@ class LocalRunner:
         slot: RunSlot | None = None,
     ) -> RunResponse:
         """A disconnect does not cancel a run; its slot is held through completion or deadline (cancel at P8.4)."""
+        if slot is not None and slot.released:
+            raise RuntimeError("run slot already released")
         slot = slot if slot is not None else self.reserve()
         try:
             retriever_cls = self._check_request(request)
             version = None
             async with self._uow(read_only=True) as uow:
                 if request.technique_id == "R02":
-                    version = await uow.indexes.get_index_version(scope, request.index_version_id)
-                    if version.state is not IndexState.READY:
-                        raise IndexingError("not_ready")
+                    version = await self._ready_version(uow, scope, request)
                 snap = await RuntimeSettingsService(
                     self._base, file_keys=self._file_keys, repo=uow.settings
                 ).run_snapshot(scope)

@@ -688,3 +688,15 @@ def test_precheck_rejects_index_that_is_not_ready(built):
     failed = _run(failed_version())
     with pytest.raises(IndexingError, match="not_ready"):
         _run(_slot_runner(env).precheck(env.scope, RunRequest(question="Q", index_version_id=failed.id)))
+
+
+def test_run_rejects_an_already_released_slot(built):
+    env, _version = built
+    runner = _slot_runner(env)
+    slot = runner.reserve()
+    slot.release()
+    held = runner.reserve()  # takes the only free slot
+    with pytest.raises(RuntimeError, match="already released"):
+        _run(runner.run(env.scope, _r01(), slot=slot))
+    assert runner._active == 1
+    held.release()

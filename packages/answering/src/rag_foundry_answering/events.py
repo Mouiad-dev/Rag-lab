@@ -78,5 +78,16 @@ class MarkerStreamFilter:
         return "".join(out)
 
     def flush(self) -> str:
-        rest, self._buffer = self._buffer, ""
+        """End of stream: release the held text, never any part of the nonce.
+
+        Whole nonces are removed, an unclosed marker prefix ("[S1 " plus any partial nonce) is dropped, and a
+        trailing partial nonce of 8 or more characters is dropped.
+        """
+        rest, self._buffer = self._buffer.replace(self._nonce, ""), ""
+        unclosed = re.search(r"\[S(?:[1-9][0-9]?(?: [0-9a-f]*)?)?\Z", rest)
+        if unclosed:
+            rest = rest[: unclosed.start()]
+        for size in range(NONCE_LENGTH - 1, 7, -1):
+            if rest.endswith(self._nonce[:size]):
+                return rest[:-size]
         return rest

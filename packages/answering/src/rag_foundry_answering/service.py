@@ -1,5 +1,6 @@
 """One bounded retrieval-to-answer run."""
 
+import contextlib
 import secrets
 import uuid
 from collections.abc import Callable
@@ -167,13 +168,14 @@ class AnswerService:
             stream_filter = MarkerStreamFilter(nonce)
             parts: list[str] = []
             finish_reason = None
-            async for chunk in chat.stream(request):
-                parts.append(chunk.delta)
-                piece = stream_filter.feed(chunk.delta)
-                if piece:
-                    await sink(DeltaEvent(piece))
-                if chunk.finish_reason is not None:
-                    finish_reason = chunk.finish_reason
+            async with contextlib.aclosing(chat.stream(request)) as chunks:
+                async for chunk in chunks:
+                    parts.append(chunk.delta)
+                    piece = stream_filter.feed(chunk.delta)
+                    if piece:
+                        await sink(DeltaEvent(piece))
+                    if chunk.finish_reason is not None:
+                        finish_reason = chunk.finish_reason
             if finish_reason is None:
                 raise RunError("stream_incomplete")
             piece = stream_filter.flush()

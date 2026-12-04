@@ -209,3 +209,80 @@ def test_run_id_factory_still_used_without_run_id(built):
         )
 
     assert asyncio.run(go()).run_id == "factory-id"
+
+
+@pytest.mark.parametrize("prefix", ["Answer ", ARABIC + " "])
+@pytest.mark.parametrize("suffix", ["[S1 {n}", "{n}", "[S12 012345678", "x [S1 "])
+def test_filter_unclosed_marker_or_bare_nonce_never_leaks(prefix, suffix):
+    full = prefix + suffix.format(n=NONCE)
+    for i in range(len(full) + 1):
+        f = MarkerStreamFilter(NONCE)
+        pieces = [f.feed(full[:i]), f.feed(full[i:]), f.flush()]
+        assert all(NONCE[:8] not in p for p in pieces)
+    f = MarkerStreamFilter(NONCE)
+    pieces = [f.feed(ch) for ch in full] + [f.flush()]
+    assert all(NONCE[:8] not in p for p in pieces)
+
+
+def test_service_truncated_mid_marker_never_leaks_nonce(built):
+    text = f"{ARABIC} [S1 {NONCE}"
+    for size in (1, 4, 100):
+        streamed, plain, events = _both(built, lambda _r: (text, "length"), size=size)
+        deltas = [e.text for e in events if isinstance(e, DeltaEvent)]
+        assert all(NONCE[:8] not in d for d in deltas)
+        assert streamed == plain and streamed.abstention_reason == "truncated_output"
+
+
+def test_stray_nonce_stream_equals_non_stream_invalid_citation(built):
+    text = f"Fact [S1] stray {NONCE} tail"
+    streamed, plain, events = _both(built, lambda _r: (text, "stop"))
+    assert streamed == plain and streamed.abstention_reason == "invalid_citation"
+    assert all(NONCE not in e.text for e in events if isinstance(e, DeltaEvent))
+
+
+def test_provider_stream_is_closed_when_sink_raises(built):
+    closed = []
+
+    class Tracking(StreamingScripted):
+        async def stream(self, request):
+            try:
+                async for chunk in super().stream(request):
+                    yield chunk
+            finally:
+                closed.append(True)
+
+    async def boom(_event):
+        raise ConnectionError("client gone")
+
+    scope, index, anchors, embedder, version = built
+
+    async def go():
+        dense = DenseRetriever(
+            DenseConfig(k=5),
+            scope=scope,
+            index_version=version,
+            index=index,
+            embedder=RecordingEmbeddingModel(embedder, UsageLedger()),
+        )
+
+        async def only_delta(event):
+            if isinstance(event, DeltaEvent):
+                await boom(event)
+
+        service = AnswerService(anchors, nonce_factory=lambda: NONCE)
+        await service.answer(
+            scope,
+            QUERY_EN,
+            prompts=PROMPTS,
+            retriever=StaticRetriever(await dense.retrieve(QUERY_EN)),
+            technique_version="1.0.0",
+            index_version=version,
+            chat=Tracking(cite_where(FACT_EN, FACT_EN)),
+            ledger=UsageLedger(),
+            config=CONFIG,
+            sink=only_delta,
+        )
+
+    with pytest.raises(ConnectionError):
+        asyncio.run(go())
+    assert closed == [True]
