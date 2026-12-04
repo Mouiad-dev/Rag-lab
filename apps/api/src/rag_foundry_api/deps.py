@@ -7,14 +7,17 @@ from typing import Annotated
 from fastapi import Depends, Request
 from rag_foundry_answering.runner import LocalRunner
 from rag_foundry_core.settings import Settings
+from rag_foundry_domain.uow import UnitOfWorkFactory
 from rag_foundry_ingestion.anchor_service import AnchorService
 from rag_foundry_ingestion.extraction import ExtractionService
 from rag_foundry_ingestion.intake import IntakeService
 from rag_foundry_jobs.ports import JobQueue
+from rag_foundry_providers.adapters.ollama import ollama_embedding_profile
+from rag_foundry_providers.capabilities import ModelProfile
 from rag_foundry_scout.ports import ScoutStore
 from rag_foundry_techniques.registry import TechniqueRegistry
 
-from rag_foundry_api.container import AppContainer
+from rag_foundry_api.container import AppContainer, IndexingTechniques
 
 
 def get_settings(request: Request) -> Settings:
@@ -56,6 +59,26 @@ def get_chunking_registry(container: ContainerDep):
     return container.chunking_registry if container else None
 
 
+def get_uow(container: ContainerDep):
+    return container.uow if container else None
+
+
+def get_indexing(container: ContainerDep):
+    return container.indexing if container else None
+
+
+def get_full_text_available(container: ContainerDep) -> bool:
+    return container.full_text_available if container else False
+
+
+def get_embedding_profile(container: ContainerDep) -> ModelProfile:
+    return container.embedding_profile if container else ollama_embedding_profile()
+
+
+def get_reranker_available(container: ContainerDep) -> bool:
+    return container.reranker_available if container else False
+
+
 SettingsDep = Annotated[Settings, Depends(get_settings)]
 IntakeDep = Annotated[IntakeService | None, Depends(get_intake_service)]
 AnchorsDep = Annotated[AnchorService | None, Depends(get_anchor_service)]
@@ -64,3 +87,8 @@ ScoutStoreDep = Annotated[ScoutStore | None, Depends(get_scout_store)]
 JobsDep = Annotated[JobQueue | None, Depends(get_job_queue)]
 ExtractionDep = Annotated[ExtractionService | None, Depends(get_extraction_service)]
 ChunkingRegistryDep = Annotated[TechniqueRegistry | None, Depends(get_chunking_registry)]
+UowDep = Annotated[UnitOfWorkFactory | None, Depends(get_uow)]
+IndexingDep = Annotated[IndexingTechniques | None, Depends(get_indexing)]
+FullTextDep = Annotated[bool, Depends(get_full_text_available)]
+EmbeddingProfileDep = Annotated[ModelProfile, Depends(get_embedding_profile)]
+RerankerAvailableDep = Annotated[bool, Depends(get_reranker_available)]

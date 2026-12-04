@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Literal
 
 from rag_foundry_answering.runner import LocalRunner, ollama_model_factory
@@ -13,15 +13,19 @@ from rag_foundry_chunking import register_builtin_plugins
 from rag_foundry_core.settings import Settings
 from rag_foundry_domain import LOCAL_DEV_SCOPE
 from rag_foundry_domain.runtime_settings import RuntimeSettings
+from rag_foundry_domain.uow import UnitOfWorkFactory
+from rag_foundry_indexing.retrievers import register_builtin_plugins as register_indexing_plugins
 from rag_foundry_ingestion.anchor_service import AnchorService
 from rag_foundry_ingestion.extraction import ExtractionService
 from rag_foundry_ingestion.intake import IntakeService
 from rag_foundry_jobs.extraction import EXTRACTION_JOB_TYPE, ExtractionJobPayload
 from rag_foundry_jobs.ports import JobError, JobQueue
 from rag_foundry_jobs.registry import validate_job_payload
+from rag_foundry_providers.adapters.ollama import ollama_embedding_profile
+from rag_foundry_providers.capabilities import ModelProfile
 from rag_foundry_providers.config import ProvidersConfig, ProvidersConfigError, load_providers_config
 from rag_foundry_scout.ports import ScoutStore
-from rag_foundry_techniques.catalogue import load_catalogue
+from rag_foundry_techniques.catalogue import Catalogue, load_catalogue
 from rag_foundry_techniques.catalogue_path import resolve_catalogue_path
 from rag_foundry_techniques.errors import TechniqueError
 from rag_foundry_techniques.registry import TechniqueRegistry
@@ -37,6 +41,23 @@ def _load_chunking_registry(settings: Settings) -> TechniqueRegistry | None:
         logger.warning("technique_registry_unavailable")
         return None
     return registry
+
+
+@dataclass(frozen=True)
+class IndexingTechniques:
+    catalogue: Catalogue
+    registry: TechniqueRegistry
+
+
+def _load_indexing_techniques(settings: Settings) -> IndexingTechniques | None:
+    try:
+        catalogue = load_catalogue(resolve_catalogue_path(settings.techniques_catalogue_path))
+        registry = TechniqueRegistry(catalogue)
+        register_indexing_plugins(registry)
+    except (TechniqueError, OSError, ValueError):
+        logger.warning("indexing_registry_unavailable")
+        return None
+    return IndexingTechniques(catalogue, registry)
 
 
 def _load_providers_file(settings: Settings) -> tuple[Literal["unset", "loaded", "invalid"], ProvidersConfig | None]:
@@ -61,6 +82,11 @@ class AppContainer:
     chunking_registry: TechniqueRegistry | None = None
     providers_file: Literal["unset", "loaded", "invalid"] = "unset"
     providers_config: ProvidersConfig | None = None
+    uow: UnitOfWorkFactory | None = None
+    full_text_available: bool = False
+    indexing: IndexingTechniques | None = None
+    embedding_profile: ModelProfile = field(default_factory=ollama_embedding_profile)
+    reranker_available: bool = False  # P9.3-03b wires the reranker runtime
 
 
 @asynccontextmanager
@@ -70,6 +96,7 @@ async def open_container(
     base, file_keys = runtime_settings
     chunking_registry = _load_chunking_registry(settings)
     providers_file, providers_config = _load_providers_file(settings)
+    indexing = _load_indexing_techniques(settings)
     if settings.database_url is None:
         yield AppContainer(
             settings,
@@ -79,6 +106,7 @@ async def open_container(
             chunking_registry=chunking_registry,
             providers_file=providers_file,
             providers_config=providers_config,
+            indexing=indexing,
         )
         return
 
@@ -125,6 +153,9 @@ async def open_container(
             chunking_registry,
             providers_file,
             providers_config,
+            uow=factory,
+            full_text_available=True,
+            indexing=indexing,
         )
     finally:
         await database.dispose()

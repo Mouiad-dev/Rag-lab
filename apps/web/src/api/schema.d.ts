@@ -108,6 +108,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{project_id}/index-versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Index Versions */
+        get: operations["list_index_versions_api_v1_projects__project_id__index_versions_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project_id}/jobs/{job_id}": {
         parameters: {
             query?: never;
@@ -119,6 +136,23 @@ export interface paths {
         get: operations["get_job_api_v1_projects__project_id__jobs__job_id__get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/pipelines:validate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Validate Retrieval Pipeline */
+        post: operations["validate_retrieval_pipeline_api_v1_projects__project_id__pipelines_validate_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -611,6 +645,36 @@ export interface components {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
         };
+        /** IndexVersionView */
+        IndexVersionView: {
+            /** Chunk Count */
+            chunk_count: number;
+            /** Chunker Id */
+            chunker_id: string;
+            /** Chunker Version */
+            chunker_version: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Embedding Dim */
+            embedding_dim: number;
+            /** Embedding Key */
+            embedding_key: string;
+            /** Embedding Model */
+            embedding_model: string;
+            /** Embedding Provider */
+            embedding_provider: string;
+            /** Extraction View Count */
+            extraction_view_count: number;
+            /** Id */
+            id: string;
+            /** Ready At */
+            ready_at: string | null;
+            /** State */
+            state: string;
+        };
         /** JobAccepted */
         JobAccepted: {
             /** Job Id */
@@ -642,6 +706,7 @@ export interface components {
              */
             updated_at: string;
         };
+        JsonValue: unknown;
         /**
          * PageRegion
          * @description Normalized [0,1] rectangle with top-left origin in the stored upright page view.
@@ -657,6 +722,24 @@ export interface components {
             y0: number;
             /** Y1 */
             y1: number;
+        };
+        /** PipelineIssueView */
+        PipelineIssueView: {
+            /** Code */
+            code: string;
+            /** Fields */
+            fields: string[];
+            /** Stage */
+            stage: string;
+            /** Technique Id */
+            technique_id: string;
+        };
+        /** PipelineValidationResponse */
+        PipelineValidationResponse: {
+            /** Issues */
+            issues: components["schemas"]["PipelineIssueView"][];
+            /** Valid */
+            valid: boolean;
         };
         /**
          * Precision
@@ -804,6 +887,23 @@ export interface components {
          * @enum {string}
          */
         ResolutionStatus: "exact" | "mismatch" | "unavailable";
+        /** RetrievalPipelineSpec */
+        RetrievalPipelineSpec: {
+            /** Index Version Id */
+            index_version_id: string;
+            reranker?: components["schemas"]["StageRef"] | null;
+            retriever: components["schemas"]["StageRef"];
+            /**
+             * Schema Version
+             * @constant
+             */
+            schema_version: 1;
+            /**
+             * Selectors
+             * @default []
+             */
+            selectors: components["schemas"]["StageRef"][];
+        };
         /** RunDetail */
         RunDetail: {
             /** Markdown */
@@ -1080,6 +1180,15 @@ export interface components {
             extraction_view_id: string;
             /** Provider Namespace */
             provider_namespace: string;
+        };
+        /** StageRef */
+        StageRef: {
+            /** Config */
+            config?: {
+                [key: string]: components["schemas"]["JsonValue"];
+            };
+            /** Technique Id */
+            technique_id: string;
         };
         /** StrategyRequest */
         StrategyRequest: {
@@ -1550,6 +1659,40 @@ export interface operations {
             };
         };
     };
+    list_index_versions_api_v1_projects__project_id__index_versions_get: {
+        parameters: {
+            query?: {
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IndexVersionView"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_job_api_v1_projects__project_id__jobs__job_id__get: {
         parameters: {
             query?: never;
@@ -1569,6 +1712,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["JobStatusResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    validate_retrieval_pipeline_api_v1_projects__project_id__pipelines_validate_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RetrievalPipelineSpec"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PipelineValidationResponse"];
                 };
             };
             /** @description Validation Error */

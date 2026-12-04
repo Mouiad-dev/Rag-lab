@@ -936,6 +936,84 @@
         "title": "HTTPValidationError",
         "type": "object"
       },
+      "IndexVersionView": {
+        "additionalProperties": false,
+        "properties": {
+          "chunk_count": {
+            "title": "Chunk Count",
+            "type": "integer"
+          },
+          "chunker_id": {
+            "title": "Chunker Id",
+            "type": "string"
+          },
+          "chunker_version": {
+            "title": "Chunker Version",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "embedding_dim": {
+            "title": "Embedding Dim",
+            "type": "integer"
+          },
+          "embedding_key": {
+            "title": "Embedding Key",
+            "type": "string"
+          },
+          "embedding_model": {
+            "title": "Embedding Model",
+            "type": "string"
+          },
+          "embedding_provider": {
+            "title": "Embedding Provider",
+            "type": "string"
+          },
+          "extraction_view_count": {
+            "title": "Extraction View Count",
+            "type": "integer"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "ready_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ready At"
+          },
+          "state": {
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "state",
+          "chunk_count",
+          "created_at",
+          "ready_at",
+          "chunker_id",
+          "chunker_version",
+          "embedding_provider",
+          "embedding_model",
+          "embedding_dim",
+          "embedding_key",
+          "extraction_view_count"
+        ],
+        "title": "IndexVersionView",
+        "type": "object"
+      },
       "JobAccepted": {
         "properties": {
           "job_id": {
@@ -1011,6 +1089,7 @@
         "title": "JobStatusResponse",
         "type": "object"
       },
+      "JsonValue": {},
       "PageRegion": {
         "additionalProperties": false,
         "description": "Normalized [0,1] rectangle with top-left origin in the stored upright page view.",
@@ -1053,6 +1132,60 @@
           "y1"
         ],
         "title": "PageRegion",
+        "type": "object"
+      },
+      "PipelineIssueView": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "fields": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Fields",
+            "type": "array"
+          },
+          "stage": {
+            "title": "Stage",
+            "type": "string"
+          },
+          "technique_id": {
+            "title": "Technique Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "stage",
+          "technique_id",
+          "fields"
+        ],
+        "title": "PipelineIssueView",
+        "type": "object"
+      },
+      "PipelineValidationResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "issues": {
+            "items": {
+              "$ref": "#/components/schemas/PipelineIssueView"
+            },
+            "title": "Issues",
+            "type": "array"
+          },
+          "valid": {
+            "title": "Valid",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "valid",
+          "issues"
+        ],
+        "title": "PipelineValidationResponse",
         "type": "object"
       },
       "Precision": {
@@ -1465,6 +1598,50 @@
         ],
         "title": "ResolutionStatus",
         "type": "string"
+      },
+      "RetrievalPipelineSpec": {
+        "additionalProperties": false,
+        "properties": {
+          "index_version_id": {
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+            "title": "Index Version Id",
+            "type": "string"
+          },
+          "reranker": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StageRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "retriever": {
+            "$ref": "#/components/schemas/StageRef"
+          },
+          "schema_version": {
+            "const": 1,
+            "title": "Schema Version",
+            "type": "integer"
+          },
+          "selectors": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/StageRef"
+            },
+            "maxItems": 2,
+            "title": "Selectors",
+            "type": "array"
+          }
+        },
+        "required": [
+          "schema_version",
+          "index_version_id",
+          "retriever"
+        ],
+        "title": "RetrievalPipelineSpec",
+        "type": "object"
       },
       "RunDetail": {
         "additionalProperties": false,
@@ -2192,6 +2369,28 @@
           "extraction_view_id"
         ],
         "title": "SourceRef",
+        "type": "object"
+      },
+      "StageRef": {
+        "additionalProperties": false,
+        "properties": {
+          "config": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/JsonValue"
+            },
+            "title": "Config",
+            "type": "object"
+          },
+          "technique_id": {
+            "pattern": "^[A-Z][0-9]{2}$",
+            "title": "Technique Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "technique_id"
+        ],
+        "title": "StageRef",
         "type": "object"
       },
       "StrategyRequest": {
@@ -3116,6 +3315,72 @@
         "summary": "Enqueue Extraction"
       }
     },
+    "/api/v1/projects/{project_id}/index-versions": {
+      "get": {
+        "operationId": "list_index_versions_api_v1_projects__project_id__index_versions_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/IndexVersionView"
+                  },
+                  "title": "Response List Index Versions Api V1 Projects  Project Id  Index Versions Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Index Versions"
+      }
+    },
     "/api/v1/projects/{project_id}/jobs/{job_id}": {
       "get": {
         "operationId": "get_job_api_v1_projects__project_id__jobs__job_id__get",
@@ -3162,6 +3427,55 @@
           }
         },
         "summary": "Get Job"
+      }
+    },
+    "/api/v1/projects/{project_id}/pipelines:validate": {
+      "post": {
+        "operationId": "validate_retrieval_pipeline_api_v1_projects__project_id__pipelines_validate_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RetrievalPipelineSpec"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PipelineValidationResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Validate Retrieval Pipeline"
       }
     },
     "/api/v1/projects/{project_id}/runs": {
