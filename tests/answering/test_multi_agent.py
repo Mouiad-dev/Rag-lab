@@ -164,6 +164,40 @@ def test_specialist_tool_schema_takes_only_a_capped_question():
     assert SpecialistSpec(id="docs", kind="corpus", description="Internal documents").source().type == "corpus"
 
 
+def test_chat_port_conversion_preserves_tool_calls_and_results():
+    pytest.importorskip("langchain_core.messages")
+    from langchain_core.messages import AIMessage, ToolMessage
+    from rag_foundry_answering.chat_port_model import _convert
+
+    assistant = _convert(
+        AIMessage(
+            content="",
+            tool_calls=[{"name": "lookup", "args": {"query": "x"}, "id": "call_1", "type": "tool_call"}],
+        )
+    )
+    result = _convert(ToolMessage(content="found", tool_call_id="call_1", name="lookup"))
+    assert assistant.role == "assistant" and assistant.content == ""
+    assert len(assistant.tool_calls) == 1
+    assert assistant.tool_calls[0].id == "call_1"
+    assert assistant.tool_calls[0].name == "lookup" and assistant.tool_calls[0].arguments == {"query": "x"}
+    assert result.role == "tool" and result.content == "found"
+    assert result.tool_call_id == "call_1" and result.tool_name == "lookup"
+
+
+def test_chat_port_conversion_generates_an_id_for_idless_tool_calls():
+    pytest.importorskip("langchain_core.messages")
+    from langchain_core.messages import AIMessage
+    from rag_foundry_answering.chat_port_model import _convert
+
+    converted = _convert(
+        AIMessage.model_construct(
+            content="",
+            tool_calls=[{"name": "lookup", "args": {"query": "x"}, "type": "tool_call"}],
+        )
+    )
+    assert converted.tool_calls[0].id == "call_0"
+
+
 def _result(index, specialist, status="answered", *, evidence=(), answer=None, failed=(), calls=3):
     return {
         "i": index,

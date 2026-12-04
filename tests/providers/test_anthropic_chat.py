@@ -223,15 +223,25 @@ def test_system_messages_joined_to_top_level() -> None:
         _req(temperature=0.0),
         _req(temperature=0.7),
         ChatRequest(messages=(ChatMessage(role="user", content="q"), ChatMessage(role="system", content="late"))),
-        ChatRequest(messages=(ChatMessage(role="user", content="q"), ChatMessage(role="tool", content="t"))),
         ChatRequest(messages=(ChatMessage(role="system", content="only"),)),
     ],
-    ids=["temp0", "temp", "late-system", "tool-role", "no-messages"],
+    ids=["temp0", "temp", "late-system", "no-messages"],
 )
 def test_refused_before_any_call(request_, stream) -> None:
     log: list = []
     model = _model(_ok(log))
     with pytest.raises(UnsupportedRequestError):
+        run(_drain(model, request_) if stream else model.complete(request_))
+    assert log == []
+
+
+@pytest.mark.parametrize("stream", [False, True])
+def test_tool_role_refused_by_capability_check_before_any_call(stream) -> None:
+    # P8.6-03: a tool message needs tool_calling; the haiku profile declares it false.
+    log: list = []
+    model = _model(_ok(log))
+    request_ = ChatRequest(messages=(ChatMessage(role="user", content="q"), ChatMessage(role="tool", content="t")))
+    with pytest.raises(MissingCapabilityError):
         run(_drain(model, request_) if stream else model.complete(request_))
     assert log == []
 

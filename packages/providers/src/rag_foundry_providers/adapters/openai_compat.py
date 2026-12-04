@@ -255,6 +255,8 @@ class OpenAICompatibleChatModel:
             )
         messages: list[dict[str, str]] = []
         for m in request.messages:
+            if m.tool_calls:
+                raise UnsupportedRequestError("assistant tool calls are not supported (tool calling is deferred)")
             if m.role == "tool":
                 raise UnsupportedRequestError("tool messages are not supported (tool calling is deferred)")
             messages.append({"role": m.role, "content": m.content})

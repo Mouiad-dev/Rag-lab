@@ -12,21 +12,32 @@ class _Frozen(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
 
+class ToolCall(_Frozen):
+    id: str = Field(min_length=1)
+    name: str = Field(min_length=1)
+    arguments: dict[str, Any]
+
+
 class ChatMessage(_Frozen):
     role: Literal["system", "user", "assistant", "tool"]
     content: str
+    tool_calls: tuple[ToolCall, ...] = Field(default=(), exclude_if=lambda value: not value)
+    tool_call_id: str | None = Field(default=None, min_length=1, exclude_if=lambda value: value is None)
+    tool_name: str | None = Field(default=None, min_length=1, exclude_if=lambda value: value is None)
+
+    @model_validator(mode="after")
+    def validate_tool_fields(self) -> Self:
+        if self.tool_calls and self.role != "assistant":
+            raise ValueError("tool_calls are only allowed on assistant messages")
+        if (self.tool_call_id is not None or self.tool_name is not None) and self.role != "tool":
+            raise ValueError("tool_call_id and tool_name are only allowed on tool messages")
+        return self
 
 
 class ToolSpec(_Frozen):
     name: str = Field(min_length=1)
     description: str
     parameters_schema: dict[str, Any]
-
-
-class ToolCall(_Frozen):
-    id: str = Field(min_length=1)
-    name: str = Field(min_length=1)
-    arguments: dict[str, Any]
 
 
 class ChatRequest(_Frozen):

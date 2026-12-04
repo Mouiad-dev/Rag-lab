@@ -6,7 +6,6 @@ the `ChatModel` port it is given: in R36 that is the run's budgeted chat, so eac
 values; no vendor SDK type is involved.
 """
 
-import json
 from collections.abc import Callable, Sequence
 from typing import Any
 
@@ -37,13 +36,25 @@ def _convert(message: AnyMessage) -> ChatMessage:
     if isinstance(message, SystemMessage):
         return ChatMessage(role="system", content=_text(message.content))
     if isinstance(message, ToolMessage):
-        return ChatMessage(role="tool", content=_text(message.content))
+        return ChatMessage(
+            role="tool",
+            content=_text(message.content),
+            tool_call_id=message.tool_call_id,
+            tool_name=message.name or None,
+        )
     if isinstance(message, AIMessage):
-        text = _text(message.content)
-        if message.tool_calls:
-            calls = [{"name": call["name"], "args": call["args"]} for call in message.tool_calls]
-            text = f"{text}\n{json.dumps({'tool_calls': calls}, ensure_ascii=True)}".strip()
-        return ChatMessage(role="assistant", content=text)
+        return ChatMessage(
+            role="assistant",
+            content=_text(message.content),
+            tool_calls=tuple(
+                ToolCall(
+                    id=call.get("id") or f"call_{index}",
+                    name=call["name"],
+                    arguments=call["args"],
+                )
+                for index, call in enumerate(message.tool_calls)
+            ),
+        )
     if isinstance(message, HumanMessage):
         return ChatMessage(role="user", content=_text(message.content))
     return ChatMessage(role="user", content=_text(message.content))

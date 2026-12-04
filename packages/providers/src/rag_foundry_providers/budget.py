@@ -141,6 +141,11 @@ def worst_case_chat_cost(profile: ModelProfile, request: ChatRequest, default_ma
     if out_tokens is None:
         raise UnboundedCostError(profile.id, "output token cap")
     in_tokens = sum(len(m.content.encode("utf-8")) for m in request.messages) + _FRAMING_TOKENS
+    for message in request.messages:
+        if message.tool_calls:
+            in_tokens += _json_bytes([call.model_dump(mode="json") for call in message.tool_calls])
+        if message.tool_name is not None:
+            in_tokens += _json_bytes(message.tool_name)
     for tool in request.tools:
         in_tokens += _json_bytes(tool.model_dump(mode="json"))
     if request.response_schema is not None:

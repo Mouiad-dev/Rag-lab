@@ -27,6 +27,7 @@ from rag_foundry_providers import (
     Usage,
     check_chat_request,
 )
+from rag_foundry_providers.budget import worst_case_chat_cost
 
 
 def make_profile(**caps: bool | None) -> ModelProfile:
@@ -76,6 +77,31 @@ def test_single_missing_capability(request_kwargs: dict[str, Any], streaming: bo
     assert all(p.stage is None for p in exc.value.problems)
 
 
+def test_tool_message_needs_tool_calling_capability() -> None:
+    request = ChatRequest(messages=(ChatMessage(role="tool", content="result", tool_call_id="call_1"),))
+    with pytest.raises(MissingCapabilityError) as exc:
+        check_chat_request(make_profile(), request, streaming=False)
+    assert caps_of(exc) == {"tool_calling"}
+
+
+def test_tool_calls_increase_the_chat_cost_estimate() -> None:
+    profile = make_profile(local=False).model_copy(
+        update={"cost_per_mtok_in": 1, "cost_per_mtok_out": 1}
+    )
+    plain = ChatRequest(messages=MSG, max_output_tokens=1)
+    with_tool_call = ChatRequest(
+        messages=(
+            ChatMessage(
+                role="assistant",
+                content="",
+                tool_calls=(ToolCall(id="call_1", name="lookup", arguments={"q": "x"}),),
+            ),
+        ),
+        max_output_tokens=1,
+    )
+    assert worst_case_chat_cost(profile, with_tool_call, None) > worst_case_chat_cost(profile, plain, None)
+
+
 def test_all_three_missing_reported_together() -> None:
     req = ChatRequest(messages=MSG, tools=(TOOL,), response_schema={})
     with pytest.raises(MissingCapabilityError) as exc:
@@ -114,6 +140,10 @@ def test_message_validators_reject_bad_input() -> None:
         RerankResult(items=())  # type: ignore[call-arg]
     with pytest.raises(ValidationError):
         ToolCall(id="1", name="n")  # type: ignore[call-arg]
+    with pytest.raises(ValidationError):
+        ChatMessage(role="user", content="x", tool_calls=(ToolCall(id="1", name="n", arguments={}),))
+    with pytest.raises(ValidationError):
+        ChatMessage(role="assistant", content="x", tool_call_id="1")
 
 
 def test_valid_results_and_frozen() -> None:
@@ -123,6 +153,10 @@ def test_valid_results_and_frozen() -> None:
     with pytest.raises(ValidationError):
         item.index = 2  # type: ignore[misc]
     assert ChatChunk(delta="a").usage is None
+
+
+def test_default_tool_fields_do_not_change_message_serialization() -> None:
+    assert ChatMessage(role="user", content="hi").model_dump(mode="json") == {"role": "user", "content": "hi"}
 
 
 class StubChat:

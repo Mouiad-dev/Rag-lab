@@ -124,7 +124,7 @@ def check_chat_request(profile: ModelProfile, request: ChatRequest, *, streaming
     """Raise MissingCapabilityError (stage None) listing every capability the request needs
     but the profile does not declare as True."""
     needed: list[Capability] = []
-    if request.tools:
+    if request.tools or any(m.role == "tool" or m.tool_calls for m in request.messages):
         needed.append(Capability.TOOL_CALLING)
     if request.response_schema is not None:
         needed.append(Capability.STRUCTURED_OUTPUT)

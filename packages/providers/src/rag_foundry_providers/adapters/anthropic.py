@@ -232,6 +232,8 @@ class AnthropicChatModel:
         system_parts: list[str] = []
         messages: list[dict[str, str]] = []
         for m in request.messages:
+            if m.tool_calls:
+                raise UnsupportedRequestError("assistant tool calls are not supported (tools arrive in P2.4)")
             if m.role == "system":
                 if messages:
                     raise UnsupportedRequestError("system messages are only allowed before the first user message")
