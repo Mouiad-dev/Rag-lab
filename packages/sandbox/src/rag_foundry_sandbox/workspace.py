@@ -3,12 +3,15 @@
 This is file-level hygiene (names, symlinks, caps, cleanup). It is NOT code isolation (ADR-0025).
 """
 
+import errno
 import hashlib
 import json
 import os
 import re
 import shutil
 import stat
+import subprocess
+import sys
 from dataclasses import dataclass, field
 from functools import partial
 from pathlib import Path
@@ -34,6 +37,94 @@ _O_NOFOLLOW = getattr(os, "O_NOFOLLOW", 0)
 _O_BINARY = getattr(os, "O_BINARY", 0)
 _O_NONBLOCK = getattr(os, "O_NONBLOCK", 0)  # a swapped-in FIFO must not block open; fstat then rejects it
 _SANDBOX_ID_RE = re.compile(r"^[0-9a-f]{32}$")
+_WIN = sys.platform == "win32"
+_SID_RE = re.compile(r"S-1(-\d+)+")
+_DRIVE_PATH_RE = re.compile(r"[A-Za-z]:\\.*")
+_WIN_SYMLINK_ERRORS = frozenset({1920, 1921})
+_sid_cache: list[str] = []
+
+
+def _current_user_sid() -> str:
+    """Return the string SID of the current process user (Windows, ctypes only, cached)."""
+    if _sid_cache:
+        return _sid_cache[0]
+    import ctypes
+    from ctypes import wintypes
+
+    advapi32 = ctypes.WinDLL("advapi32", use_last_error=True)
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel32.GetCurrentProcess.restype = wintypes.HANDLE
+    advapi32.OpenProcessToken.argtypes = [wintypes.HANDLE, wintypes.DWORD, ctypes.POINTER(wintypes.HANDLE)]
+    advapi32.GetTokenInformation.argtypes = [
+        wintypes.HANDLE,
+        ctypes.c_int,
+        ctypes.c_void_p,
+        wintypes.DWORD,
+        ctypes.POINTER(wintypes.DWORD),
+    ]
+    advapi32.ConvertSidToStringSidW.argtypes = [ctypes.c_void_p, ctypes.POINTER(wintypes.LPWSTR)]
+    kernel32.LocalFree.argtypes = [ctypes.c_void_p]
+    token = wintypes.HANDLE()
+    if not advapi32.OpenProcessToken(kernel32.GetCurrentProcess(), 0x0008, ctypes.byref(token)):  # TOKEN_QUERY
+        raise OSError("sid lookup failed")
+    try:
+        needed = wintypes.DWORD(0)
+        advapi32.GetTokenInformation(token, 1, None, 0, ctypes.byref(needed))  # TokenUser
+        buf = ctypes.create_string_buffer(needed.value)
+        if not advapi32.GetTokenInformation(token, 1, buf, needed, ctypes.byref(needed)):
+            raise OSError("sid lookup failed")
+        sid_ptr = ctypes.c_void_p.from_buffer(buf).value  # TOKEN_USER starts with the SID pointer
+        out = wintypes.LPWSTR()
+        if not advapi32.ConvertSidToStringSidW(sid_ptr, ctypes.byref(out)):
+            raise OSError("sid lookup failed")
+        try:
+            sid = out.value or ""
+        finally:
+            kernel32.LocalFree(ctypes.cast(out, ctypes.c_void_p))
+    finally:
+        kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+        kernel32.CloseHandle(token)
+    if _SID_RE.fullmatch(sid) is None:
+        raise OSError("sid lookup failed")
+    _sid_cache.append(sid)
+    return sid
+
+
+def _system_directory() -> str:
+    """Windows system directory from GetSystemDirectoryW (never from the environment)."""
+    import ctypes
+    from ctypes import wintypes
+
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel32.GetSystemDirectoryW.argtypes = [wintypes.LPWSTR, wintypes.UINT]
+    buf = ctypes.create_unicode_buffer(260)
+    n = kernel32.GetSystemDirectoryW(buf, 260)
+    if n == 0 or n >= 260:
+        raise OSError("system directory lookup failed")
+    return buf.value
+
+
+def _grant_current_user(directory: Path) -> None:
+    """Add an inheritable full-control ACE for the current user on `directory` (Windows).
+
+    Python 3.13 os.mkdir(mode=0o700) on Windows sets a protected DACL (SYSTEM, Administrators, OWNER
+    RIGHTS); see https://docs.python.org/3.13/library/os.html#os.mkdir ("Changed in version 3.13: Windows
+    now handles a mode of 0o700"). Files written through a Docker bind mount get another owner, so OWNER
+    RIGHTS no longer covers the host user. The explicit user ACE restores access without widening it.
+    """
+    path_text = str(directory)
+    if _DRIVE_PATH_RE.fullmatch(path_text) is None:
+        raise OSError("workspace path is not an absolute drive path")
+    sid = _current_user_sid()
+    if _SID_RE.fullmatch(sid) is None:
+        raise OSError("bad sid")
+    icacls = os.path.join(_system_directory(), "icacls.exe")
+    argv = [icacls, path_text, "/grant", f"*{sid}:(OI)(CI)F", "/Q"]
+    result = subprocess.run(  # noqa: S603 - fixed argv, validated path and SID, no shell
+        argv, shell=False, timeout=10, capture_output=True, check=False
+    )
+    if result.returncode != 0:
+        raise OSError("icacls failed")
 
 
 def _scope_hash(scope: Scope) -> str:
@@ -89,20 +180,39 @@ class RunWorkspace:
             fd = os.open(marker, flags, 0o600)
         except OSError:
             raise SandboxError("create_failed") from None
+        created = False  # remove only a directory this call made (never one that already existed)
         try:
             with os.fdopen(fd, "wb") as fh:
                 fh.write(owner)
             directory.mkdir(mode=0o700)
-        except BaseException:
-            try:
-                marker.unlink()
-            except OSError:
-                pass
+            created = True
+            if _WIN:
+                _grant_current_user(directory)
+                # no mode: the children inherit the grant (a 0o700 child gets its own protected DACL)
+                (directory / "in").mkdir()
+                (directory / "out").mkdir()
+            else:
+                (directory / "in").mkdir(mode=0o700)
+                (directory / "out").mkdir(mode=0o700)
+        except BaseException as exc:
+            self._cleanup_failed_create(directory if created else None, marker)
+            if isinstance(exc, (OSError, subprocess.SubprocessError)):
+                raise SandboxError("create_failed") from None
             raise
-        (directory / "in").mkdir(mode=0o700)
-        (directory / "out").mkdir(mode=0o700)
         self._records[handle.sandbox_id] = _Record(run_id, scope, spec, directory)
         return handle
+
+    def _cleanup_failed_create(self, directory: Path | None, marker: Path) -> None:
+        try:
+            if directory is not None and os.path.lexists(directory):
+                handler = partial(self._on_rmtree_error, directory)
+                shutil.rmtree(directory, onexc=handler)
+        except OSError:
+            pass
+        try:
+            marker.unlink()
+        except OSError:
+            pass
 
     async def stage(self, handle: SandboxHandle, name: str, data: bytes) -> StagedInput:
         rec = self._record(handle)
@@ -137,10 +247,14 @@ class RunWorkspace:
             except FileNotFoundError:
                 continue
             self._check_regular(st, cap)
+            if self._is_reparse_point(st):
+                raise SandboxError("symlink_refused")
             try:
                 fd = os.open(path, os.O_RDONLY | _O_NOFOLLOW | _O_BINARY | _O_NONBLOCK)
-            except OSError:
-                raise SandboxError("symlink_refused") from None
+            except OSError as exc:
+                if exc.errno == errno.ELOOP or getattr(exc, "winerror", None) in _WIN_SYMLINK_ERRORS:
+                    raise SandboxError("symlink_refused") from None
+                raise SandboxError("output_unreadable") from None
             with os.fdopen(fd, "rb") as fh:
                 self._check_regular(os.fstat(fh.fileno()), cap)
                 data = fh.read(cap + 1)

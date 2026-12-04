@@ -236,3 +236,136 @@ def test_destroy_with_unreadable_subdir(tmp_path):
 def test_duplicate_declared_outputs_rejected():
     with pytest.raises(ValueError):
         SandboxSpec(declared_outputs=("a", "a"))
+
+
+# --- P8.6-10: output errors, create cleanup, Windows ACL grant ---------------------------------
+
+import errno  # noqa: E402
+import subprocess  # noqa: E402
+
+from rag_foundry_sandbox import workspace as ws_mod  # noqa: E402
+
+WIN = sys.platform == "win32"
+FAKE_SYS = "C:" + chr(92) + "Fake"
+
+
+def _leftovers(root):
+    return sorted(p.name for p in root.iterdir()) if root.exists() else []
+
+
+@pytest.mark.parametrize(
+    ("exc", "code"),
+    [
+        (PermissionError(13, "denied"), "output_unreadable"),
+        (OSError(errno.ELOOP, "loop"), "symlink_refused"),
+    ],
+)
+def test_collect_open_error_mapping(tmp_path, monkeypatch, exc, code):
+    ws = RunWorkspace(tmp_path / "root")
+    h = run(ws.create("r", SCOPE_A, SandboxSpec(declared_outputs=("o.txt",))))
+    (ws.root / h.sandbox_id / "out" / "o.txt").write_bytes(b"x")
+
+    def boom(*args, **kwargs):
+        raise exc
+
+    monkeypatch.setattr(ws_mod.os, "open", boom)
+    with pytest.raises(SandboxError) as ei:
+        run(ws.collect(h))
+    assert ei.value.code == code
+
+
+def test_failed_out_mkdir_leaves_nothing(tmp_path, monkeypatch):
+    ws = RunWorkspace(tmp_path / "root")
+    real = ws_mod.Path.mkdir
+
+    def flaky(self, *args, **kwargs):
+        if self.name == "out":
+            raise OSError("boom")
+        return real(self, *args, **kwargs)
+
+    monkeypatch.setattr(ws_mod.Path, "mkdir", flaky)
+    with pytest.raises(SandboxError) as ei:
+        run(ws.create("r", SCOPE_A, SandboxSpec()))
+    assert ei.value.code == "create_failed"
+    assert _leftovers(ws.root) == []
+
+
+@pytest.mark.skipif(WIN, reason="POSIX only")
+def test_posix_no_subprocess_and_modes(tmp_path, monkeypatch):
+    def nope(*a, **k):
+        raise AssertionError("subprocess must not run on POSIX")
+
+    monkeypatch.setattr(ws_mod.subprocess, "run", nope)
+    ws, h = make(tmp_path)
+    for sub in ("", "in", "out"):
+        assert stat.S_IMODE(os.stat(ws.root / h.sandbox_id / sub).st_mode) == 0o700
+
+
+@pytest.mark.skipif(not WIN, reason="Windows ACL")
+def test_icacls_argv_and_system_dir_path(tmp_path, monkeypatch):
+    calls = []
+
+    def fake_run(argv, **kwargs):
+        calls.append((argv, kwargs))
+        return subprocess.CompletedProcess(argv, 0, b"", b"")
+
+    monkeypatch.setattr(ws_mod.subprocess, "run", fake_run)
+    monkeypatch.setattr(ws_mod, "_system_directory", lambda: FAKE_SYS)
+    monkeypatch.setattr(ws_mod, "_current_user_sid", lambda: "S-1-5-21-1-2-3-1001")
+    ws, h = make(tmp_path)
+    (argv, kwargs), = calls
+    assert argv == [
+        FAKE_SYS + chr(92) + "icacls.exe",
+        str(ws.root / h.sandbox_id),
+        "/grant",
+        "*S-1-5-21-1-2-3-1001:(OI)(CI)F",
+        "/Q",
+    ]
+    assert kwargs["shell"] is False and kwargs["timeout"] == 10
+
+
+@pytest.mark.skipif(not WIN, reason="Windows ACL")
+def test_relative_path_refused_before_subprocess(monkeypatch):
+    def nope(*a, **k):
+        raise AssertionError("no subprocess for a relative path")
+
+    monkeypatch.setattr(ws_mod.subprocess, "run", nope)
+    with pytest.raises(OSError):
+        ws_mod._grant_current_user(ws_mod.Path("rel" + chr(92) + "dir"))
+    with pytest.raises(OSError):
+        ws_mod._grant_current_user(ws_mod.Path(chr(92) * 2 + "srv" + chr(92) + "share"))
+
+
+@pytest.mark.skipif(not WIN, reason="Windows ACL")
+def test_icacls_failure_leaves_nothing(tmp_path, monkeypatch):
+    monkeypatch.setattr(
+        ws_mod.subprocess, "run", lambda argv, **k: subprocess.CompletedProcess(argv, 5, b"", b"")
+    )
+    ws = RunWorkspace(tmp_path / "root")
+    with pytest.raises(SandboxError) as ei:
+        run(ws.create("r", SCOPE_A, SandboxSpec()))
+    assert ei.value.code == "create_failed"
+    assert _leftovers(ws.root) == []
+
+
+@pytest.mark.skipif(not WIN, reason="Windows ACL")
+def test_icacls_timeout_leaves_nothing(tmp_path, monkeypatch):
+    def slow(argv, **k):
+        raise subprocess.TimeoutExpired(argv, 10)
+
+    monkeypatch.setattr(ws_mod.subprocess, "run", slow)
+    ws = RunWorkspace(tmp_path / "root")
+    with pytest.raises(SandboxError) as ei:
+        run(ws.create("r", SCOPE_A, SandboxSpec()))
+    assert ei.value.code == "create_failed"
+    assert _leftovers(ws.root) == []
+
+
+@pytest.mark.skipif(not WIN, reason="Windows ACL (real icacls)")
+def test_user_can_create_read_delete_in_out(tmp_path):
+    ws, h = make(tmp_path)
+    f = ws.root / h.sandbox_id / "out" / "x.bin"
+    f.write_bytes(b"abc")
+    assert f.read_bytes() == b"abc"
+    f.unlink()
+    assert not f.exists()

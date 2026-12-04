@@ -6,6 +6,7 @@ CODES = frozenset(
         "path_escape",
         "symlink_refused",
         "not_regular_file",
+        "output_unreadable",
         "size_limit",
         "undeclared_output",
         "scope_mismatch",
