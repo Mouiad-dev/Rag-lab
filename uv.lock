@@ -1930,6 +1930,11 @@ dependencies = [
     { name = "uvicorn" },
 ]
 
+[package.optional-dependencies]
+rerank = [
+    { name = "rag-foundry-providers", extra = ["sparse"] },
+]
+
 [package.metadata]
 requires-dist = [
     { name = "fastapi", specifier = ">=0.162.0" },
@@ -1943,10 +1948,12 @@ requires-dist = [
     { name = "rag-foundry-ingestion", editable = "packages/ingestion" },
     { name = "rag-foundry-jobs", editable = "packages/jobs" },
     { name = "rag-foundry-providers", extras = ["ollama"], editable = "packages/providers" },
+    { name = "rag-foundry-providers", extras = ["sparse"], marker = "extra == 'rerank'", editable = "packages/providers" },
     { name = "rag-foundry-storage", extras = ["sql"], editable = "packages/storage" },
     { name = "rag-foundry-techniques", editable = "packages/techniques" },
     { name = "uvicorn", specifier = ">=0.54.0" },
 ]
+provides-extras = ["rerank"]
 
 [[package]]
 name = "rag-foundry-cache"

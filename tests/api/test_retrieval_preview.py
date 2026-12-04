@@ -455,3 +455,122 @@ def test_container_embedder_factory_is_local_and_budgeted(tmp_path):
     assert embedder.profile.capabilities.local is True
     assert embedder.profile.kind.value == "embedding"
     assert budget.max_calls == 1
+
+
+# ---- P9.3-03b: local cross-encoder wiring (fake adapter, patched find_spec; no model, no download) ----
+
+
+class _CountingAdapter:
+    """Stands in for SentenceTransformersCrossEncoder; counts constructions and never loads anything."""
+
+    constructed = 0
+
+    def __new__(cls, model_dir):
+        cls.constructed += 1
+        return FakeReranker(fake_reranker_profile())
+
+
+def _patch_runtime(monkeypatch, *, found=True, adapter=_CountingAdapter):
+    import rag_foundry_api.container as container_module
+
+    _CountingAdapter.constructed = 0
+    monkeypatch.setattr(container_module.importlib.util, "find_spec", lambda name, *a, **k: object() if found else None)
+    monkeypatch.setattr(container_module, "SentenceTransformersCrossEncoder", adapter)
+    return container_module
+
+
+@pytest.mark.parametrize("case", ["unset", "missing_dir", "no_packages"])
+def test_reranker_unavailable_never_builds_adapter(make_env, tmp_path, monkeypatch, case):
+    from rag_foundry_indexing.playground import validate_pipeline
+
+    container_module = _patch_runtime(monkeypatch, found=case != "no_packages")
+    model_dir = {"unset": None, "missing_dir": tmp_path / "nope", "no_packages": tmp_path}[case]
+    available, factory = container_module.build_reranker(Settings(environment="test", rerank_model_dir=model_dir))
+    assert available is False and factory() is None
+    assert _CountingAdapter.constructed == 0
+    env = make_env()
+    from rag_foundry_contracts.pipelines import RetrievalPipelineSpec
+
+    issues = validate_pipeline(
+        RetrievalPipelineSpec.model_validate(_spec(env.world.version.id, reranker="R19")),
+        version=asyncio.run(env.world.index.get_index_version(SCOPE, env.world.version.id)),
+        catalogue=env.playground._catalogue,
+        registry=env.playground._registry,
+        embedding_profile=env.spy.embedder.profile,
+        full_text_available=False,
+        reranker_available=available,
+    )
+    assert [i.code for i in issues] == ["reranker_unavailable"]
+
+
+def test_available_reranker_runs_r19_and_pins_model(make_env, tmp_path, monkeypatch):
+    container_module = _patch_runtime(monkeypatch)
+    available, factory = container_module.build_reranker(Settings(environment="test", rerank_model_dir=tmp_path))
+    assert available is True and factory() is factory()  # one shared instance
+    env = make_env(reranker=factory())
+    response = _post(env, _spec(env.world.version.id, reranker="R19"))
+    assert response.status_code == 200, response.text
+    assert response.json()["pins"]["reranker_model"] == "fake-reranker-v1"
+    assert _CountingAdapter.constructed == 1
+
+
+def test_concurrent_rerank_previews_one_is_429(make_env, tmp_path, monkeypatch):
+    import threading
+
+    entered, release = threading.Event(), threading.Event()
+
+    class Slow(FakeReranker):
+        async def rerank(self, query, documents, *, top_n=None):
+            entered.set()
+            # Bounded wait: if the gate were missing, the second request would block here, so cap it.
+            for _ in range(500):
+                if release.is_set():
+                    break
+                await asyncio.sleep(0.01)
+            return await super().rerank(query, documents, top_n=top_n)
+
+    class SlowAdapter:
+        def __new__(cls, model_dir):
+            return Slow(fake_reranker_profile())
+
+    container_module = _patch_runtime(monkeypatch, adapter=SlowAdapter)
+    _, factory = container_module.build_reranker(Settings(environment="test", rerank_model_dir=tmp_path))
+    env = make_env(reranker=factory())
+    first = {}
+    worker = threading.Thread(target=lambda: first.update(r=_post(env, _spec(env.world.version.id, reranker="R19"))))
+    worker.start()
+    try:
+        assert entered.wait(10)
+        second = _post(env, _spec(env.world.version.id, reranker="R19"))
+    finally:
+        release.set()
+        worker.join(10)
+    assert second.status_code == 429 and second.json()["error"]["code"] == "too_many_runs"
+    assert first["r"].status_code == 200
+
+
+def test_adapter_dependency_error_is_503_without_path(make_env, tmp_path, monkeypatch, caplog):
+    from rag_foundry_providers.errors import AdapterDependencyError
+
+    secret_dir = tmp_path / "private-parent-dir" / "model-folder"
+    secret_dir.mkdir(parents=True)
+
+    class Broken(FakeReranker):
+        async def rerank(self, query, documents, *, top_n=None):
+            raise AdapterDependencyError("sparse")
+
+    class BrokenAdapter:
+        def __new__(cls, model_dir):
+            return Broken(fake_reranker_profile())
+
+    container_module = _patch_runtime(monkeypatch, adapter=BrokenAdapter)
+    _, factory = container_module.build_reranker(Settings(environment="test", rerank_model_dir=secret_dir))
+    env = make_env(reranker=factory())
+    with caplog.at_level("DEBUG"):
+        response = _post(env, _spec(env.world.version.id, reranker="R19"))
+    assert response.status_code == 503 and response.json()["error"]["code"] == "reranker_unavailable"
+    assert "private-parent-dir" not in response.text and "private-parent-dir" not in caplog.text
+    assert "model-folder" not in response.text
+    # The gate is released after a failure: the next request is admitted, not rejected.
+    again = _post(env, _spec(env.world.version.id, reranker="R19"))
+    assert again.status_code == 503

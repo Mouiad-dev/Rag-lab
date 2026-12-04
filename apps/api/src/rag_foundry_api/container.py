@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import asyncio
+import importlib.util
 import logging
-from collections.abc import AsyncIterator, Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from typing import Literal
@@ -12,6 +14,7 @@ from rag_foundry_answering.runner import LocalRunner, ollama_model_factory
 from rag_foundry_chunking import register_builtin_plugins
 from rag_foundry_core.settings import Settings
 from rag_foundry_domain import LOCAL_DEV_SCOPE, Scope
+from rag_foundry_domain.errors import RunError
 from rag_foundry_domain.runtime_settings import RunSettings, RuntimeSettings
 from rag_foundry_domain.settings_store import RuntimeSettingsService
 from rag_foundry_domain.uow import UnitOfWorkFactory
@@ -25,12 +28,17 @@ from rag_foundry_jobs.registry import validate_job_payload
 from rag_foundry_providers.adapters.ollama import ollama_embedding_profile
 from rag_foundry_providers.capabilities import ModelProfile
 from rag_foundry_providers.config import ProvidersConfig, ProvidersConfigError, load_providers_config
+from rag_foundry_providers.errors import AdapterDependencyError
+from rag_foundry_providers.messages import RerankResult
 from rag_foundry_providers.ports import EmbeddingModel, Reranker
+from rag_foundry_providers.sentence_transformers_rerank import SentenceTransformersCrossEncoder
 from rag_foundry_scout.ports import ScoutStore
 from rag_foundry_techniques.catalogue import Catalogue, load_catalogue
 from rag_foundry_techniques.catalogue_path import resolve_catalogue_path
 from rag_foundry_techniques.errors import TechniqueError
 from rag_foundry_techniques.registry import TechniqueRegistry
+
+from rag_foundry_api.errors import api_error
 
 logger = logging.getLogger(__name__)
 
@@ -72,6 +80,46 @@ def _load_providers_file(settings: Settings) -> tuple[Literal["unset", "loaded",
         return "invalid", None
 
 
+def reranker_runtime_available(settings: Settings) -> bool:
+    """Check only: a model folder exists and the optional packages are installed. Nothing is imported or loaded."""
+    model_dir = settings.rerank_model_dir
+    if model_dir is None or not model_dir.is_dir():
+        return False
+    try:
+        return importlib.util.find_spec("sentence_transformers") is not None and (
+            importlib.util.find_spec("torch") is not None
+        )
+    except (ImportError, ValueError):
+        return False
+
+
+class _SingleFlightReranker(Reranker):
+    """Admit one rerank at a time per process (no waiting) and hide adapter dependency details."""
+
+    def __init__(self, inner: Reranker) -> None:
+        self._inner = inner
+        self._gate = asyncio.Semaphore(1)
+        self.profile = inner.profile
+
+    async def rerank(self, query: str, documents: Sequence[str], *, top_n: int | None = None) -> RerankResult:
+        if self._gate.locked():
+            raise RunError("too_many_runs")
+        async with self._gate:
+            try:
+                return await self._inner.rerank(query, documents, top_n=top_n)
+            except AdapterDependencyError:
+                logger.warning("reranker_unavailable")
+                raise api_error(503, "reranker_unavailable", "reranker unavailable") from None
+
+
+def build_reranker(settings: Settings) -> tuple[bool, Callable[[], Reranker | None]]:
+    """Return availability and a factory that yields one shared local reranker, or None when unavailable."""
+    if not reranker_runtime_available(settings):
+        return False, lambda: None
+    shared = _SingleFlightReranker(SentenceTransformersCrossEncoder(settings.rerank_model_dir))
+    return True, lambda: shared
+
+
 @dataclass(frozen=True)
 class AppContainer:
     settings: Settings
@@ -88,9 +136,9 @@ class AppContainer:
     full_text_available: bool = False
     indexing: IndexingTechniques | None = None
     embedding_profile: ModelProfile = field(default_factory=ollama_embedding_profile)
-    reranker_available: bool = False  # P9.3-03b wires the reranker runtime
+    reranker_available: bool = False
     embedder_factory: Callable[..., EmbeddingModel] | None = None
-    reranker_factory: Callable[[], Reranker | None] = lambda: None  # P9.3-03b
+    reranker_factory: Callable[[], Reranker | None] = lambda: None
     run_settings: Callable[[Scope], Awaitable[RunSettings]] | None = None
 
 
@@ -102,6 +150,7 @@ async def open_container(
     chunking_registry = _load_chunking_registry(settings)
     providers_file, providers_config = _load_providers_file(settings)
     indexing = _load_indexing_techniques(settings)
+    reranker_available, reranker_factory = build_reranker(settings)
     if settings.database_url is None:
         yield AppContainer(
             settings,
@@ -112,6 +161,8 @@ async def open_container(
             providers_file=providers_file,
             providers_config=providers_config,
             indexing=indexing,
+            reranker_available=reranker_available,
+            reranker_factory=reranker_factory,
         )
         return
 
@@ -172,6 +223,8 @@ async def open_container(
             full_text_available=True,
             indexing=indexing,
             embedder_factory=embedder_factory,
+            reranker_available=reranker_available,
+            reranker_factory=reranker_factory,
             run_settings=run_settings,
         )
     finally:
