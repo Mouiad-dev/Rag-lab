@@ -2,6 +2,7 @@
 
 from typing import Any
 
+from rag_foundry_domain.approvals import ApprovalRequestRepository
 from rag_foundry_domain.pipelines import PipelineRepository
 from rag_foundry_domain.ports import (
     ChunkVectorReader,
@@ -15,6 +16,7 @@ from rag_foundry_domain.ports import (
     SummaryTreeStore,
 )
 from rag_foundry_domain.prompts import PromptTemplateStore
+from rag_foundry_domain.run_events import RunEventRepository
 from rag_foundry_domain.settings_store import SettingsOverrideRepository
 from rag_foundry_domain.uow import WRITE_METHODS, UnitOfWorkFactory
 
@@ -25,6 +27,8 @@ _PORTS = {
     "prompts": PromptTemplateStore,
     "settings": SettingsOverrideRepository,
     "pipelines": PipelineRepository,
+    "run_events": RunEventRepository,
+    "approvals": ApprovalRequestRepository,
 }
 
 

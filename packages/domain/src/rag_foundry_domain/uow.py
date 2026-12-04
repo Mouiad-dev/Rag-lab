@@ -7,9 +7,11 @@ No model call or object-store I/O may happen while a UoW is open.
 from collections.abc import Mapping
 from typing import Protocol
 
+from rag_foundry_domain.approvals import ApprovalRequestRepository
 from rag_foundry_domain.pipelines import PipelineRepository
 from rag_foundry_domain.ports import DocumentRepository, ExtractionRepository, IndexRepository
 from rag_foundry_domain.prompts import PromptTemplateStore
+from rag_foundry_domain.run_events import RunEventRepository
 from rag_foundry_domain.settings_store import SettingsOverrideRepository
 
 WRITE_METHODS: Mapping[str, frozenset[str]] = {
@@ -31,6 +33,8 @@ WRITE_METHODS: Mapping[str, frozenset[str]] = {
     "prompts": frozenset({"create", "activate"}),
     "settings": frozenset({"append"}),
     "pipelines": frozenset({"create", "add_revision", "delete"}),
+    "run_events": frozenset({"append"}),
+    "approvals": frozenset({"create", "decide"}),
 }
 
 
@@ -41,6 +45,8 @@ class UnitOfWork(Protocol):
     prompts: PromptTemplateStore
     settings: SettingsOverrideRepository
     pipelines: PipelineRepository
+    run_events: RunEventRepository
+    approvals: ApprovalRequestRepository
     read_only: bool
 
     async def commit(self) -> None: ...

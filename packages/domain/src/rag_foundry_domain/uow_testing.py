@@ -4,9 +4,11 @@ import asyncio
 import copy
 from typing import Any
 
+from rag_foundry_domain.approval_testing import InMemoryApprovalRequestRepository
 from rag_foundry_domain.index_testing import InMemoryIndexRepository
 from rag_foundry_domain.pipeline_testing import InMemoryPipelineRepository
 from rag_foundry_domain.prompts import InMemoryPromptTemplateStore
+from rag_foundry_domain.run_event_testing import InMemoryRunEventRepository
 from rag_foundry_domain.settings_store import InMemorySettingsOverrideRepository
 from rag_foundry_domain.testing import InMemoryDocumentRepository, InMemoryExtractionRepository
 from rag_foundry_domain.uow import WRITE_METHODS
@@ -105,7 +107,16 @@ class _UnitOfWork:
 
 class InMemoryUnitOfWorkFactory:
     def __init__(
-        self, *, documents=None, extractions=None, indexes=None, prompts=None, settings=None, pipelines=None
+        self,
+        *,
+        documents=None,
+        extractions=None,
+        indexes=None,
+        prompts=None,
+        settings=None,
+        pipelines=None,
+        run_events=None,
+        approvals=None,
     ) -> None:
         self.documents = documents or InMemoryDocumentRepository(())
         self.extractions = extractions or InMemoryExtractionRepository(self.documents)
@@ -113,6 +124,8 @@ class InMemoryUnitOfWorkFactory:
         self.prompts = prompts or InMemoryPromptTemplateStore()
         self.settings = settings or InMemorySettingsOverrideRepository()
         self.pipelines = pipelines or InMemoryPipelineRepository()
+        self.run_events = run_events or InMemoryRunEventRepository()
+        self.approvals = approvals or InMemoryApprovalRequestRepository()
         self._lock = asyncio.Lock()
         self._owner = None
         self._active = set()

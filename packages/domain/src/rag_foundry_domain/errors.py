@@ -333,6 +333,28 @@ class PipelineError(IntakeError):
         super().__init__(code, code)
 
 
+class RunEventError(IntakeError):
+    """Content-free run event store errors."""
+
+    CODES = ("seq_conflict", "event_too_large")
+
+    def __init__(self, code: str) -> None:
+        if code not in self.CODES:
+            raise ValueError("unknown run event error code")
+        super().__init__(code, code)
+
+
+class ApprovalError(IntakeError):
+    """Content-free approval request errors."""
+
+    CODES = ("approval_not_pending", "approval_expired", "approval_args_changed")
+
+    def __init__(self, code: str) -> None:
+        if code not in self.CODES:
+            raise ValueError("unknown approval error code")
+        super().__init__(code, code)
+
+
 class StoreError(IntakeError):
     """Content-free persistence failures."""
 
