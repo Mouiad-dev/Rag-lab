@@ -6,8 +6,8 @@ const apiTarget = "http://127.0.0.1:8000";
 export default defineConfig({
   plugins: [react()],
   server: {
-    // Tests read config/techniques.json from the repo root (strategy-list test).
-    fs: { allow: ["../.."] },
+    // Only for the strategy-list test, which reads config/techniques.json from the repo root.
+    fs: { allow: [".", "../../config"] },
     proxy: {
       "/api": apiTarget,
       "/health": apiTarget,

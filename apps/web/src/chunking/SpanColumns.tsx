@@ -1,7 +1,7 @@
 import { Fragment, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { components } from "../api/schema";
-import { cpSlice, makeCpIndex } from "./codepoints.ts";
+import { cpSlice, makeCpIndex } from "../text/codepoints.ts";
 import "./chunking.css";
 
 export type StrategyResult = components["schemas"]["StrategyResult"];

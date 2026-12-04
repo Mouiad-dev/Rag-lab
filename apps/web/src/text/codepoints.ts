@@ -13,6 +13,13 @@ export function makeCpIndex(text: string): Uint32Array {
   return Uint32Array.from(units);
 }
 
+/** UTF-16 index of the code point offset `cp` (clamped to the string length). */
+export function cpToUtf16(text: string, cp: number, index?: Uint32Array): number {
+  const table = index ?? makeCpIndex(text);
+  const last = table.length - 1;
+  return table[Math.min(Math.max(cp, 0), last)] ?? 0;
+}
+
 /** Slice text by code-point offsets [start, end). Pass a precomputed index for repeated calls. */
 export function cpSlice(text: string, start: number, end: number, index?: Uint32Array): string {
   const table = index ?? makeCpIndex(text);

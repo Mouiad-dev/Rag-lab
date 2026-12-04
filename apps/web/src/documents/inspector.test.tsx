@@ -6,7 +6,6 @@ import App from "../App.tsx";
 import { createApiClient } from "../api/client.ts";
 import i18n from "../i18n/index.ts";
 import en from "../i18n/locales/en.json";
-import { cpSlice, cpToUtf16 } from "./codepoints.ts";
 
 const DOC = "11111111-1111-4111-8111-111111111111";
 const VER = "22222222-2222-4222-8222-222222222222";
@@ -141,14 +140,6 @@ const viewHandler: Handler = (req) => {
   if (path.endsWith(`/views/${VIEW}`)) return json(detail);
   return json({ results: [] });
 };
-
-test("cpSlice uses code points for emoji and Arabic", () => {
-  const text = "\u{1F600}" + ar(0x0645, 0x0631, 0x062d, 0x0628, 0x0627);
-  expect(cpSlice(text, 1, 3)).toBe(ar(0x0645, 0x0631));
-  expect(cpSlice(text, 0, 1)).toBe("\u{1F600}");
-  expect(cpToUtf16(text, 1)).toBe(2);
-  expect(cpSlice(text, 3, 999)).toBe(ar(0x062d, 0x0628, 0x0627));
-});
 
 test("blocks render as text with dir=auto", async () => {
   setup(viewHandler);

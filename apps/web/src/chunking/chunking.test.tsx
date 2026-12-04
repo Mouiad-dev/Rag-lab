@@ -9,7 +9,7 @@ import i18n from "../i18n/index.ts";
 import ar from "../i18n/locales/ar.json";
 import en from "../i18n/locales/en.json";
 import SpanColumns, { type StrategyResult } from "./SpanColumns.tsx";
-import { cpSlice } from "./codepoints.ts";
+import { cpSlice } from "../text/codepoints.ts";
 import { CHUNKING_STRATEGIES } from "./strategies.ts";
 
 const DOC = "11111111-1111-4111-8111-111111111111";
