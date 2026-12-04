@@ -322,6 +322,17 @@ class PromptError(IntakeError):
         super().__init__(code, code)
 
 
+class PipelineError(IntakeError):
+    """Content-free saved pipeline errors."""
+
+    CODES = ("name_taken", "revision_conflict")
+
+    def __init__(self, code: str) -> None:
+        if code not in self.CODES:
+            raise ValueError("unknown pipeline error code")
+        super().__init__(code, code)
+
+
 class StoreError(IntakeError):
     """Content-free persistence failures."""
 

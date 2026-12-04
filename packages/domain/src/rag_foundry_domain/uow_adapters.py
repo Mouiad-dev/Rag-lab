@@ -2,6 +2,7 @@
 
 from typing import Any
 
+from rag_foundry_domain.pipelines import PipelineRepository
 from rag_foundry_domain.ports import (
     ChunkVectorReader,
     DocumentRepository,
@@ -23,6 +24,7 @@ _PORTS = {
     "indexes": IndexRepository,
     "prompts": PromptTemplateStore,
     "settings": SettingsOverrideRepository,
+    "pipelines": PipelineRepository,
 }
 
 
@@ -82,3 +84,7 @@ def per_call_prompts(factory: UnitOfWorkFactory) -> PerCall:
 
 def per_call_settings(factory: UnitOfWorkFactory) -> PerCall:
     return PerCall(factory, "settings")
+
+
+def per_call_pipelines(factory: UnitOfWorkFactory) -> PerCall:
+    return PerCall(factory, "pipelines")

@@ -5,6 +5,7 @@ import copy
 from typing import Any
 
 from rag_foundry_domain.index_testing import InMemoryIndexRepository
+from rag_foundry_domain.pipeline_testing import InMemoryPipelineRepository
 from rag_foundry_domain.prompts import InMemoryPromptTemplateStore
 from rag_foundry_domain.settings_store import InMemorySettingsOverrideRepository
 from rag_foundry_domain.testing import InMemoryDocumentRepository, InMemoryExtractionRepository
@@ -103,12 +104,15 @@ class _UnitOfWork:
 
 
 class InMemoryUnitOfWorkFactory:
-    def __init__(self, *, documents=None, extractions=None, indexes=None, prompts=None, settings=None) -> None:
+    def __init__(
+        self, *, documents=None, extractions=None, indexes=None, prompts=None, settings=None, pipelines=None
+    ) -> None:
         self.documents = documents or InMemoryDocumentRepository(())
         self.extractions = extractions or InMemoryExtractionRepository(self.documents)
         self.indexes = indexes or InMemoryIndexRepository(self.extractions)
         self.prompts = prompts or InMemoryPromptTemplateStore()
         self.settings = settings or InMemorySettingsOverrideRepository()
+        self.pipelines = pipelines or InMemoryPipelineRepository()
         self._lock = asyncio.Lock()
         self._owner = None
         self._active = set()
