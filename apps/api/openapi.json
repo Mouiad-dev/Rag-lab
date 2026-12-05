@@ -1167,6 +1167,53 @@
         "title": "DecisionRequest",
         "type": "object"
       },
+      "DecisionView": {
+        "additionalProperties": false,
+        "properties": {
+          "actor": {
+            "title": "Actor",
+            "type": "string"
+          },
+          "decided_at": {
+            "format": "date-time",
+            "title": "Decided At",
+            "type": "string"
+          },
+          "decision": {
+            "enum": [
+              "accepted",
+              "rejected",
+              "deferred"
+            ],
+            "title": "Decision",
+            "type": "string"
+          },
+          "proposal_id": {
+            "title": "Proposal Id",
+            "type": "string"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          }
+        },
+        "required": [
+          "proposal_id",
+          "decision",
+          "actor",
+          "reason",
+          "decided_at"
+        ],
+        "title": "DecisionView",
+        "type": "object"
+      },
       "DeltaData": {
         "additionalProperties": false,
         "properties": {
@@ -5864,6 +5911,52 @@
       }
     },
     "/api/v1/projects/{project_id}/scout/proposals/{proposal_id}/decision": {
+      "get": {
+        "operationId": "get_scout_proposal_decision_api_v1_projects__project_id__scout_proposals__proposal_id__decision_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "proposal_id",
+            "required": true,
+            "schema": {
+              "title": "Proposal Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DecisionView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Scout Proposal Decision"
+      },
       "post": {
         "operationId": "decide_scout_proposal_api_v1_projects__project_id__scout_proposals__proposal_id__decision_post",
         "parameters": [

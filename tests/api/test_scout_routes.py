@@ -98,6 +98,14 @@ def _client(store):
     return TestClient(app)
 
 
+def _as_actor(client, actor_id):
+    from rag_foundry_api.auth import AuthContext, get_auth_context
+
+    client.app.dependency_overrides[get_auth_context] = lambda: AuthContext(
+        tenant_id=LOCAL_DEV_SCOPE.tenant_id, project_ids=(PROJECT,), actor_id=actor_id
+    )
+
+
 def _run(coro):
     factory = asyncio.SelectorEventLoop if sys.platform == "win32" else None
     with asyncio.Runner(loop_factory=factory) as runner:
@@ -240,6 +248,101 @@ def test_runs_limit_is_capped_by_validation_and_catalogue_file_is_unchanged():
     client.get(f"{BASE}/proposals")
     client.post(f"{BASE}/proposals/SP-0123456789ab/decision", json={"decision": "defer"})
     assert hashlib.sha256(catalogue.read_bytes()).hexdigest() == before
+
+
+PID = "SP-0123456789ab"
+DECISION_URL = f"{BASE}/proposals/{PID}/decision"
+
+
+def test_accept_exposes_reviewer_through_decision_route():
+    store = InMemoryScoutStore()
+    _run(_seed(store))
+    client = _client(store)
+    _as_actor(client, "reviewer-a")
+    assert client.post(DECISION_URL, json={"decision": "accept"}).json()["status"] == "accepted"
+    listed = client.get(f"{BASE}/proposals?status=accepted").json()
+    assert [p["proposal_id"] for p in listed] == [PID]
+    view = client.get(DECISION_URL)
+    assert view.status_code == 200
+    assert view.json()["actor"] == "reviewer-a" and view.json()["decision"] == "accepted"
+
+
+@pytest.mark.parametrize("field", ["actor", "reviewer", "decided_by"])
+def test_reviewer_is_never_taken_from_body(field):
+    store = InMemoryScoutStore()
+    _run(_seed(store))
+    client = _client(store)
+    response = client.post(DECISION_URL, json={"decision": "accept", field: "mallory"})
+    assert response.status_code == 422
+    assert _run(store.decision_audit(LOCAL_DEV_SCOPE, PID)) is None
+
+
+def test_identical_replay_is_200_without_write_and_other_cases_are_409():
+    store = InMemoryScoutStore()
+    _run(_seed(store))
+    client = _client(store)
+    _as_actor(client, "reviewer-a")
+    first = client.post(DECISION_URL, json={"decision": "accept", "reason": "ok"})
+    audit = _run(store.decision_audit(LOCAL_DEV_SCOPE, PID))
+    replay = client.post(DECISION_URL, json={"decision": "accept", "reason": "other"})
+    assert first.status_code == replay.status_code == 200 and replay.json()["status"] == "accepted"
+    assert _run(store.decision_audit(LOCAL_DEV_SCOPE, PID)) == audit
+    assert client.get(DECISION_URL).json()["decided_at"] == audit.decided_at.isoformat().replace("+00:00", "Z")
+
+    opposite = client.post(DECISION_URL, json={"decision": "reject", "reason": "no"})
+    assert opposite.status_code == 409 and opposite.json()["error"]["code"] == "proposal_already_decided"
+    _as_actor(client, "reviewer-b")
+    other = client.post(DECISION_URL, json={"decision": "accept"})
+    assert other.status_code == 409 and other.json()["error"]["code"] == "proposal_already_decided"
+    assert _run(store.decision_audit(LOCAL_DEV_SCOPE, PID)) == audit
+
+
+def test_concurrent_accept_and_reject_yield_one_winner_and_one_audit():
+    import httpx
+
+    store = InMemoryScoutStore()
+    _run(_seed(store))
+    app = create_app(Settings(environment="test"))
+    app.dependency_overrides[get_scout_store] = lambda: store
+
+    async def go():
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+            return await asyncio.gather(
+                client.post(DECISION_URL, json={"decision": "accept"}),
+                client.post(DECISION_URL, json={"decision": "reject", "reason": "no"}),
+            )
+
+    responses = _run(go())
+    assert sorted(r.status_code for r in responses) == [200, 409]
+    final = _run(store.list_proposals(LOCAL_DEV_SCOPE))[0].status
+    assert final in {"accepted", "rejected"}
+    assert _run(store.decision_audit(LOCAL_DEV_SCOPE, PID)).decision == final
+
+
+def test_decision_route_other_project_is_404_and_changes_nothing():
+    store = InMemoryScoutStore()
+    _run(_seed(store))
+    client = _client(store)
+    other = f"/api/v1/projects/{make_scope().project_id}/scout/proposals/{PID}/decision"
+    expected = _body(client.get(f"{BASE}/runs/no-such-run"))
+    for response in (client.get(other), client.post(other, json={"decision": "accept"})):
+        assert response.status_code == 404 and _body(response) == expected
+    assert _run(store.list_proposals(LOCAL_DEV_SCOPE))[0].status == "proposed"
+    assert _run(store.decision_audit(LOCAL_DEV_SCOPE, PID)) is None
+    unknown = client.get(f"{BASE}/proposals/SP-ffffffffffff/decision")
+    assert unknown.status_code == 404 and unknown.json()["error"]["code"] == "not_found"
+
+
+def test_decision_route_not_decided_and_deferred_record():
+    store = InMemoryScoutStore()
+    _run(_seed(store))
+    client = _client(store)
+    missing = client.get(DECISION_URL)
+    assert missing.status_code == 404 and missing.json()["error"]["code"] == "proposal_not_decided"
+    client.post(DECISION_URL, json={"decision": "defer", "reason": "later"})
+    view = client.get(DECISION_URL).json()
+    assert view["decision"] == "deferred" and view["reason"] == "later" and view["actor"] == "local-dev"
 
 
 @pytest.mark.db
