@@ -10,9 +10,11 @@ from rag_foundry_domain.experiment_testing import (
 )
 from rag_foundry_domain.experiments import ExperimentTechnique, NewExperimentRun, results_sha256_of
 
+_SHARED = InMemoryExperimentRunRepository()
+
 
 async def _factory():
-    return InMemoryExperimentRunRepository()
+    return _SHARED  # one store, so the concurrent check sees a single repository
 
 
 @pytest.mark.parametrize("check", EXPERIMENT_REPOSITORY_CHECKS, ids=lambda check: check.__name__)

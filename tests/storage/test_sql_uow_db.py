@@ -13,6 +13,7 @@ pytestmark = [pytest.mark.db, pytest.mark.skipif(not _URL, reason="RAGF_TEST_DAT
 if _URL:
     from rag_foundry_domain.approval_testing import NOW, make_request
     from rag_foundry_domain.errors import IndexingError, NotFoundError, PromptError, SettingsError, StoreError
+    from rag_foundry_domain.experiment_testing import make_new_experiment_run
     from rag_foundry_domain.graphs import EntityGraph, GraphSpan
     from rag_foundry_domain.index_testing import make_chunk, make_new_index_version
     from rag_foundry_domain.knowledge import EntityTypeDef, KnowledgeGraph, KnowledgeSchema
@@ -266,6 +267,7 @@ async def test_read_only_uow_rejects_every_repository_write():
                         now=NOW,
                     ),
                 },
+                "experiments": {"record": uow.experiments.record(scope, make_new_experiment_run(), NOW)},
             }
             assert {repo: frozenset(calls) for repo, calls in methods.items()} == WRITE_METHODS
             for calls in methods.values():
