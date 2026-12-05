@@ -1,13 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 
-// Surfaces from PROJECT_ARCH section 2, each owned by a later P9 step.
-const PLANNED = [
-  { key: "experiments", phase: "P9.5" },
-  { key: "catalogue", phase: "P9.5" },
-  { key: "scout", phase: "P9.5" },
-] as const;
-
 export default function PlannedNav() {
   const { t } = useTranslation();
   return (
@@ -34,17 +27,15 @@ export default function PlannedNav() {
         <li>
           <Link to="/assistant">{t("nav.assistant")}</Link>
         </li>
-        {PLANNED.map(({ key, phase }) => {
-          const label = t(`nav.${key}`);
-          const planned = t("nav.planned", { phase });
-          return (
-            <li key={key}>
-              <button type="button" aria-disabled="true">
-                {label} <span className="planned-tag">{planned}</span>
-              </button>
-            </li>
-          );
-        })}
+        <li>
+          <Link to="/experiments">{t("nav.experiments")}</Link>
+        </li>
+        <li>
+          <Link to="/catalogue">{t("nav.catalogue")}</Link>
+        </li>
+        <li>
+          <Link to="/scout">{t("nav.scout")}</Link>
+        </li>
       </ul>
     </nav>
   );

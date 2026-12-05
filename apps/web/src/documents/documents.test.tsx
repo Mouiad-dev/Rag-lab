@@ -214,18 +214,15 @@ test("API error shows a translated message, not raw text", async () => {
   expect(screen.queryByText(/secret stack trace/)).not.toBeInTheDocument();
 });
 
-test("disabled nav items are not links", async () => {
+test("every nav section is a link, none disabled", async () => {
   setup("/documents", () => json(docsBody));
   const nav = await screen.findByRole("navigation", { name: "Sections" });
   const links = nav.querySelectorAll("a");
-  expect(links).toHaveLength(7);
+  expect(links).toHaveLength(10);
   expect(links[0]).toHaveAttribute("aria-current", "page");
-  const experiments = Array.from(nav.querySelectorAll("button")).find((b) =>
-    b.textContent.startsWith("Experiments"),
-  );
-  expect(experiments).toHaveAttribute("aria-disabled", "true");
+  expect(nav.querySelectorAll('[aria-disabled="true"]')).toHaveLength(0);
   await waitFor(() => {
-    expect(nav.querySelectorAll("a")).toHaveLength(7);
+    expect(nav.querySelectorAll("a")).toHaveLength(10);
   });
 });
 

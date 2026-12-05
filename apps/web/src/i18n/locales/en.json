@@ -379,5 +379,11 @@
   "assistant.error.non_local_model": "This run needs a local model.",
   "assistant.error.not_found": "The run or index version was not found.",
   "assistant.error.generic": "The run failed.",
-  "assistant.reconnect": "Reconnect"
+  "assistant.reconnect": "Reconnect",
+  "experiments.title": "Experiments",
+  "experiments.stubNote": "Being built in P9.5. No data is shown yet.",
+  "catalogue.title": "Catalogue",
+  "catalogue.stubNote": "Being built in P9.5. No data is shown yet.",
+  "scout.title": "Scout",
+  "scout.stubNote": "Being built in P9.5. No data is shown yet."
 }
