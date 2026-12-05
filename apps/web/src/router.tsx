@@ -8,9 +8,12 @@ import {
 } from "@tanstack/react-router";
 import { apiClient, type ApiClient } from "./api/client.ts";
 import AssistantPage from "./assistant/AssistantPage.tsx";
+import CataloguePage from "./catalogue/CataloguePage.tsx";
 import ChunkingPage from "./chunking/ChunkingPage.tsx";
 import Shell from "./components/Shell.tsx";
 import DocumentsPage from "./documents/DocumentsPage.tsx";
+import ExperimentsPage from "./experiments/ExperimentsPage.tsx";
+import ScoutPage from "./scout/ScoutPage.tsx";
 import VersionPage from "./documents/VersionPage.tsx";
 import PipelinesPage from "./pipelines/PipelinesPage.tsx";
 import RetrievalPage from "./retrieval/RetrievalPage.tsx";
@@ -183,6 +186,21 @@ export function createAppRouter({
     path: "/assistant",
     component: () => <AssistantPage client={client} />,
   });
+  const experimentsRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/experiments",
+    component: () => <ExperimentsPage client={client} />,
+  });
+  const catalogueRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/catalogue",
+    component: () => <CataloguePage client={client} />,
+  });
+  const scoutRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/scout",
+    component: () => <ScoutPage client={client} />,
+  });
   const routeTree = rootRoute.addChildren([
     indexRoute,
     documentsRoute,
@@ -193,6 +211,9 @@ export function createAppRouter({
     retrievalRoute,
     tasksRoute,
     assistantRoute,
+    experimentsRoute,
+    catalogueRoute,
+    scoutRoute,
   ]);
   return createRouter({ routeTree, ...(history ? { history } : {}) });
 }
