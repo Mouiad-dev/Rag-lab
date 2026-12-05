@@ -116,7 +116,7 @@ def validate_list_args(limit: int, before: tuple[datetime, str] | None) -> None:
         raise ValueError("invalid limit")
     if before is not None:
         stamp, row_id = before
-        if not isinstance(stamp, datetime) or stamp.utcoffset() is None or not isinstance(row_id, str):
+        if not isinstance(stamp, datetime) or stamp.utcoffset() is None or parse_experiment_id(row_id) is None:
             raise ValueError("invalid cursor")
 
 

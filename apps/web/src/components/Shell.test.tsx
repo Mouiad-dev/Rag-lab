@@ -25,13 +25,27 @@ function renderShell(stub: typeof globalThis.fetch, path = "/documents") {
   );
 }
 
-const okFetch: typeof globalThis.fetch = () =>
-  Promise.resolve(
-    new Response(JSON.stringify({ status: "ok", version: "1.2.3" }), {
+const emptyCatalogue = {
+  schema_version: 2,
+  total: 0,
+  entries: [],
+  counts_by_status: {},
+  counts_by_catalog_status: {},
+  allowed_plugin_kinds: {},
+};
+
+const okFetch: typeof globalThis.fetch = (input, init) => {
+  const req = input instanceof Request ? input : new Request(input, init);
+  const body = req.url.includes("/catalogue/")
+    ? emptyCatalogue
+    : { status: "ok", version: "1.2.3" };
+  return Promise.resolve(
+    new Response(JSON.stringify(body), {
       status: 200,
       headers: { "content-type": "application/json" },
     }),
   );
+};
 
 test("planned sections are links, with no disabled nav items", async () => {
   renderShell(okFetch);

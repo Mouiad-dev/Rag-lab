@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from rag_foundry_storage.sql._tx import write
 from rag_foundry_storage.sql.approval_repository import SqlApprovalRequestRepository
+from rag_foundry_storage.sql.experiment_repository import SqlExperimentRunRepository
 from rag_foundry_storage.sql.extraction_repository import SqlExtractionRepository
 from rag_foundry_storage.sql.index_repository import SqlIndexRepository
 from rag_foundry_storage.sql.models import Project, Tenant
@@ -56,6 +57,7 @@ class SqlUnitOfWork:
             "pipelines": SqlPipelineRepository(self._session),
             "run_events": SqlRunEventRepository(self._session),
             "approvals": SqlApprovalRequestRepository(self._session),
+            "experiments": SqlExperimentRunRepository(self._session),
         }
         return self
 
@@ -96,6 +98,10 @@ class SqlUnitOfWork:
     @property
     def approvals(self):
         return self._repo("approvals")
+
+    @property
+    def experiments(self):
+        return self._repo("experiments")
 
     async def commit(self) -> None:
         self._check_owner()
