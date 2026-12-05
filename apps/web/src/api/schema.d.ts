@@ -72,6 +72,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{project_id}/catalogue/techniques": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Catalogue Techniques */
+        get: operations["list_catalogue_techniques_api_v1_projects__project_id__catalogue_techniques_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project_id}/chunking:preview": {
         parameters: {
             query?: never;
@@ -780,6 +797,45 @@ export interface components {
             /** Vision */
             vision?: boolean | null;
         };
+        /** CatalogueEntryView */
+        CatalogueEntryView: {
+            /** Acceptance */
+            acceptance: string;
+            /** Catalog Status */
+            catalog_status: string;
+            /** Category */
+            category: string;
+            /** Date Added */
+            date_added: string;
+            /** Design Reference */
+            design_reference?: string | null;
+            /** Evidence Path */
+            evidence_path: string | null;
+            /** Family */
+            family: string;
+            /** Id */
+            id: string;
+            /** Implementation Path */
+            implementation_path: string | null;
+            /** Legacy Milestone */
+            legacy_milestone: string;
+            /** Mechanism */
+            mechanism: string;
+            /** Name */
+            name: string;
+            /** Phase */
+            phase: number;
+            /** Primary Source */
+            primary_source: string | null;
+            /** Production Eligible */
+            production_eligible: boolean;
+            /** Requirements Note */
+            requirements_note: string;
+            /** Roadmap Step */
+            roadmap_step: string;
+            /** Status */
+            status: string;
+        };
         /** CataloguePatchOperation */
         CataloguePatchOperation: {
             /**
@@ -832,6 +888,27 @@ export interface components {
             roadmap_step: string;
             /** Status */
             status: string;
+        };
+        /** CatalogueView */
+        CatalogueView: {
+            /** Allowed Plugin Kinds */
+            allowed_plugin_kinds: {
+                [key: string]: string[];
+            };
+            /** Counts By Catalog Status */
+            counts_by_catalog_status: {
+                [key: string]: number;
+            };
+            /** Counts By Status */
+            counts_by_status: {
+                [key: string]: number;
+            };
+            /** Entries */
+            entries: components["schemas"]["CatalogueEntryView"][];
+            /** Schema Version */
+            schema_version: number;
+            /** Total */
+            total: number;
         };
         /** ChunkingPreviewRequest */
         ChunkingPreviewRequest: {
@@ -2199,6 +2276,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApprovalView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_catalogue_techniques_api_v1_projects__project_id__catalogue_techniques_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogueView"];
                 };
             };
             /** @description Validation Error */
