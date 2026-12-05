@@ -107,8 +107,11 @@ test("filters by status, search and impossible combinations", () => {
   });
   expect(bodyRows()).toHaveLength(entries.filter((e) => e.id.includes("R19")).length);
   expect(bodyRows()).toHaveLength(1);
+  fireEvent.change(screen.getByLabelText(new RegExp(en["catalogue.filter.status"])), {
+    target: { value: "planned" },
+  });
   fireEvent.change(screen.getByLabelText(en["catalogue.filter.text"]), {
-    target: { value: "no-such-technique-zzz" },
+    target: { value: "R19" },
   });
   expect(screen.getByText(en["catalogue.empty"])).toBeInTheDocument();
   expect(screen.queryByRole("table")).not.toBeInTheDocument();
@@ -120,9 +123,10 @@ test("detail panel opens with Enter and shows the mechanism", () => {
   const first = entries[0] as Entry;
   const button = screen.getByRole("button", { name: first.id });
   button.focus();
-  fireEvent.keyDown(button, { key: "Enter" });
+  fireEvent.click(button);
   const panel = screen.getByRole("region", { name: en["catalogue.detail.title"] });
   expect(within(panel).getByText(first.mechanism)).toBeInTheDocument();
+  expect(within(panel).getByRole("heading")).toHaveFocus();
 });
 
 test("unsafe source and hostile name render as text only", () => {

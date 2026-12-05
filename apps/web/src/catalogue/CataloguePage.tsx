@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { ApiClient } from "../api/client.ts";
 import type { components } from "../api/schema";
@@ -61,9 +61,13 @@ function Detail({ entry }: { entry: Entry }) {
   const { t } = useTranslation();
   const source = entry.primary_source;
   const none = t("catalogue.none");
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    heading.current?.focus();
+  }, [entry.id]);
   return (
     <section className="catalogue-detail" aria-label={t("catalogue.detail.title")}>
-      <h3>
+      <h3 ref={heading} tabIndex={-1}>
         {entry.id} {entry.name}
       </h3>
       <dl>
@@ -206,12 +210,6 @@ export function CatalogueView({ data }: { data: CatalogueData }) {
                     type="button"
                     aria-pressed={e.id === selected}
                     onClick={() => setSelected(e.id)}
-                    onKeyDown={(ev) => {
-                      if (ev.key === "Enter") {
-                        ev.preventDefault();
-                        setSelected(e.id);
-                      }
-                    }}
                   >
                     {e.id}
                   </button>
