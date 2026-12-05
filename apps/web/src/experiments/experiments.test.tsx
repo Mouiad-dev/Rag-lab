@@ -197,6 +197,23 @@ test("detail shows stored values unchanged and null as n/a", async () => {
   expect(screen.getByText(en["experiments.not_recorded"])).toBeInTheDocument();
 });
 
+test("wide tables scroll inside a focusable region, not the page", async () => {
+  setup((c) => {
+    if (c.path === BASE) return listWith(summary("e1", "2026-02-02T00:00:00Z"));
+    if (c.path === `${BASE}/e1`) return json(detail());
+    return undefined;
+  });
+  const list = await screen.findByRole("table", { name: en["experiments.list"] });
+  const listBox = screen.getByRole("region", { name: en["experiments.list"] });
+  expect(listBox).toHaveClass("table-scroll");
+  expect(listBox).toHaveAttribute("tabindex", "0");
+  expect(listBox).toContainElement(list);
+  fireEvent.click(screen.getByRole("button", { name: en["experiments.view"] }));
+  const name = `${en["experiments.summaries"]}: bm25-a`;
+  const summaryTable = await screen.findByRole("table", { name });
+  expect(screen.getByRole("region", { name })).toContainElement(summaryTable);
+});
+
 test("a -dirty code version shows the warning", async () => {
   setup((c) =>
     c.path === BASE

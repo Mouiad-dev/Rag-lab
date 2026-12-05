@@ -1,9 +1,20 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useInfiniteQuery, useQuery, type InfiniteData } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import type { ApiClient } from "../api/client.ts";
 import type { components } from "../api/schema";
 import { PROJECT_ID } from "../config.ts";
+import "./experiments.css";
+
+// Wide tables scroll inside this box so the page itself never scrolls sideways.
+// Focusable so keyboard users can scroll it.
+function ScrollBox({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="table-scroll" role="region" aria-label={label} tabIndex={0}>
+      {children}
+    </div>
+  );
+}
 
 type Summary = components["schemas"]["ExperimentSummaryView"];
 type ListView = components["schemas"]["ExperimentListView"];
@@ -194,43 +205,45 @@ function Results({ parsed, na }: { parsed: ParsedResults; na: string }) {
       {labels.map((label) => {
         const rows = (parsed.summaries[label] as Obj[] | undefined) ?? [];
         return (
-          <table key={label} aria-label={`${t("experiments.summaries")}: ${label}`}>
-            <caption dir="auto">{label}</caption>
-            <thead>
-              <tr>
-                <th scope="col">{t("experiments.col.split")}</th>
-                <th scope="col">{t("experiments.col.group")}</th>
-                <th scope="col">{t("experiments.col.n_cases")}</th>
-                <th scope="col">{t("experiments.col.n_answerable")}</th>
-                <th scope="col">{t("experiments.col.n_unanswerable")}</th>
-                <th scope="col">{t("experiments.col.n_errors")}</th>
-                {metricCols.map(({ m, k }) => (
-                  <th key={`${m}${String(k)}`} scope="col" dir="ltr">
-                    {metricName[m]}@{k}
-                  </th>
-                ))}
-                <th scope="col" dir="ltr">
-                  MRR
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((r, i) => (
-                <tr key={`${str(r.split)}-${str(r.group)}-${String(i)}`}>
-                  <td dir="auto">{str(r.split)}</td>
-                  <td dir="auto">{str(r.group)}</td>
-                  <Num>{num(r.n_cases, na)}</Num>
-                  <Num>{num(r.n_answerable, na)}</Num>
-                  <Num>{num(r.n_unanswerable, na)}</Num>
-                  <Num>{num(r.n_errors, na)}</Num>
+          <ScrollBox key={label} label={`${t("experiments.summaries")}: ${label}`}>
+            <table aria-label={`${t("experiments.summaries")}: ${label}`}>
+              <caption dir="auto">{label}</caption>
+              <thead>
+                <tr>
+                  <th scope="col">{t("experiments.col.split")}</th>
+                  <th scope="col">{t("experiments.col.group")}</th>
+                  <th scope="col">{t("experiments.col.n_cases")}</th>
+                  <th scope="col">{t("experiments.col.n_answerable")}</th>
+                  <th scope="col">{t("experiments.col.n_unanswerable")}</th>
+                  <th scope="col">{t("experiments.col.n_errors")}</th>
                   {metricCols.map(({ m, k }) => (
-                    <Num key={`${m}${String(k)}`}>{atK(r[m], k, na)}</Num>
+                    <th key={`${m}${String(k)}`} scope="col" dir="ltr">
+                      {metricName[m]}@{k}
+                    </th>
                   ))}
-                  <Num>{num(r.mrr, na)}</Num>
+                  <th scope="col" dir="ltr">
+                    MRR
+                  </th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {rows.map((r, i) => (
+                  <tr key={`${str(r.split)}-${str(r.group)}-${String(i)}`}>
+                    <td dir="auto">{str(r.split)}</td>
+                    <td dir="auto">{str(r.group)}</td>
+                    <Num>{num(r.n_cases, na)}</Num>
+                    <Num>{num(r.n_answerable, na)}</Num>
+                    <Num>{num(r.n_unanswerable, na)}</Num>
+                    <Num>{num(r.n_errors, na)}</Num>
+                    {metricCols.map(({ m, k }) => (
+                      <Num key={`${m}${String(k)}`}>{atK(r[m], k, na)}</Num>
+                    ))}
+                    <Num>{num(r.mrr, na)}</Num>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </ScrollBox>
         );
       })}
 
@@ -242,33 +255,35 @@ function Results({ parsed, na }: { parsed: ParsedResults; na: string }) {
             <summary dir="auto">
               {label} ({rows.length})
             </summary>
-            <table aria-label={`${t("experiments.cases")}: ${label}`}>
-              <thead>
-                <tr>
-                  <th scope="col">{t("experiments.col.case_id")}</th>
-                  <th scope="col">{t("experiments.col.status")}</th>
-                  <th scope="col">{t("experiments.col.error")}</th>
-                  <th scope="col">{t("experiments.col.first_rank")}</th>
-                  <th scope="col">{t("experiments.col.returned_hits")}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((c, i) => {
-                  const m = isObj(c.metrics) ? c.metrics : {};
-                  return (
-                    <tr key={`${str(c.case_id)}-${String(i)}`}>
-                      <td dir="auto">{str(c.case_id)}</td>
-                      <td dir="auto">{str(c.status)}</td>
-                      <td dir="auto">
-                        {c.error === null || c.error === undefined ? "" : str(c.error)}
-                      </td>
-                      <Num>{num(m.first_relevant_rank, na)}</Num>
-                      <Num>{num(m.returned_hits, na)}</Num>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+            <ScrollBox label={`${t("experiments.cases")}: ${label}`}>
+              <table aria-label={`${t("experiments.cases")}: ${label}`}>
+                <thead>
+                  <tr>
+                    <th scope="col">{t("experiments.col.case_id")}</th>
+                    <th scope="col">{t("experiments.col.status")}</th>
+                    <th scope="col">{t("experiments.col.error")}</th>
+                    <th scope="col">{t("experiments.col.first_rank")}</th>
+                    <th scope="col">{t("experiments.col.returned_hits")}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.map((c, i) => {
+                    const m = isObj(c.metrics) ? c.metrics : {};
+                    return (
+                      <tr key={`${str(c.case_id)}-${String(i)}`}>
+                        <td dir="auto">{str(c.case_id)}</td>
+                        <td dir="auto">{str(c.status)}</td>
+                        <td dir="auto">
+                          {c.error === null || c.error === undefined ? "" : str(c.error)}
+                        </td>
+                        <Num>{num(m.first_relevant_rank, na)}</Num>
+                        <Num>{num(m.returned_hits, na)}</Num>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </ScrollBox>
           </details>
         );
       })}
@@ -357,65 +372,69 @@ export default function ExperimentsPage({ client }: { client: ApiClient }) {
         </div>
       )}
       {items.length > 0 && (
-        <table aria-label={t("experiments.list")}>
-          <thead>
-            <tr>
-              <th scope="col">{t("experiments.col.recorded_at")}</th>
-              <th scope="col">{t("experiments.col.run_id")}</th>
-              <th scope="col">{t("experiments.col.dataset")}</th>
-              <th scope="col">{t("experiments.col.techniques")}</th>
-              <th scope="col">{t("experiments.col.splits")}</th>
-              <th scope="col">{t("experiments.col.code_version")}</th>
-              <th scope="col">{t("experiments.col.recorded_by")}</th>
-              <th scope="col">{t("experiments.col.actions")}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {items.map((r) => (
-              <tr key={r.id}>
-                <td>{fmt(r.recorded_at)}</td>
-                <td>
-                  <code dir="ltr">{r.run_id}</code>{" "}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      copy(r.run_id);
-                    }}
-                  >
-                    {copied === r.run_id ? t("experiments.copied") : t("experiments.copy")}
-                  </button>
-                </td>
-                <td dir="ltr">
-                  {r.dataset_id}@{r.dataset_version}
-                </td>
-                <td>
-                  {r.techniques.map((tech, i) => (
-                    <div key={`${tech.label}-${String(i)}`} dir="auto">
-                      {tech.label} ({tech.technique_id})
-                    </div>
-                  ))}
-                </td>
-                <td dir="auto">{r.splits.join(", ")}</td>
-                <td>
-                  <span dir="ltr">{r.code_version}</span>
-                  {r.code_version.endsWith("-dirty") && <p role="note">{t("experiments.dirty")}</p>}
-                </td>
-                <td dir="auto">{r.recorded_by}</td>
-                <td>
-                  <button
-                    type="button"
-                    aria-pressed={selected === r.id}
-                    onClick={() => {
-                      setSelected(r.id);
-                    }}
-                  >
-                    {t("experiments.view")}
-                  </button>
-                </td>
+        <ScrollBox label={t("experiments.list")}>
+          <table aria-label={t("experiments.list")}>
+            <thead>
+              <tr>
+                <th scope="col">{t("experiments.col.recorded_at")}</th>
+                <th scope="col">{t("experiments.col.run_id")}</th>
+                <th scope="col">{t("experiments.col.dataset")}</th>
+                <th scope="col">{t("experiments.col.techniques")}</th>
+                <th scope="col">{t("experiments.col.splits")}</th>
+                <th scope="col">{t("experiments.col.code_version")}</th>
+                <th scope="col">{t("experiments.col.recorded_by")}</th>
+                <th scope="col">{t("experiments.col.actions")}</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {items.map((r) => (
+                <tr key={r.id}>
+                  <td>{fmt(r.recorded_at)}</td>
+                  <td>
+                    <code dir="ltr">{r.run_id}</code>{" "}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        copy(r.run_id);
+                      }}
+                    >
+                      {copied === r.run_id ? t("experiments.copied") : t("experiments.copy")}
+                    </button>
+                  </td>
+                  <td dir="ltr">
+                    {r.dataset_id}@{r.dataset_version}
+                  </td>
+                  <td>
+                    {r.techniques.map((tech, i) => (
+                      <div key={`${tech.label}-${String(i)}`} dir="auto">
+                        {tech.label} ({tech.technique_id})
+                      </div>
+                    ))}
+                  </td>
+                  <td dir="auto">{r.splits.join(", ")}</td>
+                  <td>
+                    <span dir="ltr">{r.code_version}</span>
+                    {r.code_version.endsWith("-dirty") && (
+                      <p role="note">{t("experiments.dirty")}</p>
+                    )}
+                  </td>
+                  <td dir="auto">{r.recorded_by}</td>
+                  <td>
+                    <button
+                      type="button"
+                      aria-pressed={selected === r.id}
+                      onClick={() => {
+                        setSelected(r.id);
+                      }}
+                    >
+                      {t("experiments.view")}
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </ScrollBox>
       )}
       {list.hasNextPage && (
         <button

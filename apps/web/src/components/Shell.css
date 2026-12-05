@@ -62,6 +62,7 @@
 
 .shell-main {
   padding: 1rem;
+  min-inline-size: 0;
 }
 
 .shell button:focus-visible,
