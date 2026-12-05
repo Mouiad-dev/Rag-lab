@@ -1,8 +1,11 @@
 import asyncio
+import json
+from pathlib import Path
 from types import SimpleNamespace
 
 from rag_foundry_domain import LOCAL_DEV_SCOPE
 from rag_foundry_domain.experiment_testing import InMemoryExperimentRunRepository
+from rag_foundry_domain.experiments import RESULTS_MAX_BYTES
 from rag_foundry_worker.experiment_cli import main
 
 from tests.evaluation.test_runner import execute
@@ -47,6 +50,28 @@ def test_bad_inputs_exit_2(tmp_path, capsys):
     binary.write_bytes(b"\xff\xfe\x00")
     assert main(["record", "--file", str(binary)]) == 2
     assert capsys.readouterr().out.strip() == "results_file_unreadable"
+
+
+def test_run_id_mismatch_exit_2(tmp_path, capsys):
+    path, output = _write(tmp_path)
+    payload = json.loads(output.results_json)
+    payload["config"]["code_version"] = "tampered"
+    path.write_text(json.dumps(payload), encoding="utf-8")
+    assert main(["record", "--file", str(path)]) == 2
+    assert capsys.readouterr().out.strip() == "results_run_id_mismatch"
+
+
+def test_size_limit_does_not_trust_stat(tmp_path, monkeypatch, capsys):
+    big = tmp_path / "big.json"
+    big.write_bytes(b"x" * (RESULTS_MAX_BYTES + 1))
+    real_stat = Path.stat
+
+    class _Small:
+        st_size = 10
+
+    monkeypatch.setattr(Path, "stat", lambda self, *a, **k: _Small() if self == big else real_stat(self, *a, **k))
+    assert main(["record", "--file", str(big)]) == 2
+    assert capsys.readouterr().out.strip() == "experiment_results_too_large"
 
 
 def test_sql_without_database_url_is_unavailable(tmp_path, monkeypatch, capsys):

@@ -1,7 +1,10 @@
 import asyncio
 import json
+from datetime import UTC, datetime
 
 import pytest
+from rag_foundry_domain import LOCAL_DEV_SCOPE
+from rag_foundry_domain.experiment_testing import InMemoryExperimentRunRepository
 from rag_foundry_evaluation import EvaluationError, summarize_results
 
 from tests.evaluation.test_runner import execute
@@ -33,6 +36,14 @@ def test_edited_metric_parses_but_hash_differs(output):
     second = summarize_results(edited, recorded_by="t")
     assert first.run_id == second.run_id
     assert first.results_sha256 != second.results_sha256
+    repo = InMemoryExperimentRunRepository()
+    now = datetime.now(UTC)
+    one = asyncio.run(repo.record(LOCAL_DEV_SCOPE, first, now))
+    two = asyncio.run(repo.record(LOCAL_DEV_SCOPE, second, now))
+    rows = asyncio.run(repo.list_runs(LOCAL_DEV_SCOPE))
+    assert len(rows) == 2
+    assert one.id != two.id
+    assert {row.id for row in rows} == {one.id, two.id}
 
 
 @pytest.mark.parametrize("key,value", [("format", "other"), ("format_version", "2")])

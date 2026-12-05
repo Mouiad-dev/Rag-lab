@@ -7,7 +7,6 @@ from collections.abc import Sequence
 from datetime import UTC, datetime
 from pathlib import Path
 
-from pydantic import ValidationError
 from rag_foundry_core.settings import load_settings
 from rag_foundry_domain import LOCAL_DEV_SCOPE
 from rag_foundry_domain.errors import ExperimentError
@@ -20,13 +19,19 @@ from sqlalchemy.exc import OperationalError
 RECORDED_BY = "local-cli"
 
 
+class ResultsFileError(Exception):
+    code = "results_file_unreadable"
+
+
 def _read_results(path: Path) -> str:
     try:
-        if path.stat().st_size > RESULTS_MAX_BYTES:
+        with path.open("rb") as handle:
+            data = handle.read(RESULTS_MAX_BYTES + 1)
+        if len(data) > RESULTS_MAX_BYTES:
             raise ExperimentError("experiment_results_too_large")
-        return path.read_bytes().decode("utf-8")
+        return data.decode("utf-8")
     except (OSError, UnicodeError):
-        raise ValueError("results_file_unreadable") from None
+        raise ResultsFileError from None
 
 
 async def _record(repo: ExperimentRunRepository, results_json: str) -> tuple[ExperimentRun, bool]:
@@ -59,17 +64,14 @@ def main(argv: Sequence[str] | None = None, *, memory_repo: ExperimentRunReposit
     try:
         results_json = _read_results(args.file)
         row, created = run_db_main(_run(args, results_json, memory_repo))
-    except (ExperimentError, EvaluationError) as error:
+    except (ExperimentError, EvaluationError, ResultsFileError) as error:
         print(error.code)
         return 2
-    except ValueError as error:
-        print("results_file_unreadable" if str(error) == "results_file_unreadable" else "results_format_unsupported")
+    except ValueError:
+        print("results_format_unsupported")
         return 2
     except (OperationalError, ConnectionError, TimeoutError, OSError):
         print("experiment_store_unavailable")
-        return 2
-    except ValidationError:
-        print("results_format_unsupported")
         return 2
     print(f"id: {row.id}")
     print(f"run_id: {row.run_id}")
