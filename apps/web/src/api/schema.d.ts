@@ -159,6 +159,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{project_id}/experiments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Experiments */
+        get: operations["list_experiments_api_v1_projects__project_id__experiments_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/experiments/{experiment_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Experiment */
+        get: operations["get_experiment_api_v1_projects__project_id__experiments__experiment_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project_id}/index-versions": {
         parameters: {
             query?: never;
@@ -1063,6 +1097,75 @@ export interface components {
              * @enum {string}
              */
             type: "evidence";
+        };
+        /** ExperimentDetailView */
+        ExperimentDetailView: {
+            /** Code Version */
+            code_version: string;
+            /** Dataset Id */
+            dataset_id: string;
+            /** Dataset Version */
+            dataset_version: string;
+            /** Id */
+            id: string;
+            /**
+             * Recorded At
+             * Format: date-time
+             */
+            recorded_at: string;
+            /** Recorded By */
+            recorded_by: string;
+            results: components["schemas"]["JsonValue"];
+            /** Results Sha256 */
+            results_sha256: string;
+            /** Run Id */
+            run_id: string;
+            /** Splits */
+            splits: string[];
+            /** Techniques */
+            techniques: components["schemas"]["ExperimentTechniqueView"][];
+        };
+        /** ExperimentListView */
+        ExperimentListView: {
+            /** Items */
+            items: components["schemas"]["ExperimentSummaryView"][];
+            /** Next Before */
+            next_before: string | null;
+            /** Next Before Id */
+            next_before_id: string | null;
+        };
+        /** ExperimentSummaryView */
+        ExperimentSummaryView: {
+            /** Code Version */
+            code_version: string;
+            /** Dataset Id */
+            dataset_id: string;
+            /** Dataset Version */
+            dataset_version: string;
+            /** Id */
+            id: string;
+            /**
+             * Recorded At
+             * Format: date-time
+             */
+            recorded_at: string;
+            /** Recorded By */
+            recorded_by: string;
+            /** Results Sha256 */
+            results_sha256: string;
+            /** Run Id */
+            run_id: string;
+            /** Splits */
+            splits: string[];
+            /** Techniques */
+            techniques: components["schemas"]["ExperimentTechniqueView"][];
+        };
+        /** ExperimentTechniqueView */
+        ExperimentTechniqueView: {
+            /** Label */
+            label: string;
+            /** Technique Id */
+            technique_id: string;
         };
         /** FailedData */
         FailedData: {
@@ -2524,6 +2627,73 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["JobAccepted"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_experiments_api_v1_projects__project_id__experiments_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+                before?: string | null;
+                before_id?: string | null;
+            };
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExperimentListView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_experiment_api_v1_projects__project_id__experiments__experiment_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                experiment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExperimentDetailView"];
                 };
             };
             /** @description Validation Error */

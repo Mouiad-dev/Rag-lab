@@ -19,6 +19,7 @@ from rag_foundry_api.chunking import register_chunking_routes
 from rag_foundry_api.container import open_container
 from rag_foundry_api.documents import register_document_routes
 from rag_foundry_api.errors import register_error_handlers
+from rag_foundry_api.experiments import register_experiment_routes
 from rag_foundry_api.limits import UploadSizeLimitMiddleware
 from rag_foundry_api.pipelines import register_pipeline_routes
 from rag_foundry_api.retrieval import register_retrieval_routes
@@ -57,6 +58,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     register_settings_view_routes(app)
     register_pipeline_routes(app)
     register_saved_pipeline_routes(app)
+    register_experiment_routes(app)
     register_approval_routes(app)
     register_retrieval_routes(app)
     register_catalogue_routes(app)
