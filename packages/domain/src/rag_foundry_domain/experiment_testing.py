@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Awaitable
 from datetime import UTC, datetime, timedelta
 from typing import Protocol
@@ -204,6 +205,27 @@ async def check_size_limit(factory: ExperimentRepoFactory) -> None:
         raise AssertionError("ExperimentError not raised")
 
 
+async def check_cursor_validation(factory: ExperimentRepoFactory) -> None:
+    repo = await factory()
+    scope = make_scope()
+    row = await repo.record(scope, make_new_experiment_run(), BASE_TIME)
+    await _value_error(repo.list_runs(scope, before=(datetime(2026, 1, 2), row.id)))  # naive datetime
+    for bad in ("", "nope", row.id.upper(), "0" * 36):
+        await _value_error(repo.list_runs(scope, before=(BASE_TIME, bad)))
+    assert await repo.list_runs(scope, before=(BASE_TIME, row.id)) == ()
+
+
+async def check_concurrent_idempotent_record(factory: ExperimentRepoFactory) -> None:
+    first, second = await factory(), await factory()
+    scope = make_scope()
+    new = make_new_experiment_run("concurrent")
+    a, b = await asyncio.gather(
+        first.record(scope, new, BASE_TIME), second.record(scope, new, BASE_TIME + timedelta(seconds=1))
+    )
+    assert a.id == b.id and a == b
+    assert len(await first.list_runs(scope)) == 1
+
+
 EXPERIMENT_REPOSITORY_CHECKS = (
     check_scope_isolation,
     check_idempotent_record,
@@ -213,4 +235,6 @@ EXPERIMENT_REPOSITORY_CHECKS = (
     check_limit_bounds,
     check_malformed_id_not_found,
     check_size_limit,
+    check_cursor_validation,
+    check_concurrent_idempotent_record,
 )
