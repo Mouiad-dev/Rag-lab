@@ -95,9 +95,10 @@ async def list_experiments(
     if (before is None) != (before_id is None):
         raise api_error(422, "invalid_cursor", "before and before_id must be given together")
     if before is not None and before_id is not None:
-        if before.utcoffset() is None or parse_experiment_id(before_id) is None:
+        canonical_id = parse_experiment_id(before_id)
+        if before.utcoffset() is None or canonical_id is None:
             raise api_error(422, "invalid_cursor", "invalid cursor")
-        cursor = (before, before_id)
+        cursor = (before, canonical_id)
     async with factory(read_only=True) as unit:
         rows = await unit.experiments.list_runs(scope, limit=limit, before=cursor)
     items = [_summary(row) for row in rows]

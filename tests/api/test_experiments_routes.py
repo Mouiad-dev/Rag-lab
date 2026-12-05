@@ -104,6 +104,10 @@ def test_invalid_query_and_no_database(env, nodb):
     lone = env.client.get(_url(), params={"before_id": str(uuid.uuid4())})
     assert lone.status_code == 422 and lone.json()["error"]["code"] == "invalid_cursor"
     assert env.client.get(_url(), params={"limit": 101}).status_code == 422
+    naive = env.client.get(_url(), params={"before": "2026-01-01T00:00:00", "before_id": str(uuid.uuid4())})
+    assert naive.status_code == 422 and naive.json()["error"]["code"] == "invalid_cursor"
+    bad_id = env.client.get(_url(), params={"before": "2026-01-01T00:00:00Z", "before_id": "not-a-uuid"})
+    assert bad_id.status_code == 422 and bad_id.json()["error"]["code"] == "invalid_cursor"
     unavailable = nodb.client.get(_url())
     assert unavailable.status_code == 503
     assert unavailable.json()["error"]["code"] == "storage_unavailable"
