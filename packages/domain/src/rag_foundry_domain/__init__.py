@@ -13,6 +13,7 @@ from rag_foundry_domain.documents import (
 from rag_foundry_domain.errors import (
     AnchorError,
     EmptyUploadError,
+    ExperimentError,
     IntakeError,
     InvalidFilenameError,
     InvalidTextEncodingError,
@@ -21,6 +22,13 @@ from rag_foundry_domain.errors import (
     ObjectStoreError,
     UnsupportedMediaTypeError,
     UploadTooLargeError,
+)
+from rag_foundry_domain.experiments import (
+    ExperimentRun,
+    ExperimentRunRepository,
+    ExperimentRunSummary,
+    ExperimentTechnique,
+    NewExperimentRun,
 )
 from rag_foundry_domain.ports import DocumentRepository, ObjectStore, StagedObject
 
@@ -31,12 +39,18 @@ __all__ = [
     "DocumentRepository",
     "DocumentVersion",
     "EmptyUploadError",
+    "ExperimentError",
+    "ExperimentRun",
+    "ExperimentRunRepository",
+    "ExperimentRunSummary",
+    "ExperimentTechnique",
     "IntakeError",
     "IntakeOutcome",
     "InvalidFilenameError",
     "InvalidTextEncodingError",
     "MediaType",
     "MediaTypeMismatchError",
+    "NewExperimentRun",
     "NewVersion",
     "NotFoundError",
     "ObjectStore",

@@ -8,6 +8,7 @@ from collections.abc import Mapping
 from typing import Protocol
 
 from rag_foundry_domain.approvals import ApprovalRequestRepository
+from rag_foundry_domain.experiments import ExperimentRunRepository
 from rag_foundry_domain.pipelines import PipelineRepository
 from rag_foundry_domain.ports import DocumentRepository, ExtractionRepository, IndexRepository
 from rag_foundry_domain.prompts import PromptTemplateStore
@@ -35,6 +36,7 @@ WRITE_METHODS: Mapping[str, frozenset[str]] = {
     "pipelines": frozenset({"create", "add_revision", "delete"}),
     "run_events": frozenset({"append"}),
     "approvals": frozenset({"create", "decide"}),
+    "experiments": frozenset({"record"}),
 }
 
 
@@ -47,6 +49,7 @@ class UnitOfWork(Protocol):
     pipelines: PipelineRepository
     run_events: RunEventRepository
     approvals: ApprovalRequestRepository
+    experiments: ExperimentRunRepository
     read_only: bool
 
     async def commit(self) -> None: ...

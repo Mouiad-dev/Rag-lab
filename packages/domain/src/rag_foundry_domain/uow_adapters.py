@@ -3,6 +3,7 @@
 from typing import Any
 
 from rag_foundry_domain.approvals import ApprovalRequestRepository
+from rag_foundry_domain.experiments import ExperimentRunRepository
 from rag_foundry_domain.pipelines import PipelineRepository
 from rag_foundry_domain.ports import (
     ChunkVectorReader,
@@ -29,6 +30,7 @@ _PORTS = {
     "pipelines": PipelineRepository,
     "run_events": RunEventRepository,
     "approvals": ApprovalRequestRepository,
+    "experiments": ExperimentRunRepository,
 }
 
 
@@ -92,3 +94,7 @@ def per_call_settings(factory: UnitOfWorkFactory) -> PerCall:
 
 def per_call_pipelines(factory: UnitOfWorkFactory) -> PerCall:
     return PerCall(factory, "pipelines")
+
+
+def per_call_experiments(factory: UnitOfWorkFactory) -> PerCall:
+    return PerCall(factory, "experiments")
