@@ -706,6 +706,132 @@
         "title": "Capabilities",
         "type": "object"
       },
+      "CatalogueEntryView": {
+        "additionalProperties": false,
+        "properties": {
+          "acceptance": {
+            "title": "Acceptance",
+            "type": "string"
+          },
+          "catalog_status": {
+            "title": "Catalog Status",
+            "type": "string"
+          },
+          "category": {
+            "title": "Category",
+            "type": "string"
+          },
+          "date_added": {
+            "title": "Date Added",
+            "type": "string"
+          },
+          "design_reference": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Design Reference"
+          },
+          "evidence_path": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Evidence Path"
+          },
+          "family": {
+            "title": "Family",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "implementation_path": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Implementation Path"
+          },
+          "legacy_milestone": {
+            "title": "Legacy Milestone",
+            "type": "string"
+          },
+          "mechanism": {
+            "title": "Mechanism",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "phase": {
+            "title": "Phase",
+            "type": "integer"
+          },
+          "primary_source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Primary Source"
+          },
+          "production_eligible": {
+            "title": "Production Eligible",
+            "type": "boolean"
+          },
+          "requirements_note": {
+            "title": "Requirements Note",
+            "type": "string"
+          },
+          "roadmap_step": {
+            "title": "Roadmap Step",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "category",
+          "family",
+          "phase",
+          "roadmap_step",
+          "legacy_milestone",
+          "status",
+          "catalog_status",
+          "mechanism",
+          "acceptance",
+          "requirements_note",
+          "primary_source",
+          "date_added",
+          "implementation_path",
+          "evidence_path",
+          "production_eligible"
+        ],
+        "title": "CatalogueEntryView",
+        "type": "object"
+      },
       "CataloguePatchOperation": {
         "additionalProperties": false,
         "properties": {
@@ -856,6 +982,60 @@
           "design_reference"
         ],
         "title": "CataloguePatchValue",
+        "type": "object"
+      },
+      "CatalogueView": {
+        "additionalProperties": false,
+        "properties": {
+          "allowed_plugin_kinds": {
+            "additionalProperties": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "title": "Allowed Plugin Kinds",
+            "type": "object"
+          },
+          "counts_by_catalog_status": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Counts By Catalog Status",
+            "type": "object"
+          },
+          "counts_by_status": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Counts By Status",
+            "type": "object"
+          },
+          "entries": {
+            "items": {
+              "$ref": "#/components/schemas/CatalogueEntryView"
+            },
+            "title": "Entries",
+            "type": "array"
+          },
+          "schema_version": {
+            "title": "Schema Version",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "schema_version",
+          "total",
+          "counts_by_status",
+          "counts_by_catalog_status",
+          "allowed_plugin_kinds",
+          "entries"
+        ],
+        "title": "CatalogueView",
         "type": "object"
       },
       "ChunkingPreviewRequest": {
@@ -4309,6 +4489,45 @@
           }
         },
         "summary": "Decide Approval"
+      }
+    },
+    "/api/v1/projects/{project_id}/catalogue/techniques": {
+      "get": {
+        "operationId": "list_catalogue_techniques_api_v1_projects__project_id__catalogue_techniques_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogueView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Catalogue Techniques"
       }
     },
     "/api/v1/projects/{project_id}/chunking:preview": {

@@ -14,6 +14,7 @@ from rag_foundry_domain.runtime_settings import RuntimeSettings, load_runtime_se
 
 from rag_foundry_api.anchors import register_anchor_routes
 from rag_foundry_api.approvals import register_approval_routes
+from rag_foundry_api.catalogue import register_catalogue_routes
 from rag_foundry_api.chunking import register_chunking_routes
 from rag_foundry_api.container import open_container
 from rag_foundry_api.documents import register_document_routes
@@ -58,6 +59,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     register_saved_pipeline_routes(app)
     register_approval_routes(app)
     register_retrieval_routes(app)
+    register_catalogue_routes(app)
 
     @app.get("/health")
     def health() -> dict[str, str]:
