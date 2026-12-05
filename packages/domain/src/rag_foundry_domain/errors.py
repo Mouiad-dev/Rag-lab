@@ -387,3 +387,14 @@ class WorkflowError(IntakeError):
         if code not in self.CODES:
             raise ValueError("unknown workflow error code")
         super().__init__(code, code)
+
+
+class ExperimentError(IntakeError):
+    """Content-free experiment run record errors."""
+
+    CODES = ("experiment_results_too_large",)
+
+    def __init__(self, code: str) -> None:
+        if code not in self.CODES:
+            raise ValueError("unknown experiment error code")
+        super().__init__(code, code)
