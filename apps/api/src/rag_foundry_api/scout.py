@@ -30,6 +30,16 @@ class DecisionRequest(BaseModel):
         return self
 
 
+class DecisionView(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    proposal_id: str
+    decision: Literal["accepted", "rejected", "deferred"]
+    actor: str
+    reason: str | None
+    decided_at: datetime
+
+
 class RunDetail(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
 
@@ -139,6 +149,13 @@ async def decide_scout_proposal(
         if outcome == DecideOutcome.NOT_FOUND:
             raise NotFoundError()
         if outcome == DecideOutcome.ALREADY_DECIDED:
+            audit = await store.decision_audit(scope, proposal_id)
+            if audit is not None and audit.decision == decision and audit.actor == auth.actor_id:
+                # Identical retry by the same reviewer: no write, audit stays as first recorded.
+                replayed = next((p for p in await store.list_proposals(scope) if p.proposal_id == proposal_id), None)
+                if replayed is None:
+                    raise NotFoundError()
+                return replayed
             raise api_error(409, "proposal_already_decided", "proposal already decided")
         if outcome == DecideOutcome.LOST_RACE:
             raise api_error(409, "proposal_decision_conflict", "proposal decision conflict")
@@ -148,6 +165,29 @@ async def decide_scout_proposal(
         return updated
     except ScoutStoreError as exc:
         raise _store_error(exc) from None
+
+
+async def get_scout_proposal_decision(
+    project_id: str, proposal_id: str, auth: Auth, store: ScoutStoreDep
+) -> DecisionView:
+    scope = auth.scope_for(project_id)
+    store = _store(store)
+    try:
+        proposal = next((p for p in await store.list_proposals(scope) if p.proposal_id == proposal_id), None)
+        if proposal is None:
+            raise NotFoundError()
+        audit = await store.decision_audit(scope, proposal_id)
+    except ScoutStoreError as exc:
+        raise _store_error(exc) from None
+    if audit is None:
+        raise api_error(404, "proposal_not_decided", "proposal has no decision yet")
+    return DecisionView(
+        proposal_id=audit.proposal_id,
+        decision=audit.decision,
+        actor=audit.actor,
+        reason=audit.reason,
+        decided_at=audit.decided_at,
+    )
 
 
 async def get_scout_catalogue_patch(
@@ -219,6 +259,12 @@ def register_scout_routes(app: FastAPI) -> None:
         decide_scout_proposal,
         methods=["POST"],
         response_model=Proposal,
+    )
+    app.add_api_route(
+        f"{base}/proposals/{{proposal_id}}/decision",
+        get_scout_proposal_decision,
+        methods=["GET"],
+        response_model=DecisionView,
     )
     app.add_api_route(
         f"{base}/proposals/{{proposal_id}}/catalogue-patch",

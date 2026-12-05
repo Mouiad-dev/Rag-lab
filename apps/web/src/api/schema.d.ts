@@ -418,7 +418,8 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /** Get Scout Proposal Decision */
+        get: operations["get_scout_proposal_decision_api_v1_projects__project_id__scout_proposals__proposal_id__decision_get"];
         put?: never;
         /** Decide Scout Proposal */
         post: operations["decide_scout_proposal_api_v1_projects__project_id__scout_proposals__proposal_id__decision_post"];
@@ -872,6 +873,25 @@ export interface components {
             decision: "accept" | "reject" | "defer";
             /** Reason */
             reason?: string | null;
+        };
+        /** DecisionView */
+        DecisionView: {
+            /** Actor */
+            actor: string;
+            /**
+             * Decided At
+             * Format: date-time
+             */
+            decided_at: string;
+            /**
+             * Decision
+             * @enum {string}
+             */
+            decision: "accepted" | "rejected" | "deferred";
+            /** Proposal Id */
+            proposal_id: string;
+            /** Reason */
+            reason: string | null;
         };
         /** DeltaData */
         DeltaData: {
@@ -3003,6 +3023,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CataloguePatchOperation"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_scout_proposal_decision_api_v1_projects__project_id__scout_proposals__proposal_id__decision_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                proposal_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DecisionView"];
                 };
             };
             /** @description Validation Error */
