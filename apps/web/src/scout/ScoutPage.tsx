@@ -137,6 +137,7 @@ function PatchView({ client, proposalId }: { client: ApiClient; proposalId: stri
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [copyFailed, setCopyFailed] = useState(false);
   const patch = useQuery({
     queryKey: ["scout-patch", PROJECT_ID, proposalId],
     enabled: open,
@@ -170,13 +171,20 @@ function PatchView({ client, proposalId }: { client: ApiClient; proposalId: stri
           <button
             type="button"
             onClick={() => {
-              void navigator.clipboard.writeText(text).then(() => {
-                setCopied(true);
-              });
+              setCopyFailed(false);
+              navigator.clipboard.writeText(text).then(
+                () => {
+                  setCopied(true);
+                },
+                () => {
+                  setCopyFailed(true);
+                },
+              );
             }}
           >
             {copied ? t("scout.patch.copied") : t("scout.patch.copy")}
           </button>
+          {copyFailed && <p role="alert">{t("scout.patch.copyFailed")}</p>}
         </>
       )}
     </div>
@@ -260,6 +268,7 @@ function ProposalCard({
         })}
       </ul>
       {decided && record.data && <DecisionRecord decision={record.data} />}
+      {decided && record.isError && <p role="alert">{t("error.load")}</p>}
       {proposal.status === "accepted" && (
         <PatchView client={client} proposalId={proposal.proposal_id} />
       )}

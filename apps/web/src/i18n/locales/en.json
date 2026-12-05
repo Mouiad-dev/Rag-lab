@@ -426,6 +426,7 @@
   "scout.patch.label": "Catalogue patch",
   "scout.patch.copy": "Copy",
   "scout.patch.copied": "Copied",
+  "scout.patch.copyFailed": "Copy failed. Select the text and copy it manually.",
   "scout.patch.note": "Apply this patch through a reviewed pull request. This screen never edits files.",
   "scout.runs.title": "Recent runs",
   "scout.runs.empty": "No Scout runs yet.",

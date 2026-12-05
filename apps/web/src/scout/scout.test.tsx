@@ -320,3 +320,45 @@ test("Arabic flips dir and the dialog handles Tab and Escape", async () => {
   fireEvent.keyDown(yes, { key: "Escape" });
   expect(screen.queryByRole("dialog")).toBeNull();
 });
+
+test("a proposal_decision_conflict 409 shows its own message", async () => {
+  setup(
+    server({ p1: "proposed" }, (req) =>
+      req.method === "POST" ? errorBody("proposal_decision_conflict", 409) : undefined,
+    ),
+  );
+  fireEvent.click(await screen.findByRole("button", { name: en["scout.action.accept"] }));
+  fireEvent.click(
+    within(screen.getByRole("dialog")).getByRole("button", { name: en["scout.dialog.yes"] }),
+  );
+  expect(await screen.findByText(en["scout.error.proposal_decision_conflict"])).toBeInTheDocument();
+});
+
+test("a failing decision lookup shows a load error instead of hiding the record", async () => {
+  setup(
+    server({ p1: "accepted" }, (req, call) =>
+      call.path === `${BASE}/proposals/p1/decision` && req.method === "GET"
+        ? errorBody("storage_unavailable", 503)
+        : undefined,
+    ),
+  );
+  fireEvent.click(await screen.findByRole("button", { name: en["scout.tab.accepted"] }));
+  expect(await screen.findByText("Technique p1")).toBeInTheDocument();
+  expect(await screen.findByText(en["error.load"])).toBeInTheDocument();
+});
+
+test("a failed clipboard write shows a copy-failed message", async () => {
+  Object.defineProperty(navigator, "clipboard", {
+    configurable: true,
+    value: { writeText: () => Promise.reject(new Error("denied")) },
+  });
+  setup(
+    server({ p1: "accepted" }, (_req, call) =>
+      call.path === `${BASE}/proposals/p1/catalogue-patch` ? json([]) : undefined,
+    ),
+  );
+  fireEvent.click(await screen.findByRole("button", { name: en["scout.tab.accepted"] }));
+  fireEvent.click(await screen.findByRole("button", { name: en["scout.patch.show"] }));
+  fireEvent.click(await screen.findByRole("button", { name: en["scout.patch.copy"] }));
+  expect(await screen.findByText(en["scout.patch.copyFailed"])).toBeInTheDocument();
+});
