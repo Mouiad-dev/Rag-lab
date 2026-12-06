@@ -38,7 +38,9 @@ def test_from_images_have_explicit_tags_and_no_latest():
 
 
 def test_python_and_uv_tags_are_pinned():
-    images = [ln.split()[1] for ln in _from_lines()]
+    raw = [ln.split()[1] for ln in _from_lines()]
+    assert all(re.search(r"@sha256:[0-9a-f]{64}$", i) for i in raw), "base images need a digest"
+    images = [i.split("@", 1)[0] for i in raw]
     python_tags = [i.split(":", 1)[1] for i in images if i.startswith("python:")]
     uv_tags = [i.split(":", 1)[1] for i in images if i.startswith("ghcr.io/astral-sh/uv:")]
     assert python_tags and uv_tags
