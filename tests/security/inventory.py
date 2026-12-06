@@ -11,6 +11,7 @@ import re
 SECURITY_PATHS: tuple[str, ...] = (
     "tests/security/",
     "tests/sandbox/",
+    "tests/storage/test_sql_auth_repositories.py",
     "tests/api/test_approvals.py",
     "tests/tools/test_approval_gate.py",
     "tests/tools/test_tooling.py",

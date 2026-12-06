@@ -8,6 +8,7 @@ from collections.abc import Mapping
 from typing import Protocol
 
 from rag_foundry_domain.approvals import ApprovalRequestRepository
+from rag_foundry_domain.auth import ApiTokenRepository, AuthAuditRepository, ProjectAuthPolicyRepository
 from rag_foundry_domain.experiments import ExperimentRunRepository
 from rag_foundry_domain.pipelines import PipelineRepository
 from rag_foundry_domain.ports import DocumentRepository, ExtractionRepository, IndexRepository
@@ -37,6 +38,9 @@ WRITE_METHODS: Mapping[str, frozenset[str]] = {
     "run_events": frozenset({"append"}),
     "approvals": frozenset({"create", "decide"}),
     "experiments": frozenset({"record"}),
+    "tokens": frozenset({"create", "revoke"}),
+    "auth_audit": frozenset({"append"}),
+    "auth_policies": frozenset({"set"}),
 }
 
 
@@ -50,6 +54,9 @@ class UnitOfWork(Protocol):
     run_events: RunEventRepository
     approvals: ApprovalRequestRepository
     experiments: ExperimentRunRepository
+    tokens: ApiTokenRepository
+    auth_audit: AuthAuditRepository
+    auth_policies: ProjectAuthPolicyRepository
     read_only: bool
 
     async def commit(self) -> None: ...

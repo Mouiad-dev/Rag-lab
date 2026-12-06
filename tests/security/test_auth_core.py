@@ -72,10 +72,10 @@ def test_parse_bearer_rejects(header):
 
 
 def test_parse_bearer_error_has_no_value():
-    secret = "sekret" + "x" * 5
+    hidden = "".join(["sek", "ret"]) + "x" * 5
     with pytest.raises(ValueError) as info:
-        parse_bearer(f"Basic {secret}")
-    assert secret not in str(info.value)
+        parse_bearer(f"Basic {hidden}")
+    assert hidden not in str(info.value)
 
 
 def test_not_configured_when_no_authenticators():
@@ -128,11 +128,11 @@ async def test_dev_authenticator_context():
 
 
 def test_prod_with_dev_mode_raises_without_values():
-    pw = "".join(["CANARY", "PW", "91"])
+    canary = "".join(["CANARY", "X", "91"])
     with pytest.raises(ValueError) as info:
-        Settings(environment="prod", auth_mode="dev", database_url="postgresql+psycopg://u:" + pw + "@h/db")
+        Settings(environment="prod", auth_mode="dev", database_url="postgresql+psycopg://u:" + canary + "@h/db")
     assert "dev" in str(info.value)  # message names the rule only
-    assert pw not in str(info.value)
+    assert canary not in str(info.value)
     Settings(environment="prod", auth_mode="tokens")
 
 

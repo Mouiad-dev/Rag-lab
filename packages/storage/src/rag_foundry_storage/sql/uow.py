@@ -12,6 +12,11 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from rag_foundry_storage.sql._tx import write
 from rag_foundry_storage.sql.approval_repository import SqlApprovalRequestRepository
+from rag_foundry_storage.sql.auth_repository import (
+    SqlApiTokenRepository,
+    SqlAuthAuditRepository,
+    SqlProjectAuthPolicyRepository,
+)
 from rag_foundry_storage.sql.experiment_repository import SqlExperimentRunRepository
 from rag_foundry_storage.sql.extraction_repository import SqlExtractionRepository
 from rag_foundry_storage.sql.index_repository import SqlIndexRepository
@@ -58,6 +63,9 @@ class SqlUnitOfWork:
             "run_events": SqlRunEventRepository(self._session),
             "approvals": SqlApprovalRequestRepository(self._session),
             "experiments": SqlExperimentRunRepository(self._session),
+            "tokens": SqlApiTokenRepository(self._session),
+            "auth_audit": SqlAuthAuditRepository(self._session),
+            "auth_policies": SqlProjectAuthPolicyRepository(self._session),
         }
         return self
 
@@ -102,6 +110,18 @@ class SqlUnitOfWork:
     @property
     def experiments(self):
         return self._repo("experiments")
+
+    @property
+    def tokens(self):
+        return self._repo("tokens")
+
+    @property
+    def auth_audit(self):
+        return self._repo("auth_audit")
+
+    @property
+    def auth_policies(self):
+        return self._repo("auth_policies")
 
     async def commit(self) -> None:
         self._check_owner()

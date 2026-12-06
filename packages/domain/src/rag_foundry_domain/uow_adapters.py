@@ -3,6 +3,7 @@
 from typing import Any
 
 from rag_foundry_domain.approvals import ApprovalRequestRepository
+from rag_foundry_domain.auth import ApiTokenRepository, AuthAuditRepository, ProjectAuthPolicyRepository
 from rag_foundry_domain.experiments import ExperimentRunRepository
 from rag_foundry_domain.pipelines import PipelineRepository
 from rag_foundry_domain.ports import (
@@ -31,6 +32,9 @@ _PORTS = {
     "run_events": RunEventRepository,
     "approvals": ApprovalRequestRepository,
     "experiments": ExperimentRunRepository,
+    "tokens": ApiTokenRepository,
+    "auth_audit": AuthAuditRepository,
+    "auth_policies": ProjectAuthPolicyRepository,
 }
 
 
