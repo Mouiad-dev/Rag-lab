@@ -2,16 +2,16 @@
 
 Version: 2.0 · Prepared: 2026-10-14 · Updated: 2026-10-26 · Status: planning blueprint, not an implemented application.
 
-> Agents: read [SUMMARY.md](SUMMARY.md) instead of this file and open only the section a task spec cites. Version 2.0 adds the provider-agnostic layer (§19), the technique plugin system (§20), the in-app Tech Scout (§21) and the open-source goal; the phased plan is [ROADMAP.md](../plan/ROADMAP.md).
+> Agents: read [SUMMARY.md](SUMMARY.md) instead of this file and open only the section a task spec cites. Version 2.0 adds the provider-agnostic layer (§19), the technique plugin system (§20), the in-app Tech Scout (§21) and the source-available release goal; the phased plan is [ROADMAP.md](../plan/ROADMAP.md).
 
 ## 1. Mission and scope
 
-Build an open-source, provider-agnostic laboratory and document/data workspace for retrieval and knowledge techniques (RAG, GraphRAG, CAG/KAG, caching, agentic workflows and future techniques), with bilingual Arabic/English support as a product feature. Users learn by implementing, inspecting, testing and comparing techniques. Users choose any chat, embedding or reranking provider (local such as Ollama, or paid APIs); no provider is required, and a zero-paid-key local install is a release requirement. The project has four complementary outcomes:
+Build a source-available (PolyForm Strict 1.0.0, interim), provider-agnostic laboratory and document/data workspace for retrieval and knowledge techniques (RAG, GraphRAG, CAG/KAG, caching, agentic workflows and future techniques), with bilingual Arabic/English support as a product feature. Users learn by implementing, inspecting, testing and comparing techniques. Users choose any chat, embedding or reranking provider (local such as Ollama, or paid APIs); no provider is required, and a zero-paid-key local install is a release requirement. The project has four complementary outcomes:
 
 1. An educational laboratory covering the major families of chunking, indexing, retrieval, context construction, generation, and agentic RAG.
 2. A usable document/data assistant whose enabled pipelines are selected using measured quality, latency, cost, and access-control results.
 3. An independently usable knowledge service with public versioned contracts and portable source bundles for unrelated consumer applications. Integration with book2video is optional and replaceable; no consumer domain concepts enter the RAG core.
-4. A public open-source repository that anyone can install with Docker Compose and a local model, extend with technique and provider plugins, and keep current through the in-app Tech Scout.
+4. A public source-available repository (PolyForm Strict 1.0.0; use by permission) that permitted users can install with Docker Compose and a local model, extend through pull requests with technique and provider plugins, and keep current through the in-app Tech Scout.
 
 The architectural decisions in [REUSE_AND_INTEGRATION](REUSE_AND_INTEGRATION.md) and [SOURCE_ANCHORS_AND_MEDIA](SOURCE_ANCHORS_AND_MEDIA.md) are part of this contract from phase 1. The screenshot additions and their exact scope are in [CACHE_AND_KNOWLEDGE_LABS](../techniques/CACHE_AND_KNOWLEDGE_LABS.md).
 
@@ -359,7 +359,7 @@ The authoritative plan is [ROADMAP.md](../plan/ROADMAP.md): 10 phases x 5 steps,
 | M6 SQL/MCP/Deep Agents/sandbox | P8.3 | |
 | M7 advanced research/visual | P7 | With plugin system v1, GraphRAG, CAG/KAG |
 | M8 durable operations, caches | P8.4 (jobs), P7.4 (caches R49-R51) | |
-| M9 representative release | P10 | Plus open-source release hardening |
+| M9 representative release | P10 | Plus release hardening |
 | (new) | P2, P7.1, P8.5, P9, P10 | Providers, plugin system, Tech Scout, UI, OSS release |
 
 Evaluation and isolation begin at P3 and deepen throughout; later phases are not permission to postpone authorization. Phases are capability gates, not calendar estimates.
