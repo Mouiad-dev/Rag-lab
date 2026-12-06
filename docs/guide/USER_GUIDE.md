@@ -76,7 +76,7 @@ This guide describes only features that exist today. Each section names the UI p
 
 - **Catalogue page**: lists all catalogue entries. Filter by text, category, implementation status, catalogue status and phase. The page says: "Implemented is not validated; none is benchmarked unless an entry says so." The detail view shows the mechanism, acceptance criteria, production eligibility (a separate field from status), and paths to the implementation and evidence.
 - **Scout page**: shows proposals in four tabs: Proposed, Deferred, Accepted and Rejected. Accept, defer or reject a proposal. Rejecting needs a reason. Accepting does not edit any file. Scout output stays `proposed` until a person accepts it. The page shows a catalogue patch to copy. Apply the patch through a reviewed pull request.
-- **Current state**: the Scout page still shows its stub note, "Being built in P9.5. No data is shown yet.", so do not expect proposal data on it yet.
+- **Current state**: the Scout page lists proposals by status (proposed, deferred, accepted, rejected). Scout output is proposed only: nothing changes the catalogue until a person accepts it, and accepting never edits files.
 - **API path family**: `/api/v1/projects/{project_id}/...` for Scout proposals and runs, and the catalogue endpoints.
 
 ## Switching the UI between Arabic and English
