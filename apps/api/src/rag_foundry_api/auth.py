@@ -12,6 +12,7 @@ from typing import Annotated, Literal, Protocol
 from fastapi import Depends, Request
 from rag_foundry_domain import LOCAL_DEV_SCOPE, NotFoundError, Scope
 
+from rag_foundry_api.auth_rate_limit import FailedAuthLimiter
 from rag_foundry_api.deps import SettingsDep
 from rag_foundry_api.errors import api_error
 
@@ -79,15 +80,28 @@ async def get_auth_context(request: Request, settings: SettingsDep) -> AuthConte
     header = request.headers.get("authorization")
     if header is None:
         raise api_error(401, "auth_required", "authentication required", _WWW_AUTHENTICATE)
+    from rag_foundry_api.tokens import TOKEN_RE  # tokens imports this module
+
+    limiter: FailedAuthLimiter | None = getattr(request.app.state, "auth_limiter", None)
+    ip = request.client.host if request.client else "unknown"  # X-Forwarded-For is deliberately ignored
     try:
         credential = parse_bearer(header)
     except ValueError:
-        raise api_error(401, "auth_invalid", "authentication failed", _WWW_AUTHENTICATE) from None
-    now = datetime.now(UTC)
-    for authenticator in authenticators:
-        context = await authenticator.authenticate(credential, now)
-        if context is not None:
-            return context
+        credential = None
+    match = TOKEN_RE.fullmatch(credential) if credential is not None else None
+    prefix = match.group(1) if match else None
+    if limiter is not None:
+        retry_after = limiter.check(ip, prefix)
+        if retry_after is not None:
+            raise api_error(429, "auth_rate_limited", "too many failed attempts", {"Retry-After": str(retry_after)})
+    if credential is not None:
+        now = datetime.now(UTC)
+        for authenticator in authenticators:
+            context = await authenticator.authenticate(credential, now)
+            if context is not None:
+                return context
+    if limiter is not None:
+        limiter.record_failure(ip, prefix)
     raise api_error(401, "auth_invalid", "authentication failed", _WWW_AUTHENTICATE)
 
 

@@ -16,6 +16,7 @@ from rag_foundry_domain.runtime_settings import RuntimeSettings, load_runtime_se
 from rag_foundry_api.admin_tokens import register_admin_token_routes
 from rag_foundry_api.anchors import register_anchor_routes
 from rag_foundry_api.approvals import register_approval_routes
+from rag_foundry_api.auth_rate_limit import FailedAuthLimiter
 from rag_foundry_api.catalogue import register_catalogue_routes
 from rag_foundry_api.chunking import register_chunking_routes
 from rag_foundry_api.container import open_container
@@ -58,6 +59,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app = FastAPI(title="RAG Foundry API", version=__version__, lifespan=lifespan)
     app.state.settings = resolved
     app.state.authenticators = ()
+    app.state.auth_limiter = FailedAuthLimiter()
     if resolved.auth_mode == "dev" and resolved.api_host not in _LOOPBACK_HOSTS:
         _log.warning("auth dev_mode non_loopback_host")
     register_error_handlers(app)

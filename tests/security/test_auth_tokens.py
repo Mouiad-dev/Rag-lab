@@ -13,6 +13,7 @@ import pytest
 from fastapi.testclient import TestClient
 from rag_foundry_api.auth import Auth, AuthContext
 from rag_foundry_api.auth_cli import main as auth_main
+from rag_foundry_api.auth_rate_limit import FailedAuthLimiter
 from rag_foundry_api.main import create_app
 from rag_foundry_api.tokens import TOKEN_RE, TokenAuthenticator, digest, new_token
 from rag_foundry_core.settings import Settings
@@ -55,6 +56,7 @@ async def _store(factory, expires_at):
 def _probe_app(authenticator):
     app = create_app(Settings(environment="test", auth_mode="tokens", database_url=None))
     app.state.authenticators = (authenticator,)
+    app.state.auth_limiter = FailedAuthLimiter(ip_limit=10_000, prefix_limit=10_000)
 
     @app.get(PROBE)
     async def _probe(auth: Auth) -> dict[str, str]:

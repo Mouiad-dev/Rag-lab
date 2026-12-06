@@ -13,6 +13,7 @@ from datetime import UTC, datetime, timedelta
 
 from fastapi.testclient import TestClient
 from rag_foundry_api import deps
+from rag_foundry_api.auth_rate_limit import FailedAuthLimiter
 from rag_foundry_api.main import create_app
 from rag_foundry_api.tokens import TOKEN_RE, TokenAuthenticator, new_token
 from rag_foundry_core.settings import Settings
@@ -69,6 +70,7 @@ class World:
         app.dependency_overrides[deps.get_container] = lambda: None
         app.dependency_overrides[deps.get_uow] = lambda: self.uow
         app.state.authenticators = (TokenAuthenticator(self.uow),)
+        app.state.auth_limiter = FailedAuthLimiter(ip_limit=10_000, prefix_limit=10_000)
         return app
 
     def is_revoked(self, name) -> bool:
