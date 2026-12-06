@@ -52,6 +52,9 @@ services:
       RAG_FOUNDRY_API_PORT: "8000"
       RAG_FOUNDRY_ENVIRONMENT: ${RAG_FOUNDRY_ENVIRONMENT:-dev}
       RAG_FOUNDRY_LOG_LEVEL: ${RAG_FOUNDRY_LOG_LEVEL:-INFO}
+      # Bearer tokens by default. Create the first admin token (printed once):
+      #   docker compose run --rm api rag-foundry-auth bootstrap
+      RAG_FOUNDRY_AUTH_MODE: ${RAG_FOUNDRY_AUTH_MODE:-tokens}
     ports:
       - "127.0.0.1:${API_HOST_PORT:-8000}:8000"
     healthcheck:

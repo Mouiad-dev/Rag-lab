@@ -29,6 +29,7 @@ from rag_foundry_api.runs import register_run_routes
 from rag_foundry_api.saved_pipelines import register_saved_pipeline_routes
 from rag_foundry_api.scout import register_scout_routes
 from rag_foundry_api.settings_view import register_settings_view_routes
+from rag_foundry_api.tokens import TokenAuthenticator
 from rag_foundry_api.views import register_view_routes
 
 _log = logging.getLogger(__name__)
@@ -42,9 +43,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         runtime = load_runtime_settings_file(resolved.runtime_config_path)
 
     @asynccontextmanager
-    async def lifespan(_: FastAPI) -> AsyncIterator[dict[str, object]]:
+    async def lifespan(app_: FastAPI) -> AsyncIterator[dict[str, object]]:
         warn_if_multi_process()
         async with open_container(resolved, runtime) as container:
+            # Empty chain (no UoW) fails closed with auth_not_configured.
+            if resolved.auth_mode == "tokens" and container.uow is not None:
+                app_.state.authenticators = (TokenAuthenticator(container.uow),)
+            else:
+                app_.state.authenticators = ()
             yield {"container": container}
 
     app = FastAPI(title="RAG Foundry API", version=__version__, lifespan=lifespan)

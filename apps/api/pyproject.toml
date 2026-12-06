@@ -28,6 +28,7 @@ rerank = ["rag-foundry-providers[sparse]"]
 
 [project.scripts]
 rag-foundry-api = "rag_foundry_api.main:run"
+rag-foundry-auth = "rag_foundry_api.auth_cli:main"
 
 [tool.uv.sources]
 rag-foundry-core = { workspace = true }

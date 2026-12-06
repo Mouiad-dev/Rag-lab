@@ -68,8 +68,8 @@ class Settings(BaseSettings):
     # ADR-0009 D2. A secret: never logged or echoed. Only the psycopg 3 SQLAlchemy dialect is accepted.
     database_url: SecretStr | None = None
 
-    # ADR-0030 D4. Spec 04 flips the default to "tokens". "dev" is refused with environment=prod.
-    auth_mode: Literal["dev", "tokens"] = "dev"
+    # ADR-0030 D4. Tokens by default. "dev" must be explicit and is refused with environment=prod.
+    auth_mode: Literal["dev", "tokens"] = "tokens"
 
     job_engine: Literal["postgres", "temporal"] = "postgres"
     temporal_address: str | None = None

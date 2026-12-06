@@ -37,7 +37,7 @@ def _env(tmp_path, *, max_upload_bytes=3 * MIB):
     intake = IntakeService(store, uow, max_bytes=max_upload_bytes)
     extraction = ExtractionService(store, uow, extractors=EXTRACTORS, limits=ExtractionLimits())
     anchors = AnchorService(store, uow, provider_namespace="rag-foundry-local")
-    app = create_app(Settings(environment="test", max_upload_bytes=max_upload_bytes))
+    app = create_app(Settings(environment="test", auth_mode="dev", max_upload_bytes=max_upload_bytes))
     app.dependency_overrides[get_intake_service] = lambda: intake
     app.dependency_overrides[get_anchor_service] = lambda: anchors
     return TestClient(app), store, docs, views, intake, extraction, anchors
@@ -125,7 +125,7 @@ def test_anchor_count_version_and_view_limit_envelopes(tmp_path):
 def test_service_missing_and_response_has_no_storage_details(tmp_path):
     client, _store, _docs, _views, intake, extraction, anchors = _env(tmp_path)
     anchor = _run(_stored_anchor(intake, extraction, anchors, "Anchor English"))
-    missing = TestClient(create_app(Settings(environment="test")))
+    missing = TestClient(create_app(Settings(environment="test", auth_mode="dev")))
     body = {"anchors": [anchor.model_dump(mode="json")]}
     assert _error(missing.post(RESOLVE, json=body), 503)["code"] == "storage_unavailable"
     response = client.post(RESOLVE, json={"anchors": [anchor.model_dump(mode="json")]})
@@ -135,7 +135,7 @@ def test_service_missing_and_response_has_no_storage_details(tmp_path):
 
 
 def test_unknown_project_and_malformed_body_without_storage_keep_order():
-    client = TestClient(create_app(Settings(environment="test", database_url=None)))
+    client = TestClient(create_app(Settings(environment="test", auth_mode="dev", database_url=None)))
     anchor = {
         "anchor_id": "a1",
         "source": {
@@ -160,7 +160,7 @@ def test_non_upload_post_body_over_one_mib_is_rejected_before_service():
         async def resolve(self, *_args):
             raise AssertionError("anchor service was called")
 
-    app = create_app(Settings(environment="test"))
+    app = create_app(Settings(environment="test", auth_mode="dev"))
     app.dependency_overrides[get_anchor_service] = lambda: Boom()
     client = TestClient(app)
     response = client.post(RESOLVE, content=b"x" * (MIB + 1))
@@ -173,7 +173,7 @@ def test_chunked_non_upload_post_body_over_one_mib_is_rejected_before_service():
             raise AssertionError("anchor service was called")
 
     observed = {}
-    app = create_app(Settings(environment="test"))
+    app = create_app(Settings(environment="test", auth_mode="dev"))
     app.dependency_overrides[get_anchor_service] = lambda: Boom()
 
     class RecordTransferEncoding:
@@ -196,7 +196,7 @@ def test_chunked_non_upload_post_body_over_one_mib_is_rejected_before_service():
 
 
 def test_other_non_upload_post_path_has_one_mib_cap():
-    client = TestClient(create_app(Settings(environment="test")))
+    client = TestClient(create_app(Settings(environment="test", auth_mode="dev")))
     response = client.post("/api/v1/not-a-real-post-route", content=b"x" * (MIB + 1))
     assert _error(response, 413)["code"] == "request_too_large"
 

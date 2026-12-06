@@ -93,7 +93,7 @@ def _body(response):
 
 
 def _client(store):
-    app = create_app(Settings(environment="test"))
+    app = create_app(Settings(environment="test", auth_mode="dev"))
     app.dependency_overrides[get_scout_store] = lambda: store
     return TestClient(app)
 
@@ -302,7 +302,7 @@ def test_concurrent_accept_and_reject_yield_one_winner_and_one_audit():
 
     store = InMemoryScoutStore()
     _run(_seed(store))
-    app = create_app(Settings(environment="test"))
+    app = create_app(Settings(environment="test", auth_mode="dev"))
     app.dependency_overrides[get_scout_store] = lambda: store
 
     async def go():

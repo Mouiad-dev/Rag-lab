@@ -98,7 +98,7 @@ def _services(tmp_path, docs, views, db):
     intake = IntakeService(store, db.uow, max_bytes=1000)
     extraction = ExtractionService(store, db.uow, extractors=EXTRACTORS, limits=ExtractionLimits())
     anchors = AnchorService(store, db.uow, provider_namespace="rag-foundry-local")
-    app = create_app(Settings(environment="test", max_upload_bytes=1000))
+    app = create_app(Settings(environment="test", auth_mode="dev", max_upload_bytes=1000))
     app.dependency_overrides[get_intake_service] = lambda: intake
     app.dependency_overrides[get_anchor_service] = lambda: anchors
     return store, intake, extraction, anchors, app
