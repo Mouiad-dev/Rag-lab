@@ -137,9 +137,13 @@ class Quickstart:
         self.api_base = f"http://127.0.0.1:{port}"
 
     def start_stack(self) -> None:
-        self.step("start stack", self.compose("--profile", "ollama", "up", "-d", "--build", "--wait"), capture=False)
+        # --smoke: a test stub from the override file replaces Ollama, so the real service is not started.
+        profile = [] if self.args.smoke else ["--profile", "ollama"]
+        self.step("start stack", self.compose(*profile, "up", "-d", "--build", "--wait"), capture=False)
 
     def ensure_models(self) -> None:
+        if self.args.smoke:
+            return  # no Ollama models in smoke mode: the stub answers instead
         proc = self.step("list models", self.compose("exec", "-T", "ollama", "ollama", "list"))
         present = {line.split()[0] for line in proc.stdout.splitlines()[1:] if line.split()}
         missing = [m for m in MODELS if m not in present and f"{m}:latest" not in present]

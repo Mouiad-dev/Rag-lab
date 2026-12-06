@@ -30,6 +30,8 @@ def test_expected_commands_and_runners():
         "npm ci",
         "npm run check:api",
         "working-directory: apps/web",
+        "quickstart-smoke",
+        "--compose-file compose.smoke.yaml",
     ):
         assert needle in TEXT, needle
 

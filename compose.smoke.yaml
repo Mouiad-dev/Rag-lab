@@ -1,0 +1,41 @@
+# CI-only override for the quickstart smoke: a test stub stands in for Ollama (fake model, not a quality
+# signal). Never use outside the smoke:
+#   python scripts/quickstart.py --smoke --yes --compose-file compose.yaml --compose-file compose.smoke.yaml
+services:
+  fake-ollama:
+    image: rag-foundry-app:local
+    command: ["python", "-I", "/smoke/fake_ollama.py"]
+    volumes:
+      - ./scripts/smoke:/smoke:ro
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - import urllib.request; urllib.request.urlopen("http://127.0.0.1:11434/api/tags", timeout=3)
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 5s
+    init: true
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
+  api:
+    environment:
+      RAG_FOUNDRY_OLLAMA_BASE_URL: http://fake-ollama:11434
+    depends_on:
+      fake-ollama:
+        condition: service_healthy
+
+  worker:
+    environment:
+      RAG_FOUNDRY_OLLAMA_BASE_URL: http://fake-ollama:11434
+    depends_on:
+      fake-ollama:
+        condition: service_healthy
