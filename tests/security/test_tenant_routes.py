@@ -70,6 +70,7 @@ BODIES: dict[tuple[str, str], dict] = {
         ]
     },
     ("POST", P + "/approvals/{approval_id}/decision"): {"decision": "approve", "args_sha256": "a" * 64},
+    ("PUT", P + "/approval-policy"): {"allow_self_approval": True},
     ("POST", P + "/chunking:preview"): {
         "view_id": UUID_A,
         "strategies": [{"label": "x", "technique_id": "C01", "config": {}}],

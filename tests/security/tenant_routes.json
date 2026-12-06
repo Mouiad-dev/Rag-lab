@@ -53,6 +53,24 @@
     },
     {
       "method": "GET",
+      "path": "/api/v1/projects/{project_id}/approval-policy",
+      "check": "generic_get",
+      "evidence": [
+        "tests/security/test_requester_not_approver.py::test_foreign_project_policy_is_identical_404"
+      ],
+      "gap": null
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/projects/{project_id}/approval-policy",
+      "check": "write_body",
+      "evidence": [
+        "tests/security/test_requester_not_approver.py::test_foreign_project_policy_is_identical_404"
+      ],
+      "gap": null
+    },
+    {
+      "method": "GET",
       "path": "/api/v1/projects/{project_id}/approvals",
       "check": "generic_get",
       "evidence": [

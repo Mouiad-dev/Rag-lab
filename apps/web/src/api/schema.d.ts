@@ -90,6 +90,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{project_id}/approval-policy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Approval Policy */
+        get: operations["get_approval_policy_api_v1_projects__project_id__approval_policy_get"];
+        /** Set Approval Policy */
+        put: operations["set_approval_policy_api_v1_projects__project_id__approval_policy_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project_id}/approvals": {
         parameters: {
             query?: never;
@@ -764,6 +782,16 @@ export interface components {
              */
             decision: "approve" | "reject";
         };
+        /** ApprovalPolicyRequest */
+        ApprovalPolicyRequest: {
+            /** Allow Self Approval */
+            allow_self_approval: boolean;
+        };
+        /** ApprovalPolicyView */
+        ApprovalPolicyView: {
+            /** Allow Self Approval */
+            allow_self_approval: boolean;
+        };
         /** ApprovalRequiredEvent */
         ApprovalRequiredEvent: {
             /**
@@ -813,6 +841,8 @@ export interface components {
             requested_at: string;
             /** Run Id */
             run_id: string | null;
+            /** Self Decided */
+            self_decided: boolean;
             /** Source Id */
             source_id: string;
             /**
@@ -2580,6 +2610,72 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AnchorResolveResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_approval_policy_api_v1_projects__project_id__approval_policy_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalPolicyView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_approval_policy_api_v1_projects__project_id__approval_policy_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApprovalPolicyRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalPolicyView"];
                 };
             };
             /** @description Validation Error */

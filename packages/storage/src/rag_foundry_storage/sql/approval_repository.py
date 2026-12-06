@@ -185,13 +185,23 @@ class SqlApprovalRequestRepository:
         return None if row is None else _request(row)
 
     async def decide(
-        self, scope: Scope, approval_id: str, *, approve: bool, args_sha256: str, actor: str, now: datetime
+        self,
+        scope: Scope,
+        approval_id: str,
+        *,
+        approve: bool,
+        args_sha256: str,
+        actor: str,
+        now: datetime,
+        allow_self_decision: bool = False,
     ) -> ApprovalRequest:
         require_utc(now)
         async with write(self._session) as session:
             row = await self._fetch(session, scope, approval_id, lock=True)
             if row.status != "pending":
                 raise ApprovalError("approval_not_pending")
+            if actor == row.call_actor and not allow_self_decision:
+                raise ApprovalError("approval_self_decision")
             if now >= row.expires_at:
                 raise ApprovalError("approval_expired")  # no write: the stored row stays pending
             if args_sha256 != row.args_sha256:

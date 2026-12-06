@@ -13,6 +13,8 @@ SECURITY_PATHS: tuple[str, ...] = (
     "tests/sandbox/",
     "tests/storage/test_sql_auth_repositories.py",
     "tests/api/test_approvals.py",
+    "tests/domain/test_approval_requests.py",
+    "tests/storage/test_sql_run_events_approvals.py",
     "tests/tools/test_approval_gate.py",
     "tests/tools/test_tooling.py",
     "tests/tools/test_sql_spec.py",

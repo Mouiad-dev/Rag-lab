@@ -75,5 +75,15 @@ class ApprovalRequestRepository(Protocol):
     ) -> ApprovalRequest | None: ...
 
     async def decide(
-        self, scope: Scope, approval_id: str, *, approve: bool, args_sha256: str, actor: str, now: datetime
-    ) -> ApprovalRequest: ...
+        self,
+        scope: Scope,
+        approval_id: str,
+        *,
+        approve: bool,
+        args_sha256: str,
+        actor: str,
+        now: datetime,
+        allow_self_decision: bool = False,
+    ) -> ApprovalRequest:
+        """Raises approval_self_decision when actor is the requester and self-decision is not allowed (ADR-0030 D5)."""
+        ...
