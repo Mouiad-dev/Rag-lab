@@ -1,0 +1,12 @@
+{
+  "anchor-resolve-request.v1.json": "sha256:23aed0dee83c3f185204442fb6241e3dce99f31f6011bd068a391b6561772e71",
+  "anchor-resolve-response.v1.json": "sha256:c3d590d20fba8c53c76fb879f063810a2d267c7e3c2e90fd6f4c5f3c42024326",
+  "retrieval-pipeline.v1.json": "sha256:a34f674a2c67882918e1d2f91f0cd84aeb47137301040f4b3297d5f5d95af155",
+  "run-event.v1.json": "sha256:b69aba9b09d28d2bdb38d4c684fff555a2f51257f42055b4d71b01a9e5c4114f",
+  "run-request.v1.json": "sha256:6333bd9531649ac6d9aad34aff298055266b7c81cf4a74fc5656f17fbf33f6f2",
+  "run-response.v1.json": "sha256:6eb9918aa440f39019dd0f0f1cd76fcb4cafe2dde198c4b71fc464d0bb10d58c",
+  "source-anchor.v1.json": "sha256:c73606f8a409457968b30ffb8cca7db3eb8c2349cf900fc2b912a6e14cc2fb14",
+  "source-bundle-block.v1.json": "sha256:d3d8b02809f47fddae35fe499b4c371869eb3ad46eb50ea2f96de8a76e837787",
+  "source-bundle-document.v1.json": "sha256:2d228aaf4ed896cc06a754bf4be50539c7d2166be74b5d1c9223f096a6d65bee",
+  "source-bundle-manifest.v1.json": "sha256:9838789f289c4054700d48bdab9e8d28ac0dda2bf1275b6c1018d139bc03c511"
+}
