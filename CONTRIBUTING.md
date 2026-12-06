@@ -13,7 +13,7 @@ Thanks for your interest. The project is in the planning stage. The most useful 
 
 The repository is source-available under the PolyForm Strict License 1.0.0 (an interim choice; see [ADR-0004](docs/decisions/ADR-0004-open-source-license.md)). Changes are accepted only as pull requests to this repository.
 
-- By submitting a contribution, you confirm that you have the right to submit it. You grant the owner a perpetual, irrevocable right to use, modify, distribute and relicense the contribution under any license, including future ones.
+- By submitting a contribution, you confirm that you have the right to submit it. You grant the owner (Mouiad Ali) a perpetual, irrevocable right to use, modify, distribute and relicense the contribution under any license, including future ones.
 - Sign off every commit with the Developer Certificate of Origin: `git commit -s`.
 
 > Legal question for the owner: confirm this grant, or replace it with a CLA.

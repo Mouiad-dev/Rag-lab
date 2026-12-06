@@ -11,7 +11,7 @@ This is an interim choice. The owner expects to relicense later, so `CONTRIBUTIN
 
 - License text: <https://polyformproject.org/licenses/strict/1.0.0>, fetched from `https://raw.githubusercontent.com/polyformproject/polyform-licenses/1.0.0/PolyForm-Strict-1.0.0.md` on 2026-12-06.
 - SHA-256 of the fetched text (the `LICENSE` file without its first two lines, the Required Notice and a blank line): `9eb48619fbc193ab7bb327b090cfcc703000265b83e670f81f231d0b1c43c56e`.
-- `LICENSE` line 1 is `Required Notice: Copyright 2026 <OWNER NAME>`. The owner fills in the name.
+- `LICENSE` line 1 is `Required Notice: Copyright 2026 Mouiad Ali` (owner name confirmed 2026-12-06).
 - SPDX has no identifier for PolyForm Strict (it lists only PolyForm-Noncommercial-1.0.0 and PolyForm-Small-Business-1.0.0). Python package metadata therefore uses `license = "LicenseRef-PolyForm-Strict-1.0.0"` with `license-files = ["LICENSE"]` (PEP 639). `apps/web/package.json` uses the npm-documented `"SEE LICENSE IN LICENSE"`.
 - `scripts/license_report.py` lists dependency licenses and flags copyleft, unknown or missing ones for owner review. It is a report, not a gate.
 
