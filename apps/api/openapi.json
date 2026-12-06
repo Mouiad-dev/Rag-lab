@@ -321,6 +321,34 @@
         "title": "ApprovalDecisionRequest",
         "type": "object"
       },
+      "ApprovalPolicyRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "allow_self_approval": {
+            "title": "Allow Self Approval",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "allow_self_approval"
+        ],
+        "title": "ApprovalPolicyRequest",
+        "type": "object"
+      },
+      "ApprovalPolicyView": {
+        "additionalProperties": false,
+        "properties": {
+          "allow_self_approval": {
+            "title": "Allow Self Approval",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "allow_self_approval"
+        ],
+        "title": "ApprovalPolicyView",
+        "type": "object"
+      },
       "ApprovalRequiredEvent": {
         "additionalProperties": false,
         "properties": {
@@ -427,6 +455,10 @@
             ],
             "title": "Run Id"
           },
+          "self_decided": {
+            "title": "Self Decided",
+            "type": "boolean"
+          },
           "source_id": {
             "title": "Source Id",
             "type": "string"
@@ -458,7 +490,8 @@
           "expires_at",
           "status",
           "decided_by",
-          "decided_at"
+          "decided_at",
+          "self_decided"
         ],
         "title": "ApprovalView",
         "type": "object"
@@ -706,6 +739,132 @@
         "title": "Capabilities",
         "type": "object"
       },
+      "CatalogueEntryView": {
+        "additionalProperties": false,
+        "properties": {
+          "acceptance": {
+            "title": "Acceptance",
+            "type": "string"
+          },
+          "catalog_status": {
+            "title": "Catalog Status",
+            "type": "string"
+          },
+          "category": {
+            "title": "Category",
+            "type": "string"
+          },
+          "date_added": {
+            "title": "Date Added",
+            "type": "string"
+          },
+          "design_reference": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Design Reference"
+          },
+          "evidence_path": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Evidence Path"
+          },
+          "family": {
+            "title": "Family",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "implementation_path": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Implementation Path"
+          },
+          "legacy_milestone": {
+            "title": "Legacy Milestone",
+            "type": "string"
+          },
+          "mechanism": {
+            "title": "Mechanism",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "phase": {
+            "title": "Phase",
+            "type": "integer"
+          },
+          "primary_source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Primary Source"
+          },
+          "production_eligible": {
+            "title": "Production Eligible",
+            "type": "boolean"
+          },
+          "requirements_note": {
+            "title": "Requirements Note",
+            "type": "string"
+          },
+          "roadmap_step": {
+            "title": "Roadmap Step",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "category",
+          "family",
+          "phase",
+          "roadmap_step",
+          "legacy_milestone",
+          "status",
+          "catalog_status",
+          "mechanism",
+          "acceptance",
+          "requirements_note",
+          "primary_source",
+          "date_added",
+          "implementation_path",
+          "evidence_path",
+          "production_eligible"
+        ],
+        "title": "CatalogueEntryView",
+        "type": "object"
+      },
       "CataloguePatchOperation": {
         "additionalProperties": false,
         "properties": {
@@ -858,6 +1017,60 @@
         "title": "CataloguePatchValue",
         "type": "object"
       },
+      "CatalogueView": {
+        "additionalProperties": false,
+        "properties": {
+          "allowed_plugin_kinds": {
+            "additionalProperties": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "title": "Allowed Plugin Kinds",
+            "type": "object"
+          },
+          "counts_by_catalog_status": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Counts By Catalog Status",
+            "type": "object"
+          },
+          "counts_by_status": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Counts By Status",
+            "type": "object"
+          },
+          "entries": {
+            "items": {
+              "$ref": "#/components/schemas/CatalogueEntryView"
+            },
+            "title": "Entries",
+            "type": "array"
+          },
+          "schema_version": {
+            "title": "Schema Version",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "schema_version",
+          "total",
+          "counts_by_status",
+          "counts_by_catalog_status",
+          "allowed_plugin_kinds",
+          "entries"
+        ],
+        "title": "CatalogueView",
+        "type": "object"
+      },
       "ChunkingPreviewRequest": {
         "additionalProperties": false,
         "properties": {
@@ -956,6 +1169,123 @@
         "title": "CompletedData",
         "type": "object"
       },
+      "CreateTokenRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "actor_id": {
+            "pattern": "^[a-z0-9][a-z0-9._-]{0,127}$",
+            "title": "Actor Id",
+            "type": "string"
+          },
+          "days": {
+            "default": 90,
+            "maximum": 365.0,
+            "minimum": 1.0,
+            "title": "Days",
+            "type": "integer"
+          },
+          "project_ids": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "title": "Project Ids",
+            "type": "array"
+          },
+          "role": {
+            "enum": [
+              "member",
+              "admin"
+            ],
+            "title": "Role",
+            "type": "string"
+          }
+        },
+        "required": [
+          "actor_id",
+          "role",
+          "project_ids"
+        ],
+        "title": "CreateTokenRequest",
+        "type": "object"
+      },
+      "CreatedTokenView": {
+        "additionalProperties": false,
+        "properties": {
+          "actor_id": {
+            "title": "Actor Id",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "created_by": {
+            "title": "Created By",
+            "type": "string"
+          },
+          "expires_at": {
+            "format": "date-time",
+            "title": "Expires At",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "project_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Project Ids",
+            "type": "array"
+          },
+          "public_id": {
+            "title": "Public Id",
+            "type": "string"
+          },
+          "revoked_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revoked At"
+          },
+          "role": {
+            "enum": [
+              "member",
+              "admin"
+            ],
+            "title": "Role",
+            "type": "string"
+          },
+          "token": {
+            "title": "Token",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "public_id",
+          "actor_id",
+          "role",
+          "project_ids",
+          "created_at",
+          "created_by",
+          "expires_at",
+          "revoked_at",
+          "token"
+        ],
+        "title": "CreatedTokenView",
+        "type": "object"
+      },
       "DecisionRequest": {
         "additionalProperties": false,
         "properties": {
@@ -985,6 +1315,53 @@
           "decision"
         ],
         "title": "DecisionRequest",
+        "type": "object"
+      },
+      "DecisionView": {
+        "additionalProperties": false,
+        "properties": {
+          "actor": {
+            "title": "Actor",
+            "type": "string"
+          },
+          "decided_at": {
+            "format": "date-time",
+            "title": "Decided At",
+            "type": "string"
+          },
+          "decision": {
+            "enum": [
+              "accepted",
+              "rejected",
+              "deferred"
+            ],
+            "title": "Decision",
+            "type": "string"
+          },
+          "proposal_id": {
+            "title": "Proposal Id",
+            "type": "string"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          }
+        },
+        "required": [
+          "proposal_id",
+          "decision",
+          "actor",
+          "reason",
+          "decided_at"
+        ],
+        "title": "DecisionView",
         "type": "object"
       },
       "DeltaData": {
@@ -1219,6 +1596,203 @@
           "data"
         ],
         "title": "EvidenceEvent",
+        "type": "object"
+      },
+      "ExperimentDetailView": {
+        "additionalProperties": false,
+        "properties": {
+          "code_version": {
+            "title": "Code Version",
+            "type": "string"
+          },
+          "dataset_id": {
+            "title": "Dataset Id",
+            "type": "string"
+          },
+          "dataset_version": {
+            "title": "Dataset Version",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "recorded_at": {
+            "format": "date-time",
+            "title": "Recorded At",
+            "type": "string"
+          },
+          "recorded_by": {
+            "title": "Recorded By",
+            "type": "string"
+          },
+          "results": {
+            "$ref": "#/components/schemas/JsonValue"
+          },
+          "results_sha256": {
+            "title": "Results Sha256",
+            "type": "string"
+          },
+          "run_id": {
+            "title": "Run Id",
+            "type": "string"
+          },
+          "splits": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Splits",
+            "type": "array"
+          },
+          "techniques": {
+            "items": {
+              "$ref": "#/components/schemas/ExperimentTechniqueView"
+            },
+            "title": "Techniques",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "run_id",
+          "dataset_id",
+          "dataset_version",
+          "code_version",
+          "techniques",
+          "splits",
+          "recorded_by",
+          "results_sha256",
+          "recorded_at",
+          "results"
+        ],
+        "title": "ExperimentDetailView",
+        "type": "object"
+      },
+      "ExperimentListView": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ExperimentSummaryView"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_before": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Before"
+          },
+          "next_before_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Before Id"
+          }
+        },
+        "required": [
+          "items",
+          "next_before",
+          "next_before_id"
+        ],
+        "title": "ExperimentListView",
+        "type": "object"
+      },
+      "ExperimentSummaryView": {
+        "additionalProperties": false,
+        "properties": {
+          "code_version": {
+            "title": "Code Version",
+            "type": "string"
+          },
+          "dataset_id": {
+            "title": "Dataset Id",
+            "type": "string"
+          },
+          "dataset_version": {
+            "title": "Dataset Version",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "recorded_at": {
+            "format": "date-time",
+            "title": "Recorded At",
+            "type": "string"
+          },
+          "recorded_by": {
+            "title": "Recorded By",
+            "type": "string"
+          },
+          "results_sha256": {
+            "title": "Results Sha256",
+            "type": "string"
+          },
+          "run_id": {
+            "title": "Run Id",
+            "type": "string"
+          },
+          "splits": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Splits",
+            "type": "array"
+          },
+          "techniques": {
+            "items": {
+              "$ref": "#/components/schemas/ExperimentTechniqueView"
+            },
+            "title": "Techniques",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "run_id",
+          "dataset_id",
+          "dataset_version",
+          "code_version",
+          "techniques",
+          "splits",
+          "recorded_by",
+          "results_sha256",
+          "recorded_at"
+        ],
+        "title": "ExperimentSummaryView",
+        "type": "object"
+      },
+      "ExperimentTechniqueView": {
+        "additionalProperties": false,
+        "properties": {
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "technique_id": {
+            "title": "Technique Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "label",
+          "technique_id"
+        ],
+        "title": "ExperimentTechniqueView",
         "type": "object"
       },
       "FailedData": {
@@ -1537,6 +2111,51 @@
         "type": "object"
       },
       "JsonValue": {},
+      "MeView": {
+        "additionalProperties": false,
+        "properties": {
+          "actor_id": {
+            "title": "Actor Id",
+            "type": "string"
+          },
+          "mode": {
+            "enum": [
+              "dev",
+              "token",
+              "oidc"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "project_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Project Ids",
+            "type": "array"
+          },
+          "roles": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Roles",
+            "type": "array"
+          },
+          "tenant_id": {
+            "title": "Tenant Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "actor_id",
+          "tenant_id",
+          "project_ids",
+          "mode",
+          "roles"
+        ],
+        "title": "MeView",
+        "type": "object"
+      },
       "PageRegion": {
         "additionalProperties": false,
         "description": "Normalized [0,1] rectangle with top-left origin in the stored upright page view.",
@@ -3653,6 +4272,77 @@
         "title": "TextRange",
         "type": "object"
       },
+      "TokenView": {
+        "additionalProperties": false,
+        "properties": {
+          "actor_id": {
+            "title": "Actor Id",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "created_by": {
+            "title": "Created By",
+            "type": "string"
+          },
+          "expires_at": {
+            "format": "date-time",
+            "title": "Expires At",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "project_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Project Ids",
+            "type": "array"
+          },
+          "public_id": {
+            "title": "Public Id",
+            "type": "string"
+          },
+          "revoked_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revoked At"
+          },
+          "role": {
+            "enum": [
+              "member",
+              "admin"
+            ],
+            "title": "Role",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "public_id",
+          "actor_id",
+          "role",
+          "project_ids",
+          "created_at",
+          "created_by",
+          "expires_at",
+          "revoked_at"
+        ],
+        "title": "TokenView",
+        "type": "object"
+      },
       "ValidationError": {
         "properties": {
           "ctx": {
@@ -4079,6 +4769,121 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/v1/admin/tokens": {
+      "get": {
+        "operationId": "list_tokens_api_v1_admin_tokens_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/TokenView"
+                  },
+                  "title": "Response List Tokens Api V1 Admin Tokens Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Tokens"
+      },
+      "post": {
+        "operationId": "create_token_api_v1_admin_tokens_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateTokenRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreatedTokenView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Token"
+      }
+    },
+    "/api/v1/admin/tokens/{token_id}/revoke": {
+      "post": {
+        "operationId": "revoke_token_api_v1_admin_tokens__token_id__revoke_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "token_id",
+            "required": true,
+            "schema": {
+              "title": "Token Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TokenView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Revoke Token"
+      }
+    },
+    "/api/v1/auth/me": {
+      "get": {
+        "operationId": "get_me_api_v1_auth_me_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MeView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Me"
+      }
+    },
     "/api/v1/documents/{document_id}/versions/{version_id}": {
       "get": {
         "operationId": "get_version_api_v1_documents__document_id__versions__version_id__get",
@@ -4174,6 +4979,92 @@
           }
         },
         "summary": "Resolve Anchors"
+      }
+    },
+    "/api/v1/projects/{project_id}/approval-policy": {
+      "get": {
+        "operationId": "get_approval_policy_api_v1_projects__project_id__approval_policy_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApprovalPolicyView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Approval Policy"
+      },
+      "put": {
+        "operationId": "set_approval_policy_api_v1_projects__project_id__approval_policy_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApprovalPolicyRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApprovalPolicyView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Set Approval Policy"
       }
     },
     "/api/v1/projects/{project_id}/approvals": {
@@ -4309,6 +5200,45 @@
           }
         },
         "summary": "Decide Approval"
+      }
+    },
+    "/api/v1/projects/{project_id}/catalogue/techniques": {
+      "get": {
+        "operationId": "list_catalogue_techniques_api_v1_projects__project_id__catalogue_techniques_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogueView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Catalogue Techniques"
       }
     },
     "/api/v1/projects/{project_id}/chunking:preview": {
@@ -4612,6 +5542,138 @@
           }
         },
         "summary": "Enqueue Extraction"
+      }
+    },
+    "/api/v1/projects/{project_id}/experiments": {
+      "get": {
+        "operationId": "list_experiments_api_v1_projects__project_id__experiments_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "before",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Before"
+            }
+          },
+          {
+            "in": "query",
+            "name": "before_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Before Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExperimentListView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Experiments"
+      }
+    },
+    "/api/v1/projects/{project_id}/experiments/{experiment_id}": {
+      "get": {
+        "operationId": "get_experiment_api_v1_projects__project_id__experiments__experiment_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "experiment_id",
+            "required": true,
+            "schema": {
+              "title": "Experiment Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExperimentDetailView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Experiment"
       }
     },
     "/api/v1/projects/{project_id}/index-versions": {
@@ -5645,6 +6707,52 @@
       }
     },
     "/api/v1/projects/{project_id}/scout/proposals/{proposal_id}/decision": {
+      "get": {
+        "operationId": "get_scout_proposal_decision_api_v1_projects__project_id__scout_proposals__proposal_id__decision_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "proposal_id",
+            "required": true,
+            "schema": {
+              "title": "Proposal Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DecisionView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Scout Proposal Decision"
+      },
       "post": {
         "operationId": "decide_scout_proposal_api_v1_projects__project_id__scout_proposals__proposal_id__decision_post",
         "parameters": [

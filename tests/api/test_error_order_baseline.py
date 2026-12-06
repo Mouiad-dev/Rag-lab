@@ -10,7 +10,7 @@ def _result(response):
 
 
 def test_upload_error_order_without_storage():
-    app = create_app(Settings(database_url=None))
+    app = create_app(Settings(auth_mode="dev", database_url=None))
     with TestClient(app) as client:
         valid = client.post("/api/v1/projects/project/documents", files={"file": ("x.txt", b"hello", "text/plain")})
         other_project = client.post(
@@ -27,7 +27,7 @@ def test_upload_error_order_without_storage():
 
 
 def test_new_version_error_order_without_storage():
-    app = create_app(Settings(database_url=None))
+    app = create_app(Settings(auth_mode="dev", database_url=None))
     with TestClient(app) as client:
         valid = client.post(
             "/api/v1/projects/project/documents/document/versions", files={"file": ("x.txt", b"hello", "text/plain")}
@@ -46,7 +46,7 @@ def test_new_version_error_order_without_storage():
 
 
 def test_get_version_error_order_without_storage():
-    app = create_app(Settings(database_url=None))
+    app = create_app(Settings(auth_mode="dev", database_url=None))
     with TestClient(app) as client:
         valid = client.get("/api/v1/documents/document/versions/version")
         other_tenant = client.get("/api/v1/documents/other-document/versions/version")
@@ -56,7 +56,7 @@ def test_get_version_error_order_without_storage():
 
 
 def test_anchor_resolve_error_order_without_storage():
-    app = create_app(Settings(database_url=None))
+    app = create_app(Settings(auth_mode="dev", database_url=None))
     malformed_body = {"anchors": []}
     with TestClient(app) as client:
         anchor = {
@@ -81,7 +81,7 @@ def test_anchor_resolve_error_order_without_storage():
 
 
 def test_run_error_order_without_storage():
-    app = create_app(Settings(database_url=None))
+    app = create_app(Settings(auth_mode="dev", database_url=None))
     with TestClient(app) as client:
         valid = client.post("/api/v1/projects/project/runs", json={"question": "hello"})
         other_project = client.post("/api/v1/projects/unknown/runs", json={"question": "hello"})

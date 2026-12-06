@@ -48,6 +48,7 @@ from .leakage import (
     raise_on_errors,
 )
 from .metrics import CaseMetrics, EvalHit, GroupSummary, aggregate, case_metrics, summarize_group
+from .records import summarize_results
 from .report import render_markdown
 from .runner import (
     BoundDocument,
@@ -118,6 +119,7 @@ __all__ = [
     "question_tokens",
     "raise_on_errors",
     "render_markdown",
+    "summarize_results",
     "BoundDocument",
     "ResolvedTechnique",
     "RunConfig",

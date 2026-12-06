@@ -254,7 +254,7 @@ def _gated(runner, *, before=()):
 
 
 def _app(hub, runner=None):
-    app = create_app(Settings(environment="test"))
+    app = create_app(Settings(environment="test", auth_mode="dev"))
     app.dependency_overrides[get_run_hub] = lambda: hub
     if runner is not None:
         app.dependency_overrides[get_run_service] = lambda: runner
@@ -648,7 +648,7 @@ def test_ping_comment_keeps_an_idle_stream_alive(monkeypatch):
 
 def test_routes_without_storage_return_503():
     async def main():
-        app = create_app(Settings(environment="test"))
+        app = create_app(Settings(environment="test", auth_mode="dev"))
         replies = [
             await call(app, "POST", START, json_body={"question": "Q", "technique_id": "R01"}),
             await call(app, "GET", f"{RUNS}/{uuid.uuid4()}/events"),

@@ -42,6 +42,8 @@ RUN groupadd --gid 10001 app \
 # Object store root; a named volume mounted here inherits this owner.
 RUN mkdir -p /data/objects && chown 10001:10001 /data/objects
 COPY --from=build --chown=root:root /app/.venv /app/.venv
+# Technique catalogue (read-only data); RAG_FOUNDRY_TECHNIQUES_CATALOGUE points here in compose.
+COPY --chown=root:root config/techniques.json /app/config/techniques.json
 ENV PATH="/app/.venv/bin:$PATH" \
     PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1

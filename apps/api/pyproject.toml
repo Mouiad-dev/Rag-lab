@@ -5,6 +5,8 @@ build-backend = "hatchling.build"
 [project]
 name = "rag-foundry-api"
 version = "0.0.0"
+license = "LicenseRef-PolyForm-Strict-1.0.0"
+license-files = ["LICENSE"]
 requires-python = ">=3.12"
 dependencies = [
     "rag-foundry-core",
@@ -25,9 +27,11 @@ dependencies = [
 
 [project.optional-dependencies]
 rerank = ["rag-foundry-providers[sparse]"]
+oidc = ["pyjwt[crypto]==2.15.1"]
 
 [project.scripts]
 rag-foundry-api = "rag_foundry_api.main:run"
+rag-foundry-auth = "rag_foundry_api.auth_cli:main"
 
 [tool.uv.sources]
 rag-foundry-core = { workspace = true }

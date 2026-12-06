@@ -23,12 +23,14 @@ DOCS = f"/api/v1/projects/{PROJECT}/documents"
 OTHER_PROJECT = "11111111-2222-4333-8444-555555555555"
 
 
-def _client(tmp_path, *, environment="test", **kwargs) -> TestClient:
+def _client(tmp_path, *, environment="test", auth_mode="dev", **kwargs) -> TestClient:
     repo = InMemoryDocumentRepository([LOCAL_DEV_SCOPE])
     service = IntakeService(
         LocalObjectStore(tmp_path / "objects"), InMemoryUnitOfWorkFactory(documents=repo), max_bytes=MAX
     )
-    settings = Settings(environment=environment, max_upload_bytes=MAX, object_store_root=tmp_path / "objects")
+    settings = Settings(
+        environment=environment, auth_mode=auth_mode, max_upload_bytes=MAX, object_store_root=tmp_path / "objects"
+    )
     app = create_app(settings)
     app.dependency_overrides[get_intake_service] = lambda: service
     return TestClient(app, **kwargs)
@@ -158,7 +160,7 @@ def test_early_content_length_413_never_touches_store_or_repo(tmp_path):
         def __getattr__(self, name):
             raise AssertionError(f"touched {name}")
 
-    settings = Settings(environment="test", max_upload_bytes=MAX)
+    settings = Settings(environment="test", auth_mode="dev", max_upload_bytes=MAX)
     app = create_app(settings)
     app.dependency_overrides[get_intake_service] = lambda: Boom()
     c = TestClient(app)
@@ -230,13 +232,18 @@ def test_other_project_is_404_same_as_unknown_document(client):
 
 
 def test_prod_is_401(tmp_path):
-    c = _client(tmp_path, environment="prod")
+    c = _client(tmp_path, environment="prod", auth_mode="tokens")
     assert _assert_envelope(c.post(DOCS, files=_file(b"a")), 401)["code"] == "auth_not_configured"
     _assert_envelope(c.get(f"/api/v1/documents/{uuid.uuid4()}/versions/{uuid.uuid4()}"), 401)
 
 
+def test_prod_with_dev_auth_mode_is_refused():
+    with pytest.raises(ValueError):
+        Settings(environment="prod", auth_mode="dev")
+
+
 def test_no_database_and_no_injection_is_503_and_health_ok():
-    c = TestClient(create_app(Settings(environment="test")))
+    c = TestClient(create_app(Settings(environment="test", auth_mode="dev")))
     error = _assert_envelope(c.post(DOCS, files=_file(b"a")), 503)
     assert error["code"] == "storage_unavailable" and error["retryable"] is True
     _assert_envelope(c.get(f"/api/v1/documents/{uuid.uuid4()}/versions/{uuid.uuid4()}"), 503)
@@ -244,7 +251,7 @@ def test_no_database_and_no_injection_is_503_and_health_ok():
 
 
 def test_unknown_project_and_malformed_body_without_storage_keep_order():
-    client = TestClient(create_app(Settings(environment="test", database_url=None)))
+    client = TestClient(create_app(Settings(environment="test", auth_mode="dev", database_url=None)))
     unknown = client.post("/api/v1/projects/unknown/documents", files=_file(b"x"))
     malformed = client.post(DOCS, data="broken", headers={"content-type": "multipart/form-data; boundary=bad"})
     unknown_version = client.post("/api/v1/projects/unknown/documents/document/versions", files=_file(b"x"))
@@ -272,7 +279,11 @@ def test_end_to_end_with_sql_repository(tmp_path):
     assert _URL
     run_migrations(SecretStr(_URL), "upgrade", "head")
     settings = Settings(
-        environment="test", database_url=SecretStr(_URL), object_store_root=tmp_path / "objects", max_upload_bytes=MAX
+        environment="test",
+        auth_mode="dev",
+        database_url=SecretStr(_URL),
+        object_store_root=tmp_path / "objects",
+        max_upload_bytes=MAX,
     )
     backend_options = {"loop_factory": asyncio.SelectorEventLoop} if sys.platform == "win32" else {}
     unique = uuid.uuid4().hex.encode()

@@ -28,3 +28,5 @@ cd apps/web && npm run dev
 ```
 
 The header shows "API ok vX" when `/health` answers. Set `VITE_API_BASE_URL` (non-secret) if the API is not on the same origin as the dev server.
+
+The API requires a token by default: paste an API token (created with the bootstrap CLI or the admin token API) into the sign-in dialog; it is kept in memory and `sessionStorage` only. Alternatively run the API in explicit dev mode on loopback (`RAG_FOUNDRY_AUTH_MODE=dev`); the UI then shows a dev banner.

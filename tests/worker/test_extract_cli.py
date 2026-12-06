@@ -23,6 +23,7 @@ def _clean_env(monkeypatch):
 
 def test_prod_is_refused_without_touching_the_database(monkeypatch, capsys):
     monkeypatch.setenv("RAG_FOUNDRY_ENVIRONMENT", "prod")
+    monkeypatch.setenv("RAG_FOUNDRY_AUTH_MODE", "tokens")
     monkeypatch.setenv("RAG_FOUNDRY_DATABASE_URL", DB_URL)
 
     def boom(*_args):  # the database must not be reached in prod

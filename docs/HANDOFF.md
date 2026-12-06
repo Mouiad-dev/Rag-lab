@@ -41,6 +41,6 @@ Next steps for R05: run the reviewer subagent on the spec + diff; run `-m db` (b
 
 ## Waiting for the owner
 
-- From earlier phases: P3.7 live answer run, P4.4 live model-chunker smoke test, P2.5 live Anthropic run, P3.1 full stack rebuild check, a push to see CI, native-speaker review of the Arabic fixtures, revoking the Anthropic key from the P2.3 run, the license decision (ADR-0004).
+- From earlier phases: P3.7 live answer run, P4.4 live model-chunker smoke test, P2.5 live Anthropic run, P3.1 full stack rebuild check, a push to see CI, native-speaker review of the Arabic fixtures, revoking the Anthropic key from the P2.3 run, fill the LICENSE Required Notice owner name.
 - A folder Codex left with locked permissions was moved out of the repo; the owner should delete it: `C:\Users\mouia\AppData\Local\Temp\claude\C--Users-mouia--claude-spares-spare-O9DxMZ\d4832678-d2e3-4144-b1f4-5afa2adebbef\scratchpad\codex-locked-tmp`.
 - Unmerged branch `claude/lucid-spence-b1c98c` (an older teammate's P4.5) is superseded: its useful parts were ported (P4.5-05..07). It can be deleted with the owner's OK.

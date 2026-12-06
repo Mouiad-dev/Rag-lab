@@ -232,3 +232,15 @@ async def open_container(
         )
     finally:
         await database.dispose()
+
+
+@asynccontextmanager
+async def open_uow_factory(settings: Settings) -> AsyncIterator[UnitOfWorkFactory]:
+    """A bare unit-of-work factory for CLIs (no stores, no providers). Needs a configured database."""
+    from rag_foundry_storage.sql.database import create_database
+
+    database = create_database(settings.database_url)
+    try:
+        yield database.uow
+    finally:
+        await database.dispose()

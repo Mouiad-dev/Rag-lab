@@ -2,6 +2,95 @@
 
 Status: plugin system v1 (P7.1). The mechanism is tested; no third-party plugin is wired into the API or worker yet. The sample plugin `examples/plugins/rag_foundry_sample_plugin` is a simulation of C11, not an implementation.
 
+## Who this is for
+
+This guide is for contributors who send changes to this repository as pull requests, and for users who hold the owner's written permission. RAG Foundry is source-available under PolyForm Strict 1.0.0, so writing, using or distributing third-party plugins needs that permission.
+
+## Add your first plugin
+
+Follow these steps to add a plugin that implements an existing catalogue ID. A test (`tests/techniques/test_plugin_guide.py`) builds a throwaway plugin from the three marked blocks below and checks that discovery finds it.
+
+1. Copy the sample layout. Start from `examples/plugins/rag_foundry_sample_plugin`: a `pyproject.toml` and `src/<package>/__init__.py`. Use a new package name; the example below uses `my_first_plugin`. Keep the copy outside the repository unless your pull request adds it on purpose.
+2. Pick a catalogue ID from `config/techniques.json`. Plugins implement an existing ID only; experimental local IDs are not supported yet ([ADR-0002](../decisions/ADR-0002-technique-plugin-system.md)). The example uses `C11` and the `chunker` kind.
+3. Write the plugin class. It carries a `PluginManifest` and a strict config model (`extra="forbid"`). Keep `fidelity` honest: this one is a `simulation`.
+
+<!-- guide-test:plugin -->
+```python
+from __future__ import annotations
+
+from typing import ClassVar
+
+from pydantic import BaseModel, ConfigDict, Field
+from rag_foundry_techniques import (
+    ChunkInput,
+    ChunkSpan,
+    Fidelity,
+    PluginKind,
+    PluginManifest,
+)
+
+
+class MyConfig(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    max_pages: int = Field(1, ge=1)
+
+
+class MyChunker:
+    manifest: ClassVar[PluginManifest] = PluginManifest(
+        technique_id="C11",
+        kind=PluginKind.CHUNKER,
+        version="0.1.0",
+        fidelity=Fidelity.SIMULATION,
+        config_model=MyConfig,
+    )
+
+    def __init__(self, config: MyConfig) -> None:
+        self.config = config
+
+    def chunk(self, doc: ChunkInput) -> tuple[ChunkSpan, ...]:
+        pages = [b for b in doc.blocks if b.kind == "page"]
+        step = self.config.max_pages
+        return tuple(
+            ChunkSpan(start=g[0].start, end=g[-1].end, split_level=0)
+            for g in (pages[i : i + step] for i in range(0, len(pages), step))
+        )
+```
+
+4. Declare the entry point. The entry-point name must equal the catalogue ID.
+
+<!-- guide-test:pyproject -->
+```toml
+[project]
+name = "my-first-plugin"
+version = "0.1.0"
+requires-python = ">=3.12"
+dependencies = ["rag-foundry-techniques"]
+
+[project.entry-points."rag_foundry.techniques"]
+C11 = "my_first_plugin:MyChunker"
+```
+
+5. Install it into the workspace venv: `uv pip install -e <path-to-your-plugin>`. Add a build backend table to your `pyproject.toml` as the sample does (hatchling). The plugin stays outside the uv workspace.
+6. Verify with the discovery command. Run it from the repository root.
+
+<!-- guide-test:verify -->
+```python
+from pathlib import Path
+
+from rag_foundry_techniques import TechniqueRegistry, discover_plugins, load_catalogue
+
+registry = TechniqueRegistry(load_catalogue(Path("config/techniques.json")))
+report = discover_plugins(registry)
+print([r.technique_id for r in report])
+```
+
+   If the sample plugin is also installed, both claim `C11` and discovery fails with a duplicate error. Uninstall one of them.
+7. Write a test. Run `check_plugin_contract` and, for chunkers, `check_chunker_run` (see section 4). Copy `tests/techniques/test_sample_plugin.py` for an offline pattern that needs no pip install.
+8. Open a pull request. Describe the plugin, its fidelity and the test evidence. Do not edit `config/techniques.json`; catalogue changes need a human decision.
+
+## Reference
+
 Read [ADR-0002](../decisions/ADR-0002-technique-plugin-system.md) first. Plugins are trusted, in-process Python code. Never load untrusted or model-generated code as a plugin. Untrusted code runs only in the sandbox, which is a separate mechanism.
 
 ## 1. Packaging: the entry point

@@ -102,11 +102,12 @@ This extends the code-execution sandbox in [PROJECT_ARCH.md §12](../architectur
 | P9.4 | Assistant and tasks | Streaming chat with citations (SSE), task view with approvals and cancel | SSE replay after reconnect; citation click opens source | Sonnet |
 | P9.5 | Experiments, catalogue, Scout | Experiment dashboard, technique catalogue browser, Scout review/approve screen | Approving a proposal changes its status and records the reviewer | Sonnet |
 
-## Phase 10: Open-source release hardening (old M9)
+## Phase 10: Release hardening (source-available, old M9)
 
 | Step | Goal | Deliverable | Done when | Implementer |
 |---|---|---|---|---|
 | P10.1 | Security pass | Tenant isolation tests, per-run sandbox isolation tests (host, cross-run, secrets, persistence), prompt-injection fixtures, secret scanning, dependency audit | No high findings open; security tests fail the build independently | Sonnet |
+| P10.1b | Real authentication and requester != approver | Auth on by default: DB-backed bearer API tokens (digest only) with admin API and bootstrap CLI, optional OIDC adapter, failed-auth rate limiting, explicit dev mode (refused in prod), requester != approver with an audited per-project override, web token sign-in, ADR-0030 | Without a valid credential every route except /health returns 401 with WWW-Authenticate; a token for project A gets the same 404 for project B as for an unknown project; a revoked token fails on the next request; repeated failures return 429 with Retry-After; a requester gets 409 approval_self_decision unless the project policy allows it, and self-decisions are flagged | Sonnet |
 | P10.2 | One-command install | Compose quickstart with Ollama, zero paid keys; clean-machine smoke test in CI | New user reaches a cited answer following README only | Sonnet |
 | P10.3 | Documentation | User guide, provider guide, plugin authoring guide, technique lesson index | Docs link check passes; a contributor adds a sample plugin from the guide | Sonnet |
 | P10.4 | Release engineering | Versioning, CHANGELOG, release workflow, container images, SBOM, license applied per ADR-0004 | Tagged pre-release builds images reproducibly | Haiku |
@@ -122,4 +123,4 @@ This extends the code-execution sandbox in [PROJECT_ARCH.md §12](../architectur
 | M3 | P5 | M8 | P8.4, P7.4 (R49–R51) |
 | M4 | P6 | M9 | P10 |
 
-New work without an old milestone: P2 (providers), P7.1 (plugin system v1), P8.5 (Tech Scout), P9 (UI as its own phase), P10.1–P10.4 (open-source release).
+New work without an old milestone: P2 (providers), P7.1 (plugin system v1), P8.5 (Tech Scout), P9 (UI as its own phase), P10.1–P10.4 (source-available release).

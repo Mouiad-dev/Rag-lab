@@ -348,7 +348,7 @@ class RunEventError(IntakeError):
 class ApprovalError(IntakeError):
     """Content-free approval request errors."""
 
-    CODES = ("approval_not_pending", "approval_expired", "approval_args_changed")
+    CODES = ("approval_not_pending", "approval_expired", "approval_args_changed", "approval_self_decision")
 
     def __init__(self, code: str) -> None:
         if code not in self.CODES:
@@ -386,4 +386,15 @@ class WorkflowError(IntakeError):
     def __init__(self, code: str) -> None:
         if code not in self.CODES:
             raise ValueError("unknown workflow error code")
+        super().__init__(code, code)
+
+
+class ExperimentError(IntakeError):
+    """Content-free experiment run record errors."""
+
+    CODES = ("experiment_results_too_large",)
+
+    def __init__(self, code: str) -> None:
+        if code not in self.CODES:
+            raise ValueError("unknown experiment error code")
         super().__init__(code, code)

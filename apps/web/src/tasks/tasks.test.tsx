@@ -253,7 +253,8 @@ test("empty states and the honest approver note", async () => {
   expect(await screen.findByText(en["tasks.jobs.empty"])).toBeInTheDocument();
   expect(await screen.findByText(en["tasks.approvals.empty"])).toBeInTheDocument();
   expect(screen.getByText(en["tasks.approvals.note"])).toBeInTheDocument();
-  expect(en["tasks.approvals.note"]).toContain("P10.1");
+  expect(en["tasks.approvals.note"]).toContain("cannot approve their own request");
+  expect(ar["tasks.approvals.note"]).toMatch(/[\u0600-\u06ff]/);
 });
 
 test("503 engine_unavailable shows job engine unavailable", async () => {

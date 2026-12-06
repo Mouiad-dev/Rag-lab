@@ -147,6 +147,30 @@ def test_limits_and_timeout(tmp_path):
     assert labelled_containers("live-lim") == []
 
 
+def test_no_persistence_between_runs(tmp_path):
+    sb = make(tmp_path)
+    spec = SandboxSpec(wall_s=20, declared_outputs=("result.txt",))
+    write = py(
+        "import os;open('/tmp/p.txt','w').write('x');open('/out/result.txt','w').write('x');"
+        "print(os.path.exists('/tmp/p.txt'), os.path.exists('/out/result.txt'))"
+    )
+    probe = py(
+        "import os;print(os.path.exists('/tmp/p.txt'), os.path.exists('/out/result.txt'), sorted(os.listdir('/in')))"
+    )
+
+    async def go():
+        async with sandbox_run(sb, "live-persist", SCOPE, spec) as first:
+            r1 = await sb.execute(first, write)
+        async with sandbox_run(sb, "live-persist", SCOPE, spec) as second:
+            return r1, await sb.execute(second, probe)
+
+    r1, res = run(go())
+    assert r1.exit_code == 0 and r1.killed == "none"
+    assert r1.stdout.strip() == b"True True"
+    assert res.stdout.strip() == b"False False []"
+    assert labelled_containers("live-persist") == []
+
+
 @pytest.mark.skipif(
     sys.platform == "win32", reason="bind mounts on Docker Desktop for Windows may not preserve symlinks"
 )

@@ -71,12 +71,22 @@ class InMemoryApprovalRequestRepository:
         return max(rows, key=lambda row: (row.requested_at, row.id), default=None)
 
     async def decide(
-        self, scope: Scope, approval_id: str, *, approve: bool, args_sha256: str, actor: str, now: datetime
+        self,
+        scope: Scope,
+        approval_id: str,
+        *,
+        approve: bool,
+        args_sha256: str,
+        actor: str,
+        now: datetime,
+        allow_self_decision: bool = False,
     ) -> ApprovalRequest:
         require_utc(now)
         row = self._find(scope, approval_id)
         if row.status != "pending":
             raise ApprovalError("approval_not_pending")
+        if actor == row.call_actor and not allow_self_decision:
+            raise ApprovalError("approval_self_decision")
         if now >= row.expires_at:
             raise ApprovalError("approval_expired")  # no write: the stored row stays pending
         if args_sha256 != row.args_sha256:
@@ -256,7 +266,31 @@ async def check_approval_list_and_find_latest(factory: ApprovalRepoFactory) -> N
     assert none_args is None and none_source is None
 
 
+async def check_approval_requester_not_approver(factory: ApprovalRepoFactory) -> None:
+    repo = await factory()
+    scope = make_scope()
+    row = await repo.create(make_request(scope, call_actor="alice"))
+    for approve in (True, False):
+        code = await _code(repo.decide(scope, row.id, approve=approve, args_sha256=HASH_A, actor="alice", now=NOW))
+        assert code == "approval_self_decision"
+    stored = await repo.get(scope, row.id)
+    assert (stored.status, stored.decided_by, stored.decided_at) == ("pending", None, None)
+    allowed = await repo.decide(
+        scope, row.id, approve=True, args_sha256=HASH_A, actor="alice", now=NOW, allow_self_decision=True
+    )
+    assert (allowed.status, allowed.decided_by) == ("approved", "alice")
+    other = await repo.create(make_request(scope, call_actor="alice"))
+    for flag in (False, True):
+        fresh = await repo.create(make_request(scope, call_actor="alice"))
+        done = await repo.decide(
+            scope, fresh.id, approve=False, args_sha256=HASH_A, actor="bob", now=NOW, allow_self_decision=flag
+        )
+        assert (done.status, done.decided_by) == ("rejected", "bob")
+    assert (await repo.get(scope, other.id)).status == "pending"
+
+
 APPROVAL_REPOSITORY_CHECKS = (
+    check_approval_requester_not_approver,
     check_approval_scope_isolation,
     check_approval_decisions,
     check_approval_expiry_and_hash,

@@ -4,6 +4,58 @@
  */
 
 export interface paths {
+    "/api/v1/admin/tokens": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Tokens */
+        get: operations["list_tokens_api_v1_admin_tokens_get"];
+        put?: never;
+        /** Create Token */
+        post: operations["create_token_api_v1_admin_tokens_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/tokens/{token_id}/revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Revoke Token */
+        post: operations["revoke_token_api_v1_admin_tokens__token_id__revoke_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Me */
+        get: operations["get_me_api_v1_auth_me_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/documents/{document_id}/versions/{version_id}": {
         parameters: {
             query?: never;
@@ -38,6 +90,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{project_id}/approval-policy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Approval Policy */
+        get: operations["get_approval_policy_api_v1_projects__project_id__approval_policy_get"];
+        /** Set Approval Policy */
+        put: operations["set_approval_policy_api_v1_projects__project_id__approval_policy_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project_id}/approvals": {
         parameters: {
             query?: never;
@@ -66,6 +136,23 @@ export interface paths {
         put?: never;
         /** Decide Approval */
         post: operations["decide_approval_api_v1_projects__project_id__approvals__approval_id__decision_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/catalogue/techniques": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Catalogue Techniques */
+        get: operations["list_catalogue_techniques_api_v1_projects__project_id__catalogue_techniques_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -136,6 +223,40 @@ export interface paths {
         put?: never;
         /** Enqueue Extraction */
         post: operations["enqueue_extraction_api_v1_projects__project_id__documents__document_id__versions__version_id__extractions_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/experiments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Experiments */
+        get: operations["list_experiments_api_v1_projects__project_id__experiments_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/experiments/{experiment_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Experiment */
+        get: operations["get_experiment_api_v1_projects__project_id__experiments__experiment_id__get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -418,7 +539,8 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /** Get Scout Proposal Decision */
+        get: operations["get_scout_proposal_decision_api_v1_projects__project_id__scout_proposals__proposal_id__decision_get"];
         put?: never;
         /** Decide Scout Proposal */
         post: operations["decide_scout_proposal_api_v1_projects__project_id__scout_proposals__proposal_id__decision_post"];
@@ -660,6 +782,16 @@ export interface components {
              */
             decision: "approve" | "reject";
         };
+        /** ApprovalPolicyRequest */
+        ApprovalPolicyRequest: {
+            /** Allow Self Approval */
+            allow_self_approval: boolean;
+        };
+        /** ApprovalPolicyView */
+        ApprovalPolicyView: {
+            /** Allow Self Approval */
+            allow_self_approval: boolean;
+        };
         /** ApprovalRequiredEvent */
         ApprovalRequiredEvent: {
             /**
@@ -709,6 +841,8 @@ export interface components {
             requested_at: string;
             /** Run Id */
             run_id: string | null;
+            /** Self Decided */
+            self_decided: boolean;
             /** Source Id */
             source_id: string;
             /**
@@ -780,6 +914,45 @@ export interface components {
             /** Vision */
             vision?: boolean | null;
         };
+        /** CatalogueEntryView */
+        CatalogueEntryView: {
+            /** Acceptance */
+            acceptance: string;
+            /** Catalog Status */
+            catalog_status: string;
+            /** Category */
+            category: string;
+            /** Date Added */
+            date_added: string;
+            /** Design Reference */
+            design_reference?: string | null;
+            /** Evidence Path */
+            evidence_path: string | null;
+            /** Family */
+            family: string;
+            /** Id */
+            id: string;
+            /** Implementation Path */
+            implementation_path: string | null;
+            /** Legacy Milestone */
+            legacy_milestone: string;
+            /** Mechanism */
+            mechanism: string;
+            /** Name */
+            name: string;
+            /** Phase */
+            phase: number;
+            /** Primary Source */
+            primary_source: string | null;
+            /** Production Eligible */
+            production_eligible: boolean;
+            /** Requirements Note */
+            requirements_note: string;
+            /** Roadmap Step */
+            roadmap_step: string;
+            /** Status */
+            status: string;
+        };
         /** CataloguePatchOperation */
         CataloguePatchOperation: {
             /**
@@ -833,6 +1006,27 @@ export interface components {
             /** Status */
             status: string;
         };
+        /** CatalogueView */
+        CatalogueView: {
+            /** Allowed Plugin Kinds */
+            allowed_plugin_kinds: {
+                [key: string]: string[];
+            };
+            /** Counts By Catalog Status */
+            counts_by_catalog_status: {
+                [key: string]: number;
+            };
+            /** Counts By Status */
+            counts_by_status: {
+                [key: string]: number;
+            };
+            /** Entries */
+            entries: components["schemas"]["CatalogueEntryView"][];
+            /** Schema Version */
+            schema_version: number;
+            /** Total */
+            total: number;
+        };
         /** ChunkingPreviewRequest */
         ChunkingPreviewRequest: {
             /** Strategies */
@@ -863,6 +1057,55 @@ export interface components {
         CompletedData: {
             response: components["schemas"]["RunResponse"];
         };
+        /** CreateTokenRequest */
+        CreateTokenRequest: {
+            /** Actor Id */
+            actor_id: string;
+            /**
+             * Days
+             * @default 90
+             */
+            days: number;
+            /** Project Ids */
+            project_ids: string[];
+            /**
+             * Role
+             * @enum {string}
+             */
+            role: "member" | "admin";
+        };
+        /** CreatedTokenView */
+        CreatedTokenView: {
+            /** Actor Id */
+            actor_id: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Created By */
+            created_by: string;
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            /** Id */
+            id: string;
+            /** Project Ids */
+            project_ids: string[];
+            /** Public Id */
+            public_id: string;
+            /** Revoked At */
+            revoked_at: string | null;
+            /**
+             * Role
+             * @enum {string}
+             */
+            role: "member" | "admin";
+            /** Token */
+            token: string;
+        };
         /** DecisionRequest */
         DecisionRequest: {
             /**
@@ -872,6 +1115,25 @@ export interface components {
             decision: "accept" | "reject" | "defer";
             /** Reason */
             reason?: string | null;
+        };
+        /** DecisionView */
+        DecisionView: {
+            /** Actor */
+            actor: string;
+            /**
+             * Decided At
+             * Format: date-time
+             */
+            decided_at: string;
+            /**
+             * Decision
+             * @enum {string}
+             */
+            decision: "accepted" | "rejected" | "deferred";
+            /** Proposal Id */
+            proposal_id: string;
+            /** Reason */
+            reason: string | null;
         };
         /** DeltaData */
         DeltaData: {
@@ -966,6 +1228,75 @@ export interface components {
              * @enum {string}
              */
             type: "evidence";
+        };
+        /** ExperimentDetailView */
+        ExperimentDetailView: {
+            /** Code Version */
+            code_version: string;
+            /** Dataset Id */
+            dataset_id: string;
+            /** Dataset Version */
+            dataset_version: string;
+            /** Id */
+            id: string;
+            /**
+             * Recorded At
+             * Format: date-time
+             */
+            recorded_at: string;
+            /** Recorded By */
+            recorded_by: string;
+            results: components["schemas"]["JsonValue"];
+            /** Results Sha256 */
+            results_sha256: string;
+            /** Run Id */
+            run_id: string;
+            /** Splits */
+            splits: string[];
+            /** Techniques */
+            techniques: components["schemas"]["ExperimentTechniqueView"][];
+        };
+        /** ExperimentListView */
+        ExperimentListView: {
+            /** Items */
+            items: components["schemas"]["ExperimentSummaryView"][];
+            /** Next Before */
+            next_before: string | null;
+            /** Next Before Id */
+            next_before_id: string | null;
+        };
+        /** ExperimentSummaryView */
+        ExperimentSummaryView: {
+            /** Code Version */
+            code_version: string;
+            /** Dataset Id */
+            dataset_id: string;
+            /** Dataset Version */
+            dataset_version: string;
+            /** Id */
+            id: string;
+            /**
+             * Recorded At
+             * Format: date-time
+             */
+            recorded_at: string;
+            /** Recorded By */
+            recorded_by: string;
+            /** Results Sha256 */
+            results_sha256: string;
+            /** Run Id */
+            run_id: string;
+            /** Splits */
+            splits: string[];
+            /** Techniques */
+            techniques: components["schemas"]["ExperimentTechniqueView"][];
+        };
+        /** ExperimentTechniqueView */
+        ExperimentTechniqueView: {
+            /** Label */
+            label: string;
+            /** Technique Id */
+            technique_id: string;
         };
         /** FailedData */
         FailedData: {
@@ -1096,6 +1427,22 @@ export interface components {
             updated_at: string;
         };
         JsonValue: unknown;
+        /** MeView */
+        MeView: {
+            /** Actor Id */
+            actor_id: string;
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "dev" | "token" | "oidc";
+            /** Project Ids */
+            project_ids: string[];
+            /** Roles */
+            roles: string[];
+            /** Tenant Id */
+            tenant_id: string;
+        };
         /**
          * PageRegion
          * @description Normalized [0,1] rectangle with top-left origin in the stored upright page view.
@@ -1911,6 +2258,36 @@ export interface components {
             /** Start */
             start: number;
         };
+        /** TokenView */
+        TokenView: {
+            /** Actor Id */
+            actor_id: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Created By */
+            created_by: string;
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            /** Id */
+            id: string;
+            /** Project Ids */
+            project_ids: string[];
+            /** Public Id */
+            public_id: string;
+            /** Revoked At */
+            revoked_at: string | null;
+            /**
+             * Role
+             * @enum {string}
+             */
+            role: "member" | "admin";
+        };
         /** ValidationError */
         ValidationError: {
             /** Context */
@@ -2075,6 +2452,110 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    list_tokens_api_v1_admin_tokens_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TokenView"][];
+                };
+            };
+        };
+    };
+    create_token_api_v1_admin_tokens_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateTokenRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreatedTokenView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    revoke_token_api_v1_admin_tokens__token_id__revoke_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TokenView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_me_api_v1_auth_me_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MeView"];
+                };
+            };
+        };
+    };
     get_version_api_v1_documents__document_id__versions__version_id__get: {
         parameters: {
             query?: never;
@@ -2129,6 +2610,72 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AnchorResolveResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_approval_policy_api_v1_projects__project_id__approval_policy_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalPolicyView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_approval_policy_api_v1_projects__project_id__approval_policy_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApprovalPolicyRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalPolicyView"];
                 };
             };
             /** @description Validation Error */
@@ -2199,6 +2746,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApprovalView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_catalogue_techniques_api_v1_projects__project_id__catalogue_techniques_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogueView"];
                 };
             };
             /** @description Validation Error */
@@ -2396,6 +2974,73 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["JobAccepted"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_experiments_api_v1_projects__project_id__experiments_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+                before?: string | null;
+                before_id?: string | null;
+            };
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExperimentListView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_experiment_api_v1_projects__project_id__experiments__experiment_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                experiment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExperimentDetailView"];
                 };
             };
             /** @description Validation Error */
@@ -3003,6 +3648,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CataloguePatchOperation"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_scout_proposal_decision_api_v1_projects__project_id__scout_proposals__proposal_id__decision_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                proposal_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DecisionView"];
                 };
             };
             /** @description Validation Error */

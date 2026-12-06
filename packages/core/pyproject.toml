@@ -5,6 +5,8 @@ build-backend = "hatchling.build"
 [project]
 name = "rag-foundry-core"
 version = "0.0.0"
+license = "LicenseRef-PolyForm-Strict-1.0.0"
+license-files = ["LICENSE"]
 requires-python = ">=3.12"
 dependencies = [
     "pydantic>=2.14.2",

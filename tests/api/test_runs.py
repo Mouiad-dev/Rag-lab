@@ -70,7 +70,7 @@ class StubRunner:
 
 
 def _client(runner=None, settings=None):
-    app = create_app(settings or Settings(environment="test"))
+    app = create_app(settings or Settings(environment="test", auth_mode="dev"))
     if runner is not None:
         app.dependency_overrides[get_run_service] = lambda: runner
     return TestClient(app)
@@ -188,7 +188,7 @@ def test_long_question_validation_maps_to_422():
 
 
 def test_prod_authentication_maps_to_401():
-    response = _post(_client(StubRunner(), Settings(environment="prod")))
+    response = _post(_client(StubRunner(), Settings(environment="prod", auth_mode="tokens")))
     assert response.status_code == 401
 
 
@@ -201,8 +201,8 @@ def test_unknown_project_and_malformed_body_without_storage_keep_order():
 
 
 def test_overridden_settings_dependency_changes_auth():
-    app = create_app(Settings(environment="test"))
-    app.dependency_overrides[get_settings] = lambda: Settings(environment="prod")
+    app = create_app(Settings(environment="test", auth_mode="dev"))
+    app.dependency_overrides[get_settings] = lambda: Settings(environment="prod", auth_mode="tokens")
     response = TestClient(app).post(URL, json={"question": "Q"})
     assert response.status_code == 401
 
@@ -218,7 +218,11 @@ def test_lifespan_disposes_database_once(monkeypatch):
 
     monkeypatch.setattr(Database, "dispose", dispose)
     app = create_app(
-        Settings(environment="prod", database_url=SecretStr("postgresql+psycopg://user:pass@localhost/db"))
+        Settings(
+            environment="prod",
+            auth_mode="tokens",
+            database_url=SecretStr("postgresql+psycopg://user:pass@localhost/db"),
+        )
     )
     with TestClient(app):
         assert disposed == []
@@ -234,7 +238,7 @@ def test_invalid_runtime_settings_file_fails_app_creation(tmp_path):
     config = tmp_path / "runtime.json"
     config.write_text("{", encoding="utf-8")
     with pytest.raises(SettingsError, match="invalid_file"):
-        create_app(Settings(environment="test", runtime_config_path=config))
+        create_app(Settings(environment="test", auth_mode="dev", runtime_config_path=config))
 
 
 class BadSettingsRepository:

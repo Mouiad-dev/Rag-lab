@@ -1,0 +1,9 @@
+.table-scroll {
+  max-inline-size: 100%;
+  overflow-x: auto;
+}
+
+.table-scroll:focus-visible {
+  outline: 3px solid #1a56db;
+  outline-offset: 2px;
+}

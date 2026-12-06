@@ -3,7 +3,7 @@
 Short version of [PROJECT_ARCH.md](PROJECT_ARCH.md) for agents and new contributors. Open the full document only at a section a task spec cites (§N).
 
 ## What it is
-- Open-source lab and document/data workspace for retrieval and knowledge techniques: RAG, GraphRAG/knowledge graphs, CAG/KAG, caching, agentic workflows, and future techniques.
+- Source-available lab and document/data workspace for retrieval and knowledge techniques: RAG, GraphRAG/knowledge graphs, CAG/KAG, caching, agentic workflows, and future techniques.
 - Users ingest documents, compare techniques on their own data, inspect every intermediate output, and ask cited questions.
 - Bilingual Arabic (RTL) / English (LTR) product. Repo docs and code in English.
 - Provider-agnostic: any chat/embedding/reranker provider; zero-key local install with Ollama.
@@ -26,7 +26,7 @@ Start as one deployable API plus one worker. No microservices until a measured n
 | Models | Own ports in `packages/providers`; LiteLLM-backed default adapter; native adapters allowed; capability flags; per-stage model profiles; secrets only from env | [ADR-0001](../decisions/ADR-0001-provider-agnostic-layer.md) |
 | Techniques | Plugins keyed by catalogue ID, typed config, explicit `unavailable` errors, entry-point discovery for third parties | [ADR-0002](../decisions/ADR-0002-technique-plugin-system.md) |
 | Tech Scout | Weekly worker job, default Claude Opus 5.5, cost cap, dedup, cited report, `proposed` entries only; human approves | [ADR-0003](../decisions/ADR-0003-in-app-tech-scout.md) |
-| License | Proposed Apache-2.0 vs current MIT; maintainer decides | [ADR-0004](../decisions/ADR-0004-open-source-license.md) |
+| License | PolyForm Strict 1.0.0 (current, interim; source-available, use needs owner permission) | [ADR-0004](../decisions/ADR-0004-open-source-license.md) |
 | Backend | FastAPI, Pydantic, SQLAlchemy 2 async + Alembic, PostgreSQL + pgvector | §3 |
 | Workflows | LangGraph for bounded AI workflows; Deep Agents only where file/tool planning helps | §11 |
 | Jobs | Pluggable: PostgreSQL queue + scheduler (default) or Temporal (ADR-0005) | §3, §11 |
@@ -36,6 +36,7 @@ Start as one deployable API plus one worker. No microservices until a measured n
 | Isolation | Generated code only in a sandbox service, never in the API process | §12 |
 | Independence | RAG Foundry builds, starts and tests without consumers; integration only via versioned contracts, `/api/v1` and source bundles | [ADR-0008](../decisions/ADR-0008-independent-product-and-consumers.md) |
 | Persistence layering | Engine per process, Unit of Work per business operation, session-bound repositories | [ADR-0015](../decisions/ADR-0015-layering-unit-of-work.md) |
+| Auth | Bearer API tokens in Postgres (digest only), optional OIDC, dev mode explicit and never in prod, approver != requester by default | [ADR-0030](../decisions/ADR-0030-authentication-and-approver-separation.md) |
 
 ## Core contracts
 - **Provenance.** Immutable document versions → extraction views → **source anchors** (Unicode code-point offsets, page geometry with stated precision). Anchors survive rechunking; chunk IDs do not. §6, [SOURCE_ANCHORS_AND_MEDIA.md](SOURCE_ANCHORS_AND_MEDIA.md).

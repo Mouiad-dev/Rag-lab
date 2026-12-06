@@ -14,7 +14,7 @@ Each decision: owner, accepted 2026-12-04.
 - **D3** SSE uses `fastapi.sse` (present in FastAPI 0.162.0). `id` is the event `seq`, `event` is the type, `data` is JSON. A ping is sent every 15 s. Resume uses `Last-Event-ID` or `?after=`. The web client is fetch-based. No new dependency.
 - **D4** Migration 0019 adds `run_events` (all events except `answer_delta`; never the question). `answer_delta` events consume `seq` values but are not persisted, so a replay has seq gaps and no draft text and `approval_requests`. An event over 256 KiB is replaced by `run_failed{event_too_large}`. Retention and purge: open item.
 - **D5** Deltas are nonce-filtered draft text, shown as "checking citations". `run_completed` is authoritative. An abstention removes the draft.
-- **D6** An approval request binds source, tool, canonical args hash, call actor, scope, expiry (default 15 min) and an optional origin `run_id`. Expiry is computed on read and never written by a failing decide. An approval is reusable until expiry for the identical binding; changed args need a new request. A rejected (denied or expired-and-denied) binding stays rejected: a new request needs changed arguments. Requester != approver is NOT enforced: there is one dev actor, `local-dev`, until P10.1. Open item.
+- **D6** An approval request binds source, tool, canonical args hash, call actor, scope, expiry (default 15 min) and an optional origin `run_id`. Expiry is computed on read and never written by a failing decide. An approval is reusable until expiry for the identical binding; changed args need a new request. A rejected (denied or expired-and-denied) binding stays rejected: a new request needs changed arguments. Enforced by ADR-0030 D5 (refused unless the project policy allows it; self-decisions flagged).
 - **D7** Cancel is idempotent for runs and jobs.
 - **D8** Tool flows: `ApprovingToolSource` wraps any `ToolSource` (local, MCP). A write tool without a valid approval creates or reuses a request and fails explicitly with `approval_pending`, `approval_denied` or `approval_expired`, carrying only `approval_id`. R35/R36 runs abstain with that code and list the approval IDs. "Resume" means re-running after the decision, which reuses the approved binding; there is no in-place resume. R35/R36 have no API route yet (open item). R33 calls no `ToolSource` (retrieval tools only), so it needs no change.
 - **D9** Requests appear on `/tasks` with their origin run ID. `approval_required` is a non-terminal run event for future streamed tool techniques. No P9.4 streamed technique (R01/R02) calls tools, so nothing emits it yet; this is stated, not hidden.
@@ -26,11 +26,11 @@ Each decision: owner, accepted 2026-12-04.
 - In-place resume of a paused tool run: needs durable run state; deferred, re-run is explicit and testable.
 
 ## Consequences
-One migration (`0019`); rollback is a downgrade that drops both tables. Multi-process deployment needs a different runner before streamed routes are enabled. Slow subscribers are disconnected rather than buffered without bound. Approval enforcement of requester != approver waits for P10.1.
+One migration (`0019`); rollback is a downgrade that drops both tables. Multi-process deployment needs a different runner before streamed routes are enabled. Slow subscribers are disconnected rather than buffered without bound. Approval enforcement of requester != approver is in ADR-0030 D5 (P10.1b).
 
 ### Open items
 - No retention or purge for `run_events` and `approval_requests`.
-- Requester != approver is not enforced until P10.1.
+- Requester != approver: enforced by ADR-0030 D5 (refused unless the project policy allows it; self-decisions flagged).
 - Approvals are reusable until expiry for the identical binding.
 - A rejected binding stays rejected; a new request needs changed arguments.
 - No API path for R35/R36 yet.

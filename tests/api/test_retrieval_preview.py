@@ -365,7 +365,8 @@ def test_r04_fts_on_the_test_database(tmp_path):
             async with db.sessionmaker() as session, session.begin():
                 await session.execute(
                     text(
-                        "TRUNCATE run_events, approval_requests, saved_pipeline_revisions, saved_pipelines, "
+                        "TRUNCATE experiment_runs, "
+                        "run_events, approval_requests, saved_pipeline_revisions, saved_pipelines, "
                         "scout_seen_keys, scout_proposals, scout_findings, scout_runs, "
                         "job_events, job_schedules, jobs, "
                         "runtime_setting_overrides, response_cache_sources, response_cache_entries, "
@@ -438,7 +439,9 @@ def test_container_embedder_factory_is_local_and_budgeted(tmp_path):
             return None
 
     async def go():
-        settings = CoreSettings(environment="prod", database_url="postgresql+psycopg://u:p@localhost/x")
+        settings = CoreSettings(
+            environment="prod", auth_mode="tokens", database_url="postgresql+psycopg://u:p@localhost/x"
+        )
         import rag_foundry_storage.sql.database as database_module
 
         original = database_module.create_database

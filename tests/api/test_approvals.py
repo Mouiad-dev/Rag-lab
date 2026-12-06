@@ -82,7 +82,7 @@ def test_list_newest_first_and_view_fields(env):
     assert [r["id"] for r in rows] == [second.id, first.id]
     assert set(rows[0]) == {
         "id", "source_id", "tool", "args_json", "args_sha256", "call_actor", "run_id",
-        "requested_at", "expires_at", "status", "decided_by", "decided_at",
+        "requested_at", "expires_at", "status", "decided_by", "decided_at", "self_decided",
     }  # fmt: skip
     assert rows[0]["run_id"] == "run-1" and rows[0]["decided_by"] is None
 

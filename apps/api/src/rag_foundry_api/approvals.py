@@ -1,6 +1,7 @@
-"""Approval requests for gated tool calls: list and decide (ADR-0029 D6).
+"""Approval requests for gated tool calls: list and decide (ADR-0029 D6), requester != approver (ADR-0030 D5).
 
-Requester != approver is NOT enforced: there is one local-dev actor until P10.1 (open item).
+A requester cannot decide their own request unless the project policy allows it (dev mode follows the same
+policy, RD1). Self-decided rows are flagged `self_decided`.
 Tool arguments are returned as the stored text and are never logged.
 """
 
@@ -15,6 +16,8 @@ from fastapi import Depends, FastAPI, Query
 from pydantic import BaseModel, ConfigDict, Field
 from rag_foundry_domain import NotFoundError
 from rag_foundry_domain.approvals import ApprovalRequest
+from rag_foundry_domain.auth import AuthAuditEntry
+from rag_foundry_domain.documents import new_id
 from rag_foundry_domain.errors import ApprovalError
 
 from rag_foundry_api.auth import Auth
@@ -51,6 +54,19 @@ class ApprovalView(BaseModel):
     status: Literal["pending", "approved", "rejected", "expired"]
     decided_by: str | None
     decided_at: datetime | None
+    self_decided: bool
+
+
+class ApprovalPolicyView(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    allow_self_approval: bool
+
+
+class ApprovalPolicyRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    allow_self_approval: bool
 
 
 class ApprovalDecisionRequest(BaseModel):
@@ -74,6 +90,7 @@ def _view(row: ApprovalRequest, now: datetime) -> ApprovalView:
         status=row.effective_status(now),  # type: ignore[arg-type]
         decided_by=row.decided_by,
         decided_at=row.decided_at,
+        self_decided=row.decided_by is not None and row.decided_by == row.call_actor,
     )
 
 
@@ -109,6 +126,7 @@ async def decide_approval(
     now = clock()
     try:
         async with factory() as unit:
+            policy = await unit.auth_policies.get(scope)
             row = await unit.approvals.decide(
                 scope,
                 approval_id,
@@ -116,6 +134,7 @@ async def decide_approval(
                 args_sha256=body.args_sha256,
                 actor=auth.actor_id,
                 now=now,
+                allow_self_decision=policy is not None and policy.allow_self_approval,
             )
             await unit.commit()
     except NotFoundError:
@@ -125,7 +144,43 @@ async def decide_approval(
     return _view(row, now)
 
 
+async def get_approval_policy(project_id: str, auth: Auth, uow: UowDep) -> ApprovalPolicyView:
+    scope = auth.scope_for(project_id)
+    factory = _require_uow(uow)
+    async with factory(read_only=True) as unit:
+        policy = await unit.auth_policies.get(scope)
+    return ApprovalPolicyView(allow_self_approval=policy is not None and policy.allow_self_approval)
+
+
+async def set_approval_policy(
+    project_id: str, body: ApprovalPolicyRequest, auth: Auth, uow: UowDep, clock: ClockDep
+) -> ApprovalPolicyView:
+    scope = auth.scope_for(project_id)  # before the role check: foreign and unknown projects look the same
+    if "admin" not in auth.roles:
+        raise api_error(403, "admin_required", "admin role required")
+    factory = _require_uow(uow)
+    now = clock()
+    async with factory() as unit:
+        policy = await unit.auth_policies.set(scope, body.allow_self_approval, auth.actor_id, now)
+        await unit.auth_audit.append(
+            AuthAuditEntry(
+                id=new_id(),
+                tenant_id=scope.tenant_id,
+                action="self_approval_policy_set",
+                actor=auth.actor_id,
+                at=now,
+                project_id=scope.project_id,
+                allow_self_approval=body.allow_self_approval,
+            )
+        )
+        await unit.commit()
+    return ApprovalPolicyView(allow_self_approval=policy.allow_self_approval)
+
+
 def register_approval_routes(app: FastAPI) -> None:
     base = "/api/v1/projects/{project_id}/approvals"
     app.add_api_route(base, list_approvals, methods=["GET"], response_model=list[ApprovalView])
     app.add_api_route(base + "/{approval_id}/decision", decide_approval, methods=["POST"], response_model=ApprovalView)
+    policy = "/api/v1/projects/{project_id}/approval-policy"
+    app.add_api_route(policy, get_approval_policy, methods=["GET"], response_model=ApprovalPolicyView)
+    app.add_api_route(policy, set_approval_policy, methods=["PUT"], response_model=ApprovalPolicyView)

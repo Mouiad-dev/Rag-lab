@@ -21,6 +21,8 @@ GROUPS = {
         [PY, str(SCRIPTS / "verify_package.py")],
         [PY, str(SCRIPTS / "build_flow.py"), "--check"],
         [PY, str(SCRIPTS / "export_openapi.py"), "--check"],
+        [PY, str(SCRIPTS / "check_links.py")],
+        [PY, str(SCRIPTS / "build_lesson_index.py"), "--check"],
     ],
     "lint": [
         [PY, "-m", "ruff", "check", "."],
@@ -33,6 +35,11 @@ GROUPS = {
     "test": [
         [PY, "-m", "pytest"],
     ],
+    "security": [[PY, "-m", "pytest", "-m", "security and not live"]],
+    # Not part of `check`: these need git history, the network or gitleaks.
+    "secrets": [[PY, str(SCRIPTS / "security_checks.py"), "secrets"]],
+    "history": [[PY, str(SCRIPTS / "security_checks.py"), "history"]],
+    "audit": [[PY, str(SCRIPTS / "security_checks.py"), "audit"]],
 }
 
 

@@ -1,0 +1,48 @@
+{
+  "host": {
+    "offline": [
+      "tests/sandbox/test_container_argv.py::test_required_flags_present",
+      "tests/sandbox/test_container_argv.py::test_user_is_never_root",
+      "tests/sandbox/test_container_argv.py::test_never_dangerous_flags_and_mounts_stay_in_run_dir",
+      "tests/sandbox/test_fake_sandbox.py::test_fake_states_no_isolation"
+    ],
+    "live": [
+      "tests/live/test_sandbox_container_live.py::test_isolation_properties",
+      "tests/live/test_sandbox_container_live.py::test_limits_and_timeout"
+    ]
+  },
+  "cross_run": {
+    "offline": [
+      "tests/sandbox/test_fake_sandbox.py::test_cross_run_isolation"
+    ],
+    "live": [
+      "tests/live/test_sandbox_container_live.py::test_isolation_properties"
+    ]
+  },
+  "secrets": {
+    "offline": [
+      "tests/sandbox/test_fake_sandbox.py::test_canary_stdout_redacted_and_never_surfaces",
+      "tests/sandbox/test_fake_sandbox.py::test_canary_in_declared_output_refused_without_leak",
+      "tests/sandbox/test_container_argv.py::test_secret_env_refused_before_any_cli_call",
+      "tests/sandbox/test_container_argv.py::test_stdio_redacted_then_truncated"
+    ],
+    "live": [
+      "tests/live/test_sandbox_container_live.py::test_isolation_properties"
+    ]
+  },
+  "persistence": {
+    "offline": [
+      "tests/security/test_sandbox_persistence.py::test_fake_second_run_sees_nothing_from_first",
+      "tests/security/test_sandbox_persistence.py::test_fake_retried_attempt_after_exception_starts_clean",
+      "tests/security/test_sandbox_persistence.py::test_container_create_mounts_are_run_dir_binds_and_removed_on_success",
+      "tests/security/test_sandbox_persistence.py::test_container_removed_after_timeout",
+      "tests/security/test_sandbox_persistence.py::test_container_removed_after_exception",
+      "tests/security/test_sandbox_persistence.py::test_container_two_executes_use_distinct_n_and_two_removals",
+      "tests/worker/jobs/test_memory_engine.py::test_recover_reaps_crashed_sandbox_before_retry"
+    ],
+    "live": [
+      "tests/live/test_sandbox_container_live.py::test_no_persistence_between_runs",
+      "tests/live/test_sandbox_container_live.py::test_reap_run_removes_crash_leftovers"
+    ]
+  }
+}

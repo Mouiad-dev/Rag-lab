@@ -5,6 +5,12 @@ import copy
 from typing import Any
 
 from rag_foundry_domain.approval_testing import InMemoryApprovalRequestRepository
+from rag_foundry_domain.auth_testing import (
+    InMemoryApiTokenRepository,
+    InMemoryAuthAuditRepository,
+    InMemoryProjectAuthPolicyRepository,
+)
+from rag_foundry_domain.experiment_testing import InMemoryExperimentRunRepository
 from rag_foundry_domain.index_testing import InMemoryIndexRepository
 from rag_foundry_domain.pipeline_testing import InMemoryPipelineRepository
 from rag_foundry_domain.prompts import InMemoryPromptTemplateStore
@@ -117,6 +123,10 @@ class InMemoryUnitOfWorkFactory:
         pipelines=None,
         run_events=None,
         approvals=None,
+        experiments=None,
+        tokens=None,
+        auth_audit=None,
+        auth_policies=None,
     ) -> None:
         self.documents = documents or InMemoryDocumentRepository(())
         self.extractions = extractions or InMemoryExtractionRepository(self.documents)
@@ -126,6 +136,10 @@ class InMemoryUnitOfWorkFactory:
         self.pipelines = pipelines or InMemoryPipelineRepository()
         self.run_events = run_events or InMemoryRunEventRepository()
         self.approvals = approvals or InMemoryApprovalRequestRepository()
+        self.experiments = experiments or InMemoryExperimentRunRepository()
+        self.tokens = tokens or InMemoryApiTokenRepository()
+        self.auth_audit = auth_audit or InMemoryAuthAuditRepository()
+        self.auth_policies = auth_policies or InMemoryProjectAuthPolicyRepository()
         self._lock = asyncio.Lock()
         self._owner = None
         self._active = set()
