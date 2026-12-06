@@ -33,6 +33,7 @@ GROUPS = {
     "test": [
         [PY, "-m", "pytest"],
     ],
+    "security": [[PY, "-m", "pytest", "-m", "security and not live"]],
 }
 
 
