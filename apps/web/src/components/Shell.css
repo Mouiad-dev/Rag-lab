@@ -70,3 +70,42 @@
   outline: 3px solid #1a56db;
   outline-offset: 2px;
 }
+
+.auth-dev-banner {
+  margin-block-end: 1rem;
+  padding: 0.5rem 0.75rem;
+  border: 2px solid #8a5a00;
+  background: #fff4d6;
+  color: #3d2800;
+}
+
+.auth-notice {
+  margin-block-end: 1rem;
+  padding: 0.5rem 0.75rem;
+  border: 2px solid #9b1c1c;
+  background: #fde8e8;
+  color: #4a0d0d;
+}
+
+.auth-backdrop {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgb(0 0 0 / 50%);
+  z-index: 100;
+}
+
+.auth-dialog {
+  min-inline-size: min(28rem, 90vw);
+  padding: 1rem 1.5rem;
+  border: 1px solid #666;
+  background: #fff;
+  color: #111;
+}
+
+.auth-dialog input {
+  inline-size: 100%;
+  box-sizing: border-box;
+}

@@ -9,6 +9,7 @@ import {
 import { useTranslation } from "react-i18next";
 import type { ApiClient } from "../api/client.ts";
 import type { components } from "../api/schema";
+import { useMe } from "../components/useMe.ts";
 import { PROJECT_ID } from "../config.ts";
 
 type Job = components["schemas"]["JobListView"];
@@ -21,6 +22,7 @@ const KNOWN_DECISION_ERRORS = new Set([
   "approval_expired",
   "approval_args_changed",
   "approval_not_pending",
+  "approval_self_decision",
 ]);
 const TABS: readonly ApprovalStatus[] = ["pending", "approved", "rejected", "expired"];
 const PAGE_SIZE = 50;
@@ -269,9 +271,84 @@ function JobsSection({ client }: { client: ApiClient }) {
   );
 }
 
+function PolicyToggle({ client }: { client: ApiClient }) {
+  const { t } = useTranslation();
+  const queryClient = useQueryClient();
+  const [confirming, setConfirming] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const policy = useQuery({
+    queryKey: ["tasks-approval-policy", PROJECT_ID],
+    queryFn: async () => {
+      const { data, error, response } = await client.GET(
+        "/api/v1/projects/{project_id}/approval-policy",
+        { params: { path: { project_id: PROJECT_ID } } },
+      );
+      if (error || !data) throw failure(error, response.status);
+      return data;
+    },
+  });
+  const save = useMutation({
+    mutationFn: async (allow: boolean) => {
+      const { data, error, response } = await client.PUT(
+        "/api/v1/projects/{project_id}/approval-policy",
+        {
+          params: { path: { project_id: PROJECT_ID } },
+          body: { allow_self_approval: allow },
+        },
+      );
+      if (error || !data) throw failure(error, response.status);
+      return data;
+    },
+    onSuccess: () => {
+      setFailed(false);
+    },
+    onError: () => {
+      setFailed(true);
+    },
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: ["tasks-approval-policy", PROJECT_ID] });
+    },
+  });
+  if (!policy.isSuccess) {
+    return policy.isError ? <p role="alert">{t("tasks.policy.load_failed")}</p> : null;
+  }
+  const allowed = policy.data.allow_self_approval;
+  return (
+    <div role="group" aria-label={t("tasks.policy.title")}>
+      <p>{allowed ? t("tasks.policy.allowed") : t("tasks.policy.refused")}</p>
+      {failed && <p role="alert">{t("tasks.policy.save_failed")}</p>}
+      <button
+        type="button"
+        disabled={save.isPending}
+        onClick={() => {
+          setConfirming(true);
+        }}
+      >
+        {allowed ? t("tasks.policy.disable") : t("tasks.policy.enable")}
+      </button>
+      {confirming && (
+        <ConfirmDialog
+          title={allowed ? t("tasks.policy.confirm_disable") : t("tasks.policy.confirm_enable")}
+          confirmLabel={t("tasks.policy.confirm_yes")}
+          cancelLabel={t("tasks.policy.confirm_no")}
+          onClose={() => {
+            setConfirming(false);
+          }}
+          onConfirm={() => {
+            save.mutate(!allowed);
+            setConfirming(false);
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
 function ApprovalsSection({ client }: { client: ApiClient }) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
+  const me = useMe(client);
+  const isAdmin = me.data?.roles.includes("admin") === true;
   const [tab, setTab] = useState<ApprovalStatus>("pending");
   const [message, setMessage] = useState<string | null>(null);
   const [now, setNow] = useState(() => Date.now());
@@ -331,6 +408,7 @@ function ApprovalsSection({ client }: { client: ApiClient }) {
     <section aria-labelledby="tasks-approvals-h">
       <h3 id="tasks-approvals-h">{t("tasks.approvals.title")}</h3>
       <p>{t("tasks.approvals.note")}</p>
+      {isAdmin && <PolicyToggle client={client} />}
       <div role="group" aria-label={t("tasks.approvals.tabs")}>
         {TABS.map((s) => (
           <button
@@ -362,7 +440,17 @@ function ApprovalsSection({ client }: { client: ApiClient }) {
                 <dt>{t("tasks.approvals.run")}</dt>
                 <dd dir="auto">{a.run_id ?? t("tasks.approvals.run.none")}</dd>
                 <dt>{t("tasks.approvals.status")}</dt>
-                <dd>{t(`tasks.approvals.tab.${a.status}`)}</dd>
+                <dd>
+                  {t(`tasks.approvals.tab.${a.status}`)}
+                  {a.self_decided && (
+                    <>
+                      {" "}
+                      <strong className="self-decided-badge">
+                        [{t("tasks.approvals.self_decided")}]
+                      </strong>
+                    </>
+                  )}
+                </dd>
                 <dt>{t("tasks.approvals.expires")}</dt>
                 <dd>
                   {fmt(a.expires_at)}

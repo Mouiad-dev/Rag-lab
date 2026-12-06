@@ -1,6 +1,9 @@
 // Incremental text/event-stream client built on fetch (no EventSource, no new package).
 // Framing follows WHATWG server-sent events; resume uses Last-Event-ID (ADR-0029 D3).
 
+import { reportAuthResponse } from "./authEvents.ts";
+import { getToken } from "./token.ts";
+
 export interface SseFrame {
   /** The `id` field of this frame only (not carried over from earlier frames). */
   id?: string;
@@ -170,8 +173,12 @@ export async function subscribeEvents(opts: SubscribeOptions): Promise<void> {
     try {
       const headers: Record<string, string> = { Accept: "text/event-stream" };
       if (lastId !== undefined) headers["Last-Event-ID"] = lastId;
+      const token = getToken();
+      if (token !== null) headers["Authorization"] = `Bearer ${token}`;
       const response = await fetchImpl(url, { headers, signal });
       if (response.status >= 400 && response.status < 500) {
+        // 401/429 raise auth events (read from a clone) and never reconnect.
+        await reportAuthResponse(response, token);
         response.body?.cancel().catch(() => undefined);
         onStatus("failed");
         return;

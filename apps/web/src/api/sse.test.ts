@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { onAuthEvent, type AuthEvent } from "./authEvents";
 import { createSseParser, subscribeEvents, type SseFrame, type SseStatus } from "./sse";
+import { clearToken, setToken } from "./token";
 
 const enc = new TextEncoder();
 
@@ -282,5 +284,58 @@ describe("subscribeEvents consumer and abort handling", () => {
     expect(fetchImpl).toHaveBeenCalledTimes(1);
     expect(cancel).toHaveBeenCalled();
     expect(statuses.at(-1)).toBe("closed");
+  });
+});
+
+describe("subscribeEvents auth", () => {
+  const fakeToken = () => `ragf_${"c".repeat(8)}_${"D".repeat(43)}`;
+
+  afterEach(() => {
+    clearToken();
+  });
+
+  const run = (fetchImpl: typeof fetch) =>
+    subscribeEvents({
+      url: "http://x/events",
+      fetchImpl,
+      signal: new AbortController().signal,
+      isTerminal: (t) => t === "done",
+      onEvent: () => undefined,
+      onStatus: () => undefined,
+    });
+
+  it("sends the bearer header only with a token and never puts it in the URL", async () => {
+    const urls: string[] = [];
+    const calls: Headers[] = [];
+    const impl = (async (url: string, init?: RequestInit) => {
+      urls.push(url);
+      calls.push(new Headers(init?.headers));
+      return streamOf(["id: 1\nevent: done\ndata: z\n\n"]);
+    }) as unknown as typeof fetch;
+    await run(impl);
+    setToken(fakeToken());
+    await run(impl);
+    expect(calls[0]?.has("Authorization")).toBe(false);
+    expect(calls[1]?.get("Authorization")).toBe(`Bearer ${fakeToken()}`);
+    expect(urls.join(" ")).not.toContain(fakeToken());
+  });
+
+  it("stops without reconnecting on 401 and 429 and emits the auth event", async () => {
+    const events: AuthEvent[] = [];
+    const off = onAuthEvent((e) => events.push(e));
+    const calls: Headers[] = [];
+    const reply = (status: number, code: string, headers: Record<string, string> = {}) =>
+      new Response(JSON.stringify({ error: { code } }), {
+        status,
+        headers: { "Content-Type": "application/json", ...headers },
+      });
+    await run(fakeFetch([reply(401, "auth_required")], calls));
+    await run(fakeFetch([reply(429, "auth_rate_limited", { "Retry-After": "7" })], calls));
+    expect(calls).toHaveLength(2);
+    expect(events).toEqual([
+      { type: "auth-required", invalid: false, sentToken: null },
+      { type: "auth-rate-limited", retryAfterSeconds: 7 },
+    ]);
+    off();
   });
 });
