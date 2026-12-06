@@ -2,6 +2,42 @@
   "version": 1,
   "routes": [
     {
+      "method": "POST",
+      "path": "/api/v1/admin/tokens",
+      "check": "own_test",
+      "evidence": [
+        "tests/security/test_auth_isolation.py::test_admin_cannot_grant_foreign_project_and_member_is_not_admin"
+      ],
+      "gap": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/tokens",
+      "check": "own_test",
+      "evidence": [
+        "tests/security/test_auth_isolation.py::test_admins_on_different_projects_cannot_see_or_revoke_each_other"
+      ],
+      "gap": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/tokens/{token_id}/revoke",
+      "check": "own_test",
+      "evidence": [
+        "tests/security/test_auth_isolation.py::test_admins_on_different_projects_cannot_see_or_revoke_each_other"
+      ],
+      "gap": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/auth/me",
+      "check": "own_test",
+      "evidence": [
+        "tests/security/test_auth_isolation.py::test_me_reflects_token_scope_only"
+      ],
+      "gap": null
+    },
+    {
       "method": "GET",
       "path": "/api/v1/documents/{document_id}/versions/{version_id}",
       "check": "own_test",

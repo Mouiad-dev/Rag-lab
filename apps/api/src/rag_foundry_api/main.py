@@ -13,6 +13,7 @@ from rag_foundry_core import __version__
 from rag_foundry_core.settings import Settings, load_settings
 from rag_foundry_domain.runtime_settings import RuntimeSettings, load_runtime_settings_file
 
+from rag_foundry_api.admin_tokens import register_admin_token_routes
 from rag_foundry_api.anchors import register_anchor_routes
 from rag_foundry_api.approvals import register_approval_routes
 from rag_foundry_api.catalogue import register_catalogue_routes
@@ -22,6 +23,7 @@ from rag_foundry_api.documents import register_document_routes
 from rag_foundry_api.errors import register_error_handlers
 from rag_foundry_api.experiments import register_experiment_routes
 from rag_foundry_api.limits import UploadSizeLimitMiddleware
+from rag_foundry_api.me import register_me_routes
 from rag_foundry_api.pipelines import register_pipeline_routes
 from rag_foundry_api.retrieval import register_retrieval_routes
 from rag_foundry_api.run_stream import SseDisconnectGuard, register_run_stream_routes, warn_if_multi_process
@@ -75,6 +77,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     register_approval_routes(app)
     register_retrieval_routes(app)
     register_catalogue_routes(app)
+    register_me_routes(app)
+    register_admin_token_routes(app)
 
     @app.get("/health")
     def health() -> dict[str, str]:
