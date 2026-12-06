@@ -1,0 +1,301 @@
+{
+  "version": 1,
+  "routes": [
+    {
+      "method": "GET",
+      "path": "/api/v1/documents/{document_id}/versions/{version_id}",
+      "check": "own_test",
+      "evidence": [],
+      "gap": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/projects/{project_id}/anchors:resolve",
+      "check": "write_body",
+      "evidence": [],
+      "gap": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/projects/{project_id}/approvals",
+      "check": "generic_get",
+      "evidence": [
+        "tests/api/test_approvals.py::test_other_scope_and_unknown_are_identical_404"
+      ],
+      "gap": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/projects/{project_id}/approvals/{approval_id}/decision",
+      "check": "write_body",
+      "evidence": [
+        "tests/api/test_approvals.py::test_other_scope_and_unknown_are_identical_404"
+      ],
+      "gap": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/projects/{project_id}/catalogue/techniques",
+      "check": "generic_get",
+      "evidence": [],
+      "gap": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/projects/{project_id}/chunking:preview",
+      "check": "write_body",
+      "evidence": [
+        "tests/api/test_chunking_preview.py::test_scope_comes_from_auth_not_body"
+      ],
+      "gap": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/projects/{project_id}/documents",
+      "check": "generic_get",
+      "evidence": [],
+      "gap": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/projects/{project_id}/documents",
+      "check": "write_body",
+      "evidence": [],
+      "gap": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/projects/{project_id}/documents/{document_id}/versions",
+      "check": "generic_get",
+      "evidence": [],
+      "gap": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/projects/{project_id}/documents/{document_id}/versions",
+      "check": "write_body",
+      "evidence": [],
+      "gap": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/projects/{project_id}/documents/{document_id}/versions/{version_id}/extractions",
+      "check": "write_body",
+      "evidence": [],
+      "gap": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/projects/{project_id}/experiments",
+      "check": "generic_get",
+      "evidence": [
+        "tests/api/test_experiments_routes.py::test_other_project_isolated"
+      ],
+      "gap": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/projects/{project_id}/experiments/{experiment_id}",
+      "check": "generic_get",
+      "evidence": [],
+      "gap": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/projects/{project_id}/index-versions",
+      "check": "generic_get",
+      "evidence": [],
+      "gap": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/projects/{project_id}/jobs",
+      "check": "generic_get",
+      "evidence": [],
+      "gap": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/projects/{project_id}/jobs/{job_id}",
+      "check": "generic_get",
+      "evidence": [],
+      "gap": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/projects/{project_id}/jobs/{job_id}/cancel",
+      "check": "write_body",
+      "evidence": [],
+      "gap": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/projects/{project_id}/pipelines",
+      "check": "generic_get",
+      "evidence": [
+        "tests/api/test_saved_pipelines.py::test_out_of_scope_project_is_404"
+      ],
+      "gap": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/projects/{project_id}/pipelines",
+      "check": "write_body",
+      "evidence": [
+        "tests/api/test_saved_pipelines.py::test_out_of_scope_project_is_404"
+      ],
+      "gap": null
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/projects/{project_id}/pipelines/{pipeline_id}",
+      "check": "write_body",
+      "evidence": [
+        "tests/api/test_saved_pipelines.py::test_out_of_scope_project_is_404"
+      ],
+      "gap": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/projects/{project_id}/pipelines/{pipeline_id}",
+      "check": "generic_get",
+      "evidence": [
+        "tests/api/test_saved_pipelines.py::test_out_of_scope_project_is_404"
+      ],
+      "gap": null
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/projects/{project_id}/pipelines/{pipeline_id}",
+      "check": "write_body",
+      "evidence": [
+        "tests/api/test_saved_pipelines.py::test_out_of_scope_project_is_404"
+      ],
+      "gap": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/projects/{project_id}/pipelines/{pipeline_id}/revisions/{revision}",
+      "check": "generic_get",
+      "evidence": [
+        "tests/api/test_saved_pipelines.py::test_out_of_scope_project_is_404"
+      ],
+      "gap": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/projects/{project_id}/pipelines:validate",
+      "check": "write_body",
+      "evidence": [],
+      "gap": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/projects/{project_id}/retrieval:preview",
+      "check": "write_body",
+      "evidence": [],
+      "gap": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/projects/{project_id}/runs",
+      "check": "write_body",
+      "evidence": [
+        "tests/api/test_runs.py::test_out_of_scope_index_version_is_404"
+      ],
+      "gap": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/projects/{project_id}/runs/{run_id}/cancel",
+      "check": "write_body",
+      "evidence": [
+        "tests/api/test_run_hub.py::test_unknown_and_other_scope_runs_are_not_found_for_subscribe_and_cancel"
+      ],
+      "gap": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/projects/{project_id}/runs/{run_id}/events",
+      "check": "generic_get",
+      "evidence": [
+        "tests/api/test_run_hub.py::test_unknown_and_other_scope_runs_are_not_found_for_subscribe_and_cancel"
+      ],
+      "gap": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/projects/{project_id}/runs:stream",
+      "check": "write_body",
+      "evidence": [],
+      "gap": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/projects/{project_id}/scout/proposals",
+      "check": "generic_get",
+      "evidence": [],
+      "gap": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/projects/{project_id}/scout/proposals/{proposal_id}/catalogue-patch",
+      "check": "generic_get",
+      "evidence": [],
+      "gap": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/projects/{project_id}/scout/proposals/{proposal_id}/decision",
+      "check": "generic_get",
+      "evidence": [],
+      "gap": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/projects/{project_id}/scout/proposals/{proposal_id}/decision",
+      "check": "write_body",
+      "evidence": [],
+      "gap": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/projects/{project_id}/scout/runs",
+      "check": "generic_get",
+      "evidence": [
+        "tests/api/test_scout_routes.py::test_out_of_scope_project_and_missing_run_are_404"
+      ],
+      "gap": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/projects/{project_id}/scout/runs/{run_id}",
+      "check": "generic_get",
+      "evidence": [
+        "tests/api/test_scout_routes.py::test_out_of_scope_project_and_missing_run_are_404"
+      ],
+      "gap": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/projects/{project_id}/settings/providers",
+      "check": "generic_get",
+      "evidence": [],
+      "gap": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/projects/{project_id}/versions/{version_id}/views",
+      "check": "generic_get",
+      "evidence": [],
+      "gap": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/projects/{project_id}/views/{view_id}",
+      "check": "generic_get",
+      "evidence": [],
+      "gap": null
+    }
+  ]
+}
