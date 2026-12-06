@@ -30,11 +30,13 @@ Run by the orchestrator on 2026-12-06 (the test database password was random and
 
 Severities for F1 to F5 were set by the orchestrator or the owner, not by the coder.
 
+P10.1b evidence and the open items for F2 and F3: [auth_and_approvals.md](../P10.1b/auth_and_approvals.md).
+
 | id | source | severity | status | owner decision |
 |----|--------|----------|--------|----------------|
 | F1 | pip-audit (P10.1-05): 30 advisories in `filelock==4.2.9` (fix 4.3.0), transitive via huggingface-hub from the `rag-foundry-providers` `visual` extra | HIGH | fixed | `uv lock --upgrade-package filelock` (4.2.9 -> 4.3.3); audit re-run exit 0 |
-| F2 | spec/design (`apps/api/src/rag_foundry_api/auth.py`): no real authentication; one dev actor `local-dev`; production returns 401 `auth_not_configured` for all requests | MEDIUM | open | owner-assigned; planned P10.1b |
-| F3 | spec/design (P9.4, P9.5 open items): requester != approver is not enforced for approvals (single dev actor `local-dev`) | MEDIUM | open | owner-assigned; planned P10.1b |
+| F2 | spec/design (`apps/api/src/rag_foundry_api/auth.py`): no real authentication; one dev actor `local-dev`; production returns 401 `auth_not_configured` for all requests | MEDIUM | fixed (P10.1b) | owner-assigned; P10.1b specs 02-07 acceptance passed |
+| F3 | spec/design (P9.4, P9.5 open items): requester != approver is not enforced for approvals (single dev actor `local-dev`) | MEDIUM | partially fixed (P10.1b) | owner-assigned; the approvals API enforces it (ADR-0030 D5); run actor wiring (RD7) is open |
 | F4 | owner action: the Anthropic key used for the P2.3 live run was shared in chat. It was never written to the repo (tree secret scan is clean). `docs/PROGRESS.md` asks the owner to revoke or rotate it; not confirmed done | MEDIUM | open | owner action |
 | F5 | secret scan tooling (P10.1-05): detect-secrets 1.5.0 was last released 2024-05-06 (slow maintenance). The baseline is keyed by hashes of matched text, so editing prose that has secret-like words (for example task spec Results) needs a baseline refresh | LOW | open | none yet |
 
