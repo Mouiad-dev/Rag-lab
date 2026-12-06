@@ -1,0 +1,7 @@
+# Reviewed gitleaks findings (P10.1, 2026-12-06). All are test fixtures, not credentials.
+# metadata filter test value (hex-like sample id)
+33d359e6d0cd43a68006c82a891e9006c54a2841:tests/indexing/test_metadata_filter.py:generic-api-key:145
+# SENTINEL marker string in a runtime-settings override test
+ae6c8710bbcbbede7c7727482da367f6474862d6:tests/domain/test_runtime_settings.py:generic-api-key:112
+# api_key_env holds an environment variable NAME (TEST_...), not a key
+2cd554315c578fe16877bd8860de4180a4bbf3ac:tests/providers/test_pipeline_selection.py:generic-api-key:30

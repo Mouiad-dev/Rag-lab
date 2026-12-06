@@ -1,0 +1,9 @@
+# gitleaks config (P10.1). Extends the built-in rules.
+# .secrets.baseline stores detect-secrets hashes of reviewed false positives, not secrets;
+# every hashed_secret line matches generic-api-key, so the file is skipped here.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "detect-secrets baseline holds hashes only"
+paths = ['''^\.secrets\.baseline$''']

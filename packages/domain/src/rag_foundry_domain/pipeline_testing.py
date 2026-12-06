@@ -278,8 +278,11 @@ async def check_paging_and_order(factory: PipelineRepoFactory) -> None:
     assert sorted(row.id for row in rows) == sorted(ids)
     keys = [(row.updated_at, row.id) for row in rows]
     assert keys == sorted(keys, reverse=True)
-    assert rows[0].id == ids[0] and rows[0].revision == 2
-    assert rows[0].updated_by == ACTOR
+    # The revised pipeline has the newest updated_at. On Windows the clock is coarse, so later
+    # creates can share that timestamp; the id tie-break then decides, so compare timestamps.
+    revised = next(row for row in rows if row.id == ids[0])
+    assert revised.revision == 2 and revised.updated_at == rows[0].updated_at
+    assert revised.updated_by == ACTOR
     assert not hasattr(rows[0], "spec_json")
     paged = [row.id for row in await repo.list(scope, offset=0, limit=2)]
     paged += [row.id for row in await repo.list(scope, offset=2, limit=2)]

@@ -1,6 +1,6 @@
 # P10.1 security pass: evidence and findings
 
-Date: 2026-12-06. Branch `p1/toolchain-and-skeleton`, not pushed. Status: done offline; history scan and CI pending push.
+Date: 2026-12-06. Branch `p1/toolchain-and-skeleton`, pushed; PR Mouiad-dev/Rag-lab#2. Status: history scan run (see below); CI rerun pending on the fix commit.
 
 ## Commands and results
 
@@ -12,7 +12,9 @@ Run by the orchestrator on 2026-12-06 (the test database password was random and
 - `docker compose --profile test rm -sf testdb`
 - `uv run pytest tests/security -q` -> 138 passed
 - `uv run python scripts/security_checks.py secrets` -> scanned 1445 files, 75 findings, 75 baselined, 0 new secrets
-- `uv run python scripts/security_checks.py history` -> skipped, gitleaks is not installed. With `--require` it exits 1. NOT VERIFIED.
+- `uv run python scripts/security_checks.py history` -> locally skipped (no gitleaks); with `--require` exit 1.
+- CI `secret-scan` on PR #2 (run 47622156784): gitleaks 8.30.1, 401 commits, `leaks found: 78`, job failed.
+- Triage (orchestrator, local gitleaks 8.30.1 windows_x64, sha256 checked against the official checksums file, `--redact`, JSON report kept outside the repo): 75 hits are `hashed_secret` lines in `.secrets.baseline` (detect-secrets hashes, not secrets); 3 are test fixtures (a sample filter value in `tests/indexing/test_metadata_filter.py`, a SENTINEL marker in `tests/domain/test_runtime_settings.py`, an env var name in `tests/providers/test_pipeline_selection.py`). All false positives. Added `.gitleaks.toml` (extends defaults, skips `.secrets.baseline`) and `.gitleaksignore` (3 reviewed fingerprints). After: `gitleaks git --redact --exit-code 1 .` -> no leaks found; `security_checks.py history --require` (gitleaks on PATH) -> exit 0.
 - `uv run python scripts/security_checks.py audit` (after the filelock fix, see F1) -> exit 0: "audit python: 88 packages, 0 vulnerabilities" and "audit npm: 0 vulnerable packages, 0 high/critical not allowlisted"
 - `uv run python scripts/tasks.py check` (coder, no PYTEST_ADDOPTS) -> exit 0, 4691 passed, 199 skipped
 - `uv run python scripts/tasks.py security` (coder, no testdb) -> exit 0, 521 passed, 23 skipped, 4346 deselected
@@ -42,7 +44,7 @@ Sources checked and what they gave:
 - `gap` entries in `tests/security/tenant_routes.json`: 38 routes, 0 gaps.
 - Audit ids: only the F1 advisories (all fixed). Now 0 Python and 0 npm advisories.
 - Secret hits in the tree: 75 findings, all reviewed as false positives and baselined, 0 new.
-- Secret hits in git history: not scanned (see gaps below).
+- Secret hits in git history: 78, all false positives (see Commands and results); 0 real.
 
 ## Isolation map summary
 
@@ -59,11 +61,11 @@ Unique ids: 16 offline, 4 live (`test_isolation_properties`, `test_limits_and_ti
 
 ## Verification gaps (not findings)
 
-- The gitleaks git-history scan has NOT run. There is no local binary. It runs only in the CI job `secret-scan`, and the branch is not pushed.
+- CI has not yet rerun with `.gitleaks.toml` / `.gitleaksignore`; the local history scan with the same gitleaks version is clean.
 - The new CI jobs `security-tests`, `security-tests-windows`, `secret-scan` and `dependency-audit` have not run on GitHub.
 - The live sandbox test `test_no_persistence_between_runs` has not run (owner-gated).
 - Branch protection that makes the four jobs required checks is an owner action. It is not done.
 
 ## Verdict
 
-No high findings open: yes, for everything scanned so far. The git-history scan and the CI jobs are still pending, so P10.1 is not marked fully done.
+No high findings open: yes. The git-history scan found 0 real secrets. P10.1 is marked done once CI on PR #2 is green with the fix commit.
