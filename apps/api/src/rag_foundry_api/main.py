@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import sys
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -30,6 +31,9 @@ from rag_foundry_api.scout import register_scout_routes
 from rag_foundry_api.settings_view import register_settings_view_routes
 from rag_foundry_api.views import register_view_routes
 
+_log = logging.getLogger(__name__)
+_LOOPBACK_HOSTS = frozenset({"127.0.0.1", "::1", "localhost"})
+
 
 def create_app(settings: Settings | None = None) -> FastAPI:
     resolved = settings if settings is not None else load_settings()
@@ -45,6 +49,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     app = FastAPI(title="RAG Foundry API", version=__version__, lifespan=lifespan)
     app.state.settings = resolved
+    app.state.authenticators = ()
+    if resolved.auth_mode == "dev" and resolved.api_host not in _LOOPBACK_HOSTS:
+        _log.warning("auth dev_mode non_loopback_host")
     register_error_handlers(app)
     app.add_middleware(UploadSizeLimitMiddleware, max_upload_bytes=resolved.max_upload_bytes)
     app.add_middleware(SseDisconnectGuard)

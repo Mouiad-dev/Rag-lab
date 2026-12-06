@@ -38,7 +38,7 @@ _INTAKE_STATUS: tuple[tuple[type[IntakeError], int], ...] = (
 )
 
 
-def error_response(status: int, code: str, message: str) -> JSONResponse:
+def error_response(status: int, code: str, message: str, headers: Mapping[str, str] | None = None) -> JSONResponse:
     body = {
         "error": {
             "code": code,
@@ -47,20 +47,21 @@ def error_response(status: int, code: str, message: str) -> JSONResponse:
             "retryable": status in _RETRYABLE,
         }
     }
-    return JSONResponse(body, status_code=status)
+    return JSONResponse(body, status_code=status, headers=dict(headers) if headers else None)
 
 
-def api_error(status: int, code: str, message: str) -> HTTPException:
+def api_error(status: int, code: str, message: str, headers: Mapping[str, str] | None = None) -> HTTPException:
     """An HTTPException whose detail carries the stable code; the handler builds the envelope."""
-    return HTTPException(status_code=status, detail={"code": code, "message": message})
+    detail = {"code": code, "message": message}
+    return HTTPException(status_code=status, detail=detail, headers=dict(headers) if headers else None)
 
 
 async def _http_exception(_: Request, exc: Exception) -> JSONResponse:
     assert isinstance(exc, HTTPException)
     detail = exc.detail
     if isinstance(detail, dict) and "code" in detail and "message" in detail:
-        return error_response(exc.status_code, str(detail["code"]), str(detail["message"]))
-    return error_response(exc.status_code, f"http_{exc.status_code}", "request failed")
+        return error_response(exc.status_code, str(detail["code"]), str(detail["message"]), exc.headers)
+    return error_response(exc.status_code, f"http_{exc.status_code}", "request failed", exc.headers)
 
 
 def _is_too_large(err: Mapping[str, Any]) -> bool:

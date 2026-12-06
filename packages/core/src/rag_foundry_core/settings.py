@@ -21,7 +21,7 @@ from pathlib import Path
 from typing import Literal
 from urllib.parse import urlsplit
 
-from pydantic import AliasChoices, Field, SecretStr, field_validator
+from pydantic import AliasChoices, Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -68,8 +68,17 @@ class Settings(BaseSettings):
     # ADR-0009 D2. A secret: never logged or echoed. Only the psycopg 3 SQLAlchemy dialect is accepted.
     database_url: SecretStr | None = None
 
+    # ADR-0030 D4. Spec 04 flips the default to "tokens". "dev" is refused with environment=prod.
+    auth_mode: Literal["dev", "tokens"] = "dev"
+
     job_engine: Literal["postgres", "temporal"] = "postgres"
     temporal_address: str | None = None
+
+    @model_validator(mode="after")
+    def _validate_auth_mode(self) -> Settings:
+        if self.environment == "prod" and self.auth_mode == "dev":
+            raise ValueError("auth_mode dev is not allowed in prod")
+        return self
 
     @field_validator("provider_namespace")
     @classmethod

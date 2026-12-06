@@ -18,6 +18,7 @@ def clean_env(monkeypatch):
 
 def test_prod_is_refused(monkeypatch, capsys):
     monkeypatch.setenv("RAG_FOUNDRY_ENVIRONMENT", "prod")
+    monkeypatch.setenv("RAG_FOUNDRY_AUTH_MODE", "tokens")
     monkeypatch.setenv("RAG_FOUNDRY_DATABASE_URL", "postgresql+psycopg://u:p@localhost/db")
     monkeypatch.setattr(ask_cli, "_run", lambda *_: pytest.fail("database path reached"))
     assert main(["--question", "Q"]) == 2

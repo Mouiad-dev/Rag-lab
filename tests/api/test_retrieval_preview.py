@@ -439,7 +439,9 @@ def test_container_embedder_factory_is_local_and_budgeted(tmp_path):
             return None
 
     async def go():
-        settings = CoreSettings(environment="prod", database_url="postgresql+psycopg://u:p@localhost/x")
+        settings = CoreSettings(
+            environment="prod", auth_mode="tokens", database_url="postgresql+psycopg://u:p@localhost/x"
+        )
         import rag_foundry_storage.sql.database as database_module
 
         original = database_module.create_database

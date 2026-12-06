@@ -101,7 +101,7 @@ def test_unknown_project_is_404_and_prod_is_401(tmp_path):
     assert (
         _error(client.post(f"/api/v1/projects/{uuid.uuid4()}/anchors:resolve", json=body), 404)["code"] == "not_found"
     )
-    prod = TestClient(create_app(Settings(environment="prod")))
+    prod = TestClient(create_app(Settings(environment="prod", auth_mode="tokens")))
     assert _error(prod.post(RESOLVE, json=body), 401)["code"] == "auth_not_configured"
 
 

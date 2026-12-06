@@ -23,12 +23,14 @@ DOCS = f"/api/v1/projects/{PROJECT}/documents"
 OTHER_PROJECT = "11111111-2222-4333-8444-555555555555"
 
 
-def _client(tmp_path, *, environment="test", **kwargs) -> TestClient:
+def _client(tmp_path, *, environment="test", auth_mode="dev", **kwargs) -> TestClient:
     repo = InMemoryDocumentRepository([LOCAL_DEV_SCOPE])
     service = IntakeService(
         LocalObjectStore(tmp_path / "objects"), InMemoryUnitOfWorkFactory(documents=repo), max_bytes=MAX
     )
-    settings = Settings(environment=environment, max_upload_bytes=MAX, object_store_root=tmp_path / "objects")
+    settings = Settings(
+        environment=environment, auth_mode=auth_mode, max_upload_bytes=MAX, object_store_root=tmp_path / "objects"
+    )
     app = create_app(settings)
     app.dependency_overrides[get_intake_service] = lambda: service
     return TestClient(app, **kwargs)
@@ -230,9 +232,14 @@ def test_other_project_is_404_same_as_unknown_document(client):
 
 
 def test_prod_is_401(tmp_path):
-    c = _client(tmp_path, environment="prod")
+    c = _client(tmp_path, environment="prod", auth_mode="tokens")
     assert _assert_envelope(c.post(DOCS, files=_file(b"a")), 401)["code"] == "auth_not_configured"
     _assert_envelope(c.get(f"/api/v1/documents/{uuid.uuid4()}/versions/{uuid.uuid4()}"), 401)
+
+
+def test_prod_with_dev_auth_mode_is_refused():
+    with pytest.raises(ValueError):
+        Settings(environment="prod", auth_mode="dev")
 
 
 def test_no_database_and_no_injection_is_503_and_health_ok():
