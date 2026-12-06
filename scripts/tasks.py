@@ -21,6 +21,8 @@ GROUPS = {
         [PY, str(SCRIPTS / "verify_package.py")],
         [PY, str(SCRIPTS / "build_flow.py"), "--check"],
         [PY, str(SCRIPTS / "export_openapi.py"), "--check"],
+        [PY, str(SCRIPTS / "check_links.py")],
+        [PY, str(SCRIPTS / "build_lesson_index.py"), "--check"],
     ],
     "lint": [
         [PY, "-m", "ruff", "check", "."],
