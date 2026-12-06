@@ -71,6 +71,14 @@ class Settings(BaseSettings):
     # ADR-0030 D4. Tokens by default. "dev" must be explicit and is refused with environment=prod.
     auth_mode: Literal["dev", "tokens"] = "tokens"
 
+    # ADR-0030 OIDC (optional, needs the rag-foundry-api[oidc] extra). All of issuer, audience, jwks url and mapping
+    # file are set together or not at all. None of these is a secret.
+    oidc_issuer: str | None = None
+    oidc_audience: str | None = None
+    oidc_jwks_url: str | None = None
+    oidc_mapping_file: Path | None = None
+    oidc_algorithms: tuple[str, ...] = ("RS256", "ES256")
+
     job_engine: Literal["postgres", "temporal"] = "postgres"
     temporal_address: str | None = None
 
@@ -79,6 +87,53 @@ class Settings(BaseSettings):
         if self.environment == "prod" and self.auth_mode == "dev":
             raise ValueError("auth_mode dev is not allowed in prod")
         return self
+
+    @model_validator(mode="after")
+    def _validate_oidc_together(self) -> Settings:
+        values = (self.oidc_issuer, self.oidc_audience, self.oidc_jwks_url, self.oidc_mapping_file)
+        if any(v is not None for v in values) and any(v is None for v in values):
+            raise ValueError("oidc_issuer, oidc_audience, oidc_jwks_url and oidc_mapping_file must be set together")
+        return self
+
+    @field_validator("oidc_issuer", "oidc_audience")
+    @classmethod
+    def _validate_oidc_text(cls, value: str | None) -> str | None:
+        if value is None:
+            return value
+        if not value or any(c.isspace() or ord(c) < 0x20 or ord(c) == 0x7F for c in value):
+            raise ValueError("oidc issuer and audience must be non-empty without whitespace or control characters")
+        return value
+
+    @field_validator("oidc_jwks_url")
+    @classmethod
+    def _validate_oidc_jwks_url(cls, value: str | None) -> str | None:
+        if value is None:
+            return value
+        if any(c.isspace() or ord(c) < 0x20 or ord(c) == 0x7F for c in value):
+            raise ValueError("oidc_jwks_url must not contain whitespace or control characters")
+        parts = urlsplit(value)
+        try:
+            _ = parts.port
+        except ValueError:
+            raise ValueError("oidc_jwks_url has an invalid port") from None
+        if parts.scheme != "https" or not parts.hostname:
+            raise ValueError("oidc_jwks_url must be an https URL with a host")
+        if parts.username is not None or parts.password is not None or "@" in parts.netloc:
+            raise ValueError("oidc_jwks_url must not contain user info")
+        if "#" in value:
+            raise ValueError("oidc_jwks_url must not contain a fragment")
+        return value
+
+    @field_validator("oidc_algorithms")
+    @classmethod
+    def _validate_oidc_algorithms(cls, value: tuple[str, ...]) -> tuple[str, ...]:
+        if not value:
+            raise ValueError("oidc_algorithms must not be empty")
+        for alg in value:
+            upper = alg.upper()
+            if upper == "NONE" or upper.startswith("HS") or not alg.isascii() or not alg.isalnum():
+                raise ValueError("oidc_algorithms must not contain none or HS* algorithms")
+        return value
 
     @field_validator("provider_namespace")
     @classmethod

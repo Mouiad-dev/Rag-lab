@@ -25,6 +25,7 @@ dependencies = [
 
 [project.optional-dependencies]
 rerank = ["rag-foundry-providers[sparse]"]
+oidc = ["pyjwt[crypto]==2.15.1"]
 
 [project.scripts]
 rag-foundry-api = "rag_foundry_api.main:run"

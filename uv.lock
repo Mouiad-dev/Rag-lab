@@ -39,7 +39,7 @@ dev = [
     { name = "pip-audit", specifier = "==2.10.1" },
     { name = "pytest", specifier = ">=9.2" },
     { name = "rag-foundry-answering", editable = "packages/answering" },
-    { name = "rag-foundry-api", editable = "apps/api" },
+    { name = "rag-foundry-api", extras = ["oidc"], editable = "apps/api" },
     { name = "rag-foundry-cache", editable = "packages/cache" },
     { name = "rag-foundry-chunking", editable = "packages/chunking" },
     { name = "rag-foundry-contracts", editable = "packages/contracts" },
@@ -2181,6 +2181,9 @@ dependencies = [
 ]
 
 [package.optional-dependencies]
+oidc = [
+    { name = "pyjwt", extra = ["crypto"] },
+]
 rerank = [
     { name = "rag-foundry-providers", extra = ["sparse"] },
 ]
@@ -2188,6 +2191,7 @@ rerank = [
 [package.metadata]
 requires-dist = [
     { name = "fastapi", specifier = ">=0.162.0" },
+    { name = "pyjwt", extras = ["crypto"], marker = "extra == 'oidc'", specifier = "==2.15.1" },
     { name = "python-multipart", specifier = "==0.0.32" },
     { name = "rag-foundry-answering", editable = "packages/answering" },
     { name = "rag-foundry-chunking", editable = "packages/chunking" },
@@ -2203,7 +2207,7 @@ requires-dist = [
     { name = "rag-foundry-techniques", editable = "packages/techniques" },
     { name = "uvicorn", specifier = ">=0.54.0" },
 ]
-provides-extras = ["rerank"]
+provides-extras = ["rerank", "oidc"]
 
 [[package]]
 name = "rag-foundry-cache"
