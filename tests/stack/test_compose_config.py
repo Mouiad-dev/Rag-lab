@@ -80,8 +80,19 @@ def test_ollama_only_with_profile(full):
         assert "ollama" not in full["services"][name].get("depends_on", {})
 
 
+def _settings_env_names() -> set[str]:
+    """Env names Settings accepts: RAG_FOUNDRY_<field>, plus explicit validation aliases."""
+    names = set()
+    for field, info in Settings.model_fields.items():
+        names.add(f"rag_foundry_{field}")
+        alias = info.validation_alias
+        choices = getattr(alias, "choices", None) or ([alias] if isinstance(alias, str) else [])
+        names.update(c.lower() for c in choices if isinstance(c, str))
+    return names
+
+
 def test_app_environment_keys_are_settings_fields(full):
     for name in ("api", "worker"):
         for key in full["services"][name]["environment"]:
             assert key.startswith("RAG_FOUNDRY_"), f"{name}: {key}"
-            assert key[len("RAG_FOUNDRY_") :].lower() in Settings.model_fields, f"{name}: {key}"
+            assert key.lower() in _settings_env_names(), f"{name}: {key}"

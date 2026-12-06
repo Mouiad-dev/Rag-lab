@@ -1,5 +1,9 @@
 # Local stack: Postgres (pgvector), API and worker. Ollama is opt-in: --profile ollama.
 # Requires a .env (copy .env.example). Images are pinned by exact tag; digest pinning is P10.4.
+# Zero-key quickstart (no API keys, no external IdP; compose pulls no models):
+#   docker compose --profile ollama up -d --build --wait
+# Auth is on by default (tokens). Create the first admin token (printed once):
+#   docker compose run --rm api rag-foundry-auth bootstrap
 name: rag-foundry
 
 services:
@@ -55,6 +59,8 @@ services:
       # Bearer tokens by default. Create the first admin token (printed once):
       #   docker compose run --rm api rag-foundry-auth bootstrap
       RAG_FOUNDRY_AUTH_MODE: ${RAG_FOUNDRY_AUTH_MODE:-tokens}
+      RAG_FOUNDRY_TECHNIQUES_CATALOGUE: /app/config/techniques.json
+      RAG_FOUNDRY_OLLAMA_BASE_URL: ${RAG_FOUNDRY_OLLAMA_BASE_URL:-http://ollama:11434}
     ports:
       - "127.0.0.1:${API_HOST_PORT:-8000}:8000"
     healthcheck:
@@ -92,6 +98,8 @@ services:
       RAG_FOUNDRY_OBJECT_STORE_ROOT: /data/objects
       RAG_FOUNDRY_ENVIRONMENT: ${RAG_FOUNDRY_ENVIRONMENT:-dev}
       RAG_FOUNDRY_LOG_LEVEL: ${RAG_FOUNDRY_LOG_LEVEL:-INFO}
+      RAG_FOUNDRY_TECHNIQUES_CATALOGUE: /app/config/techniques.json
+      RAG_FOUNDRY_OLLAMA_BASE_URL: ${RAG_FOUNDRY_OLLAMA_BASE_URL:-http://ollama:11434}
     healthcheck:
       test: ["CMD", "rag-foundry-worker", "--check-heartbeat", "/tmp/worker.heartbeat"]
       interval: 15s
