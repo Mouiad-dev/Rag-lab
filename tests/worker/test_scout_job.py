@@ -435,3 +435,262 @@ def test_hung_scout_run_ends_job_timeout_and_run_is_cancelled(tmp_path):
             await worker
 
     asyncio.run(run())
+
+
+# --- P10.6-03: the USD cap is per scheduled fire, across attempts -------------------------------------------
+
+
+class Crash(BaseException):
+    """Simulates a process or lease loss: nothing in the pipeline or handler catches it."""
+
+
+def _paid_profile(price):
+    return fake_chat_profile("paid").model_copy(
+        update={
+            "capabilities": Capabilities(streaming=True, tool_calling=False, structured_output=True, local=False),
+            "cost_per_mtok_in": price,
+            "cost_per_mtok_out": price,
+        }
+    )
+
+
+class CrashingChat(ScriptedStructuredChat):
+    def __init__(self, profile, responses, crash_on=()):
+        super().__init__(profile, responses)
+        self._crash_on = set(crash_on)
+        self._calls = 0
+        self.budget = None
+        self.reserved_at_call = None
+
+    async def complete(self, request):
+        self._calls += 1
+        if self.budget is not None:
+            self.reserved_at_call = self.budget.snapshot().reserved_usd
+        if self._calls in self._crash_on:
+            raise Crash
+        return await super().complete(request)
+
+
+def _fire_candidates(count=2):
+    return tuple(
+        Candidate(
+            source=SourceRef(url=f"https://example.org/item{i}", retrieved_at=NOW, kind="fixture"),
+            title=f"A candidate {i}",
+            summary="A short candidate summary",
+        )
+        for i in range(count)
+    )
+
+
+class FireHarness:
+    """Runs attempts of one fire (same job_id, same store) with a fake model chosen per attempt."""
+
+    PRICE = Decimal("200")
+
+    def __init__(self, monkeypatch, tmp_path, profile=None):
+        import rag_foundry_worker.scout_job as module
+
+        self.store = InMemoryScoutStore()
+        self.max_usd_seen = []
+        self.budgets = []
+        self.inners = []
+        self.profile = profile or _paid_profile(self.PRICE)
+        self.script = {"responses": ["not-json", "not-json"], "crash_on": ()}
+        self.config_path = _write_config(tmp_path, model_profile="paid")
+        self.cap = load_scout_config(self.config_path).budget.max_usd_per_run
+
+        def select(path, config, max_usd=None):
+            self.max_usd_seen.append(max_usd)
+            budget = RunBudget(config.budget.max_usd_per_run if max_usd is None else max_usd)
+            self.budgets.append(budget)
+            ledger = UsageLedger()
+            inner = CrashingChat(self.profile, self.script["responses"], self.script["crash_on"])
+            inner.budget = budget
+            self.inners.append(inner)
+            chat = RecordingChatModel(BudgetedChatModel(inner, budget, default_max_output_tokens=1200), ledger)
+            return chat, budget, ledger, "paid"
+
+        monkeypatch.setattr(module, "_load_model_selection", select)
+
+    async def attempt(self, attempt, *, crash_on_heartbeat=None, fail_on_heartbeat=None, job_id="fire-1"):
+        context = Context()
+        context.job_id = job_id
+        context.attempt = attempt
+        beats = 0
+
+        async def heartbeat():
+            nonlocal beats
+            beats += 1
+            if beats == crash_on_heartbeat:
+                raise Crash
+            if beats == fail_on_heartbeat:
+                raise RuntimeError("boom")
+
+        context.heartbeat = heartbeat
+        runtime = _runtime(self.config_path, fetchers=(FakeFetcher(_fire_candidates()),), store=self.store)
+        await ScoutJobHandler(lambda _: runtime).run(context, ScoutRunPayload(dry_run=True))
+
+    async def status(self, job_id="fire-1"):
+        import uuid
+
+        run_id = str(uuid.uuid5(uuid.NAMESPACE_URL, f"rag-foundry/scout/{job_id}"))
+        return await self.store.run_status(SCOPE, run_id)
+
+    async def calibrate(self):
+        """Set the config cap to w + s/2 (w: reserved by one paid call, s: spent by it) on throwaway fires."""
+        real_store, real_script = self.store, self.script
+        self.store = InMemoryScoutStore()
+        self.script = {**real_script, "crash_on": (1,)}
+        with pytest.raises(Crash):
+            await self.attempt(1, job_id="probe-w")
+        worst = self.inners[-1].reserved_at_call
+        self.script = {**real_script, "crash_on": ()}
+        with pytest.raises(Crash):
+            await self.attempt(1, crash_on_heartbeat=2, job_id="probe-s")
+        spent = self.budgets[-1].snapshot().spent_usd
+        self.store, self.script = real_store, real_script
+        self.max_usd_seen.clear()
+        raw = json.loads(self.config_path.read_text(encoding="utf-8"))
+        raw["budget"]["max_usd_per_run"] = float(worst + spent / 2)
+        self.config_path.write_text(json.dumps(raw), encoding="utf-8")
+        self.cap = load_scout_config(self.config_path).budget.max_usd_per_run
+        assert spent > 0 and worst > spent and worst <= self.cap < worst + spent
+        return worst, spent
+
+
+def test_crash_after_spend_leaves_attempt_two_only_the_remainder(monkeypatch, tmp_path):
+    harness = FireHarness(monkeypatch, tmp_path)
+
+    async def run():
+        _, spent = await harness.calibrate()
+        with pytest.raises(Crash):
+            await harness.attempt(1, crash_on_heartbeat=2)
+        status, usage = await harness.status()
+        assert status == "running" and usage.usd == spent
+        await harness.attempt(2)
+        assert harness.max_usd_seen == [harness.cap, harness.cap - spent]
+        reports = await harness.store.list_runs(SCOPE)
+        assert len(reports) == 1  # one run row per fire
+        assert reports[0].stop_reason == "cap_usd"
+        assert reports[0].usage.usd == spent <= harness.cap
+        assert reports[0].caps["max_usd_per_run"] == str(harness.cap)
+        assert (await harness.status())[0] == "finished"
+
+    asyncio.run(run())
+
+
+def test_crash_during_paid_call_counts_the_full_remaining_cap(monkeypatch, tmp_path):
+    harness = FireHarness(monkeypatch, tmp_path)
+    harness.script = {"responses": ["not-json"], "crash_on": (1,)}
+
+    async def run():
+        with pytest.raises(Crash):
+            await harness.attempt(1)
+        status, usage = await harness.status()
+        assert status == "running" and usage.usd == harness.cap
+        harness.script = {"responses": ["not-json"], "crash_on": ()}
+        await harness.attempt(2)
+        assert harness.max_usd_seen == [harness.cap, Decimal("0")]
+        reports = await harness.store.list_runs(SCOPE)
+        assert len(reports) == 1 and reports[0].stop_reason == "cap_usd"
+        assert reports[0].usage.usd == harness.cap  # attempt 2 spent nothing; fire total stays at the cap
+        assert harness.budgets[1].snapshot().calls == 0
+
+    asyncio.run(run())
+
+
+def test_crash_during_local_call_leaves_the_full_cap(monkeypatch, tmp_path):
+    harness = FireHarness(monkeypatch, tmp_path, profile=_structured_profile("paid"))
+    harness.script = {"responses": ["not-json"], "crash_on": (1,)}
+
+    async def run():
+        with pytest.raises(Crash):
+            await harness.attempt(1)
+        status, usage = await harness.status()
+        assert status == "running" and usage.usd == 0
+        harness.script = {"responses": ["not-json", "not-json"], "crash_on": ()}
+        await harness.attempt(2)
+        assert harness.max_usd_seen == [harness.cap, harness.cap]
+        assert len(await harness.store.list_runs(SCOPE)) == 1
+
+    asyncio.run(run())
+
+
+def test_finished_fire_is_not_run_again(monkeypatch, tmp_path):
+    harness = FireHarness(monkeypatch, tmp_path)
+
+    async def run():
+        await harness.attempt(1)
+        assert len(harness.max_usd_seen) == 1
+        reports = await harness.store.list_runs(SCOPE)
+        await harness.attempt(2)
+        assert len(harness.max_usd_seen) == 1  # no model selection, no second run
+        assert await harness.store.list_runs(SCOPE) == reports
+
+    asyncio.run(run())
+
+
+def test_distinct_fires_get_distinct_run_rows(monkeypatch, tmp_path):
+    harness = FireHarness(monkeypatch, tmp_path)
+
+    async def run():
+        await harness.attempt(1, job_id="fire-a")
+        await harness.attempt(1, job_id="fire-b")
+        assert len(await harness.store.list_runs(SCOPE)) == 2
+        assert harness.max_usd_seen == [harness.cap, harness.cap]
+
+    asyncio.run(run())
+
+
+def test_failed_before_spend_is_rerun_on_the_same_row(monkeypatch, tmp_path):
+    harness = FireHarness(monkeypatch, tmp_path)
+
+    async def run():
+        runtime = _runtime(harness.config_path, fetchers=(FailingFetcher(),), store=harness.store)
+        context = Context()
+        context.job_id = "fire-1"
+        with pytest.raises(JobError) as error:
+            await ScoutJobHandler(lambda _: runtime).run(context, ScoutRunPayload(dry_run=True))
+        assert error.value.code == "scout_run_failed" and error.value.retryable is True
+        assert (await harness.status())[0] == "failed"
+        await harness.attempt(2)
+        reports = await harness.store.list_runs(SCOPE)
+        assert len(reports) == 1 and reports[0].stop_reason != "failed"
+        assert (await harness.status())[0] == "finished"
+
+    asyncio.run(run())
+
+
+def test_failed_after_spend_is_not_rerun(monkeypatch, tmp_path):
+    harness = FireHarness(monkeypatch, tmp_path)
+
+    async def run():
+        with pytest.raises(JobError) as first:
+            await harness.attempt(1, fail_on_heartbeat=2)
+        assert first.value.code == "scout_failed_after_spend"
+        status, usage = await harness.status()
+        assert status == "failed" and usage.usd > 0
+        calls = len(harness.max_usd_seen)
+        with pytest.raises(JobError) as second:
+            await harness.attempt(2)
+        assert second.value.code == "scout_failed_after_spend" and second.value.retryable is False
+        assert len(harness.max_usd_seen) == calls
+
+    asyncio.run(run())
+
+
+def test_prior_tokens_carry_into_the_fire_total(monkeypatch, tmp_path):
+    harness = FireHarness(monkeypatch, tmp_path)
+
+    async def run():
+        with pytest.raises(Crash):
+            await harness.attempt(1, crash_on_heartbeat=2)
+        _, first = await harness.status()
+        assert first.input_tokens > 0
+        harness.script = {"responses": ["not-json", "not-json"], "crash_on": ()}
+        await harness.attempt(2)
+        report = (await harness.store.list_runs(SCOPE))[0]
+        assert report.usage.input_tokens > first.input_tokens
+        assert report.usage.usd >= first.usd
+
+    asyncio.run(run())

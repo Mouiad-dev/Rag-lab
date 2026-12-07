@@ -3,15 +3,17 @@
 import re
 from collections.abc import Mapping
 from datetime import datetime
+from decimal import Decimal
 from enum import StrEnum
 from typing import Literal, Protocol, runtime_checkable
 
 from pydantic import BaseModel, ConfigDict, field_validator
 from rag_foundry_domain import Scope
 
-from rag_foundry_scout.models import Candidate, DecisionAudit, Finding, Proposal, ScoutReport
+from rag_foundry_scout.models import Candidate, DecisionAudit, Finding, Proposal, ScoutReport, ScoutUsage
 
 ProposalStatus = Literal["proposed", "accepted", "rejected", "deferred"]
+RunStatus = Literal["missing", "running", "finished", "failed"]
 
 
 class _Frozen(BaseModel):
@@ -67,6 +69,26 @@ class ScoutStore(Protocol):
         """Atomically store one run. Raises ScoutStoreError with code `run_not_found` (no create_run for this
         scope and run_id), `run_already_finished`, or `dry_run_mismatch` (a finding's dry_run differs from the
         report's)."""
+        ...
+
+    async def run_status(self, scope: Scope, run_id: str) -> tuple[RunStatus, ScoutUsage | None]:
+        """Status of one run in this scope (`missing` for an unknown id or another scope) and its last stored
+        usage (checkpointed while running, final once closed; None when nothing was stored). `failed` is a run
+        closed with stop_reason `failed`; every other closed run (completed, capped, cancelled) is `finished`."""
+        ...
+
+    async def reopen_failed_run(self, scope: Scope, run_id: str) -> bool:
+        """Set a `failed` run back to `running` for a retry, dropping the findings it stored and its report.
+        Returns False (and changes nothing) for any other status, another scope or an unknown id."""
+        ...
+
+    async def checkpoint_usage(
+        self, scope: Scope, run_id: str, usage: ScoutUsage, *, replaces: Decimal | None = None
+    ) -> None:
+        """Overwrite the stored usage of a `running` run in this scope only when `usage.usd` is not lower than the
+        stored value, or the stored value equals `replaces` (the caller's own previous write, which lets one attempt
+        settle a pending upper bound down to the real spend). A stale attempt therefore never lowers the fire total.
+        A no-op for any other status."""
         ...
 
     async def seen_keys(self, scope: Scope) -> Mapping[str, str]: ...

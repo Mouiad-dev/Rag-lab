@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import asyncio
+import uuid
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
@@ -18,6 +20,7 @@ from rag_foundry_providers.pipeline import build_registry
 from rag_foundry_scout.config import ScoutConfig, ScoutConfigError, load_scout_config
 from rag_foundry_scout.fetchers import ArxivFetcher, FeedFetcher, GithubFetcher, GuardedClient
 from rag_foundry_scout.job import ScoutRunPayload
+from rag_foundry_scout.models import ScoutUsage
 from rag_foundry_scout.pipeline import run_scout
 from rag_foundry_scout.ports import Fetcher, ScoutStoreError
 from rag_foundry_storage.sql.scout_store import SqlScoutStore
@@ -58,7 +61,7 @@ def _make_fetchers(config: ScoutConfig, clock: Callable[[], datetime]) -> tuple[
 
 
 def _load_model_selection(
-    path: Path | None, config: ScoutConfig
+    path: Path | None, config: ScoutConfig, max_usd: Decimal | None = None
 ) -> tuple[Any | None, RunBudget | None, UsageLedger, str | None]:
     ledger = UsageLedger()
     if config.model_profile is None:
@@ -79,7 +82,7 @@ def _load_model_selection(
     if profile.declared(Capability.STRUCTURED_OUTPUT) is not True:
         raise JobError("scout_model_lacks_structured_output", retryable=False)
     stage_config = providers.model_copy(update={"stages": {**providers.stages, "scout": selected}})
-    budget = RunBudget(config.budget.max_usd_per_run)
+    budget = RunBudget(config.budget.max_usd_per_run if max_usd is None else max_usd)
     try:
         registry = build_registry(stage_config, stages=("scout",), ledger=ledger, budget=budget)
         chat = registry.chat(selected)
@@ -110,15 +113,42 @@ class ScoutJobHandler:
             config = load_scout_config(runtime.scout_config_path)
         except (ScoutConfigError, ValueError, OSError):
             raise JobError("scout_config_invalid", retryable=False) from None
-        chat, budget, ledger, _ = _load_model_selection(runtime.providers_config_path, config)
 
+        # One run row per scheduled fire: ctx.job_id is stable across attempts, so the USD cap is per fire.
+        scout_run_id = str(uuid.uuid5(uuid.NAMESPACE_URL, f"rag-foundry/scout/{ctx.job_id}"))
         try:
             store = runtime.store if runtime.store is not None else SqlScoutStore(runtime.database)
+            status, stored = await store.run_status(ctx.scope, scout_run_id)
+            if status == "failed":
+                if stored is not None and (stored.usd > 0 or stored.input_tokens > 0 or stored.output_tokens > 0):
+                    raise JobError("scout_failed_after_spend", retryable=False)
+                # Failed before any model call: rerun the same row for this attempt.
+                if not await store.reopen_failed_run(ctx.scope, scout_run_id):
+                    raise ScoutStoreError("run_not_reopened")
+                status, stored = "running", None
+        except JobError:
+            raise
+        except Exception:
+            raise self._job_error("scout_store_failed", ctx, False) from None
+        if status == "finished":
+            return
+        prior = stored if status == "running" and stored is not None else ScoutUsage()
+        remaining = max(Decimal("0"), config.budget.max_usd_per_run - prior.usd)
+        chat, budget, ledger, _ = _load_model_selection(runtime.providers_config_path, config, remaining)
+
+        try:
             fetchers = (
                 tuple(runtime.fetchers) if runtime.fetchers is not None else _make_fetchers(config, runtime.clock)
             )
         except Exception:
             raise self._job_error("scout_store_failed", ctx, False) from None
+
+        last_written = prior.usd
+
+        async def checkpoint(usage: ScoutUsage) -> None:
+            nonlocal last_written
+            await store.checkpoint_usage(ctx.scope, scout_run_id, usage, replaces=last_written)
+            last_written = usage.usd
 
         cancelled = asyncio.Event()
         if ctx.cancelled.is_set():
@@ -142,6 +172,10 @@ class ScoutJobHandler:
                 dry_run=payload.dry_run,
                 heartbeat=ctx.heartbeat,
                 cancelled=cancelled,
+                run_id=scout_run_id,
+                resume=status == "running",
+                prior=prior,
+                spend_checkpoint=checkpoint,
             )
         except asyncio.CancelledError:
             # The engine marks the context before cancelling the handler task.

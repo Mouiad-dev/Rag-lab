@@ -37,14 +37,23 @@ async def run_scout(
     dry_run: bool,
     heartbeat: Callable[[], Awaitable[None]] | None = None,
     cancelled: asyncio.Event | None = None,
+    run_id: str | None = None,
+    resume: bool = False,
+    prior: ScoutUsage | None = None,
+    spend_checkpoint: Callable[[ScoutUsage], Awaitable[None]] | None = None,
 ) -> ScoutReport:
+    """Run one scout pass. `run_id`/`resume`/`prior` let a later attempt of the same scheduled fire reuse
+    the earlier run row; `prior` is what earlier attempts spent (or were assumed to spend; tokens and USD) of the fire,
+    and `budget.max_usd` is what this attempt may still spend. `spend_checkpoint` stores the whole-fire USD."""
     if chat is not None and chat.profile.declared(Capability.STRUCTURED_OUTPUT) is not True:
         raise ValueError("scout_model_lacks_structured_output")
     if chat is not None and budget is None:
         raise ValueError("scout_budget_required")
     started = clock()
-    run_id = str(uuid.uuid4())
-    await store.create_run(scope, run_id)
+    prior_usage = prior if prior is not None else ScoutUsage()
+    run_id = run_id if run_id is not None else str(uuid.uuid4())
+    if not resume:
+        await store.create_run(scope, run_id)
     max_fetch = config.budget.max_fetched_items
     max_triaged = config.budget.max_llm_triaged_items
     max_proposals = config.budget.max_proposals
@@ -60,10 +69,26 @@ async def run_scout(
     run_budget = budget
     assert run_budget is not None or chat is None
 
+    async def checkpoint(in_tokens: int, out_tokens: int, pending: bool) -> None:
+        if spend_checkpoint is None or run_budget is None or chat is None:
+            return
+        spent_now = run_budget.snapshot().spent_usd
+        extra = Decimal("0")
+        if pending and chat.profile.capabilities.local is not True:
+            # A crash during a paid call is assumed to have spent the whole remaining cap (fail closed).
+            extra = max(Decimal("0"), run_budget.max_usd - spent_now)
+        usage = ScoutUsage(
+            input_tokens=prior_usage.input_tokens + in_tokens,
+            output_tokens=prior_usage.output_tokens + out_tokens,
+            usd=prior_usage.usd + spent_now + extra,
+        )
+        await spend_checkpoint(usage)
+
     async def finish(stop: str) -> ScoutReport:
         spent = usage_usd
         if chat is not None and run_budget is not None:
             spent = run_budget.snapshot().spent_usd
+        spent = prior_usage.usd + spent
         failed = stop == "failed"
         stored_proposals: tuple[Proposal, ...] = ()
         seen: dict[str, str] = {}
@@ -104,7 +129,11 @@ async def run_scout(
             stop_reason=stop,
             counts=counts,
             caps=caps,
-            usage=ScoutUsage(input_tokens=inputs, output_tokens=outputs, usd=spent),
+            usage=ScoutUsage(
+                input_tokens=prior_usage.input_tokens + inputs,
+                output_tokens=prior_usage.output_tokens + outputs,
+                usd=spent,
+            ),
             findings=tuple(findings),
             proposals=() if failed else tuple(proposals),  # a failed run stores none, so the report lists none
         )
@@ -183,9 +212,12 @@ async def run_scout(
                 stop_reason = "cap_output_tokens"
                 break
             triaged_count += 1
+
+            await checkpoint(inputs, outputs, True)
             try:
                 result, chat_result = await triage(chat, finding, catalogue)
             except BudgetExceededError:
+                await checkpoint(inputs, outputs, False)
                 stop_reason = "cap_usd"
                 break
             except (ValidationError, ValueError, ProviderCallError) as exc:
@@ -194,6 +226,7 @@ async def run_scout(
                     inputs += billed_usage.input_tokens
                     outputs += billed_usage.output_tokens
                     usage_usd += billed_usage.estimated_cost_usd or Decimal("0")
+                await checkpoint(inputs, outputs, False)
                 findings[index] = finding.model_copy(update={"outcome": "triage_invalid"})
                 if heartbeat is not None:
                     await heartbeat()
@@ -201,6 +234,7 @@ async def run_scout(
             inputs += chat_result.usage.input_tokens
             outputs += chat_result.usage.output_tokens
             usage_usd += chat_result.usage.estimated_cost_usd or Decimal("0")
+            await checkpoint(inputs, outputs, False)
             if not result.relevant:
                 findings[index] = finding.model_copy(update={"outcome": "off_topic"})
                 if heartbeat is not None:
