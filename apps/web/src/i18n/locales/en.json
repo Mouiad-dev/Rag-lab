@@ -571,5 +571,6 @@
   "pdf.reason.inexact_mapping": "The text could not be mapped exactly to the page.",
   "pdf.reason.partial_boxes": "Only some characters have boxes.",
   "pdf.reason.overlaps_unselected": "The region also covers text outside the span.",
-  "pdf.reason.unknown": "Unknown reason."
+  "pdf.reason.unknown": "Unknown reason.",
+  "pdf.regions_failed": "Could not load the page regions (regions_request_failed)."
 }

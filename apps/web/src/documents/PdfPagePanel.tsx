@@ -61,8 +61,14 @@ export default function PdfPagePanel({ client, viewId, result, pollMs = 2000 }: 
         "/api/v1/projects/{project_id}/views/{view_id}/pages",
         { params: { path: { project_id: PROJECT_ID, view_id: viewId } } },
       );
-      if (error || !data) throw new Error("build_request_failed");
+      if (error || !data) {
+        const code = (error as { error?: { code?: string } } | undefined)?.error?.code;
+        throw new Error(typeof code === "string" && code !== "" ? code : "build_request_failed");
+      }
       return data;
+    },
+    onError: (err) => {
+      setJob({ kind: "failed", code: err instanceof Error ? err.message : "build_request_failed" });
     },
     onSuccess: (data) => {
       setJob({ kind: "running" });
@@ -191,7 +197,6 @@ export default function PdfPagePanel({ client, viewId, result, pollMs = 2000 }: 
           </button>
           {job.kind === "running" && <p role="status">{t("pdf.building")}</p>}
           {job.kind === "failed" && <p role="alert">{t("pdf.build_failed", { code: job.code })}</p>}
-          {build.isError && <p role="alert">{t("pdf.error")}</p>}
         </div>
       )}
       {pages.data !== undefined && pages.data !== "none" && pageIndex !== null && !hasPage && (

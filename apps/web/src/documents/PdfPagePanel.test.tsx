@@ -176,3 +176,49 @@ test("every fetch goes to the API base", async () => {
   expect(urls.length).toBeGreaterThanOrEqual(2);
   for (const u of urls) expect(new URL(u).origin).toBe(BASE);
 });
+
+test("a build POST error shows its code and starts no polling", async () => {
+  const { methods } = setup(result({}), (req) => {
+    if (req.method === "POST") {
+      return json(
+        { error: { code: "unsupported_media", message: "m", request_id: "r", retryable: false } },
+        422,
+      );
+    }
+    if (new URL(req.url).pathname.endsWith("/pages")) {
+      return json(
+        { error: { code: "no_page_set", message: "m", request_id: "r", retryable: false } },
+        404,
+      );
+    }
+    return undefined;
+  });
+  await screen.findByText(en["pdf.not_prepared"]);
+  fireEvent.click(screen.getByRole("button", { name: en["pdf.prepare"] }));
+  expect(await screen.findByText(/unsupported_media/)).toBeInTheDocument();
+  await new Promise((r) => setTimeout(r, 40));
+  expect(methods.some((m) => m.includes("/jobs/"))).toBe(false);
+});
+
+test("a succeeded job refreshes the page list and the image appears", async () => {
+  let built = false;
+  setup(result({}), (req) => {
+    const path = new URL(req.url).pathname;
+    if (req.method === "POST") {
+      built = true;
+      return json({ job_id: "j1", status: "queued" }, 202);
+    }
+    if (path.endsWith("/jobs/j1")) {
+      return json({ job_id: "j1", status: "succeeded", error_code: null, attempt: 1 });
+    }
+    if (path.endsWith("/pages") && !built) {
+      return json(
+        { error: { code: "no_page_set", message: "m", request_id: "r", retryable: false } },
+        404,
+      );
+    }
+    return undefined;
+  });
+  fireEvent.click(await screen.findByRole("button", { name: en["pdf.prepare"] }));
+  expect(await screen.findByRole("img")).toHaveAttribute("src", "blob:test-1");
+});

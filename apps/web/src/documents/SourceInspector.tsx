@@ -139,6 +139,7 @@ export default function SourceInspector({ client, viewId, initialTarget }: Props
   const [results, setResults] = useState<AnchorResolution[]>([]);
   const [highlight, setHighlight] = useState<Highlight | null>(null);
   const [regionResult, setRegionResult] = useState<AnchorRegionResult | null>(null);
+  const [regionsFailed, setRegionsFailed] = useState(false);
   const markRef = useRef<HTMLElement | null>(null);
   const outlineRef = useRef<HTMLParagraphElement | null>(null);
 
@@ -176,6 +177,7 @@ export default function SourceInspector({ client, viewId, initialTarget }: Props
       }
       // PDF view: an exact anchor for this view also asks for its page regions.
       let regions: AnchorRegionResult | null = null;
+      let regionsFailed = false;
       const hitIdx = data.results.findIndex(
         (r, i) => r.status === "exact" && body.anchors[i]?.source.extraction_view_id === viewId,
       );
@@ -190,15 +192,18 @@ export default function SourceInspector({ client, viewId, initialTarget }: Props
             },
           });
           regions = (res.data?.results[0] as AnchorRegionResult | undefined) ?? null;
+          if (res.error || !res.response.ok || regions === null) regionsFailed = true;
         } catch {
           regions = null;
+          regionsFailed = true;
         }
       }
-      return { body, data, regions };
+      return { body, data, regions, regionsFailed };
     },
-    onSuccess: ({ body, data, regions }) => {
+    onSuccess: ({ body, data, regions, regionsFailed }) => {
       setResults(data.results);
       setRegionResult(regions);
+      setRegionsFailed(regionsFailed);
       // Only an exact result for an anchor that targets this view is highlighted.
       const idx = data.results.findIndex(
         (r, i) => r.status === "exact" && body.anchors[i]?.source.extraction_view_id === viewId,
@@ -214,6 +219,7 @@ export default function SourceInspector({ client, viewId, initialTarget }: Props
     onError: () => {
       setResults([]);
       setRegionResult(null);
+      setRegionsFailed(false);
       setHighlight(null);
     },
   });
@@ -224,6 +230,7 @@ export default function SourceInspector({ client, viewId, initialTarget }: Props
       setInvalid(true);
       setResults([]);
       setRegionResult(null);
+      setRegionsFailed(false);
       setHighlight(null);
       return;
     }
@@ -326,6 +333,7 @@ export default function SourceInspector({ client, viewId, initialTarget }: Props
       {resolve.isError && !(resolve.error instanceof InvalidAnchorError) && (
         <p role="alert">{t("inspector.anchor.failed")}</p>
       )}
+      {regionsFailed && <p role="alert">{t("pdf.regions_failed")}</p>}
       {regionResult !== null && (
         <PdfPagePanel
           key={`${viewId}|${regionResult.anchor_id}|${String(regionResult.page_index)}`}

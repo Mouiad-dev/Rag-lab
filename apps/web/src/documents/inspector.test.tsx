@@ -508,3 +508,32 @@ test("a text view never asks for regions", async () => {
   await screen.findByText("world", { selector: "mark" });
   expect(calls.some((c) => new URL(c.url).pathname.endsWith("/anchors:regions"))).toBe(false);
 });
+
+test("a failed regions call shows a code-only alert", async () => {
+  setup((req) => {
+    const path = new URL(req.url).pathname;
+    if (path.endsWith(`/views/${VIEW}`)) return json({ ...detail, extractor: "pdf-pypdfium2" });
+    if (path.endsWith("/anchors:regions")) {
+      return json(
+        {
+          error: {
+            code: "internal",
+            message: "secret server text",
+            request_id: "r",
+            retryable: false,
+          },
+        },
+        500,
+      );
+    }
+    return json({
+      results: [{ anchor_id: "a1", status: "exact", exact: "world", block_id: "b1" }],
+    });
+  });
+  await openInspector();
+  await screen.findByText(BLOCK1);
+  paste({ anchors: [anchor(8, 13)] });
+  expect(await screen.findByText(en["pdf.regions_failed"])).toHaveAttribute("role", "alert");
+  expect(screen.queryByText(/secret server text/)).toBeNull();
+  expect(screen.queryByTestId("pdf-region")).toBeNull();
+});
