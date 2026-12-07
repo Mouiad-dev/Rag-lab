@@ -89,7 +89,7 @@ R44: No real web adapter has been run live (the SearXNG adapter from P8.2-06 is 
 
 - P3 establishes extraction/provenance, C05 and R01–R02 before large comparisons.
 - C18 supplies hierarchy for R22/R25. C11–C12 supply layout/table context for R40.
-- C11 is still planned: the PDF extractor stores page blocks only (no regions, columns, reading order or captions; P3.3 deferred geometry to before P9.2), so a chunker now would be a page-boundary chunker under a layout name. Implement after extraction records layout geometry.
+- C11 is still planned: character geometry now exists (ADR-0031: per-character boxes and anchor regions), but layout blocks, reading order, columns and captions are still missing, so a chunker now would still be a page-boundary chunker under a layout name. Implement after extraction records layout blocks and reading order.
 - R06 uses independently verified branches; R07/R08 fuse them. R18 combines query expansion with R07.
 - R19/R20 rerank candidates; they cannot recover evidence absent from the candidate pool.
 - R29/R30 are explicit workflow adaptations; R31/R46 are separate faithful-reproduction commitments.

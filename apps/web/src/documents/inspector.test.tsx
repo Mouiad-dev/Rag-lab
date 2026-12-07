@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory } from "@tanstack/react-router";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { beforeEach, expect, test } from "vitest";
+import { beforeEach, expect, test, vi } from "vitest";
 import App from "../App.tsx";
 import { createApiClient } from "../api/client.ts";
 import i18n from "../i18n/index.ts";
@@ -451,4 +451,60 @@ test("highlighted markup renders as text, not as an element", async () => {
   });
   expect(mark.textContent).toBe(evil);
   expect(document.querySelector("img")).toBeNull();
+});
+
+test("a pdf view asks for regions on an exact anchor and shows the page panel", async () => {
+  URL.createObjectURL = vi.fn(() => "blob:x");
+  URL.revokeObjectURL = vi.fn();
+  const pdfDetail = { ...detail, extractor: "pdf-pypdfium2" };
+  const { calls } = setup((req) => {
+    const path = new URL(req.url).pathname;
+    if (path.endsWith(`/views/${VIEW}`)) return json(pdfDetail);
+    if (path.endsWith("/anchors:regions")) {
+      return json({
+        contract_version: "1.0",
+        results: [
+          {
+            anchor_id: "a1",
+            page_index: 0,
+            precision: "exact_region",
+            resolution_status: "exact",
+            regions: [{ page_index: 0, x0: 0.1, y0: 0.1, x1: 0.2, y1: 0.2 }],
+          },
+        ],
+      });
+    }
+    if (path.endsWith("/pages")) {
+      return json({
+        page_count: 1,
+        pages: [{ page_index: 0, width_px: 10, height_px: 10, has_geometry: true }],
+      });
+    }
+    if (path.endsWith("/image")) {
+      return new Response(new Blob(["p"], { type: "image/png" }), {
+        headers: { "content-type": "image/png" },
+      });
+    }
+    return json({
+      results: [{ anchor_id: "a1", status: "exact", exact: "world", block_id: "b1" }],
+    });
+  });
+  await openInspector();
+  await screen.findByText(BLOCK1);
+  paste({ anchors: [anchor(8, 13)] });
+  expect(await screen.findByTestId("pdf-region")).toBeInTheDocument();
+  expect(calls.some((c) => new URL(c.url).pathname.endsWith("/anchors:regions"))).toBe(true);
+});
+
+test("a text view never asks for regions", async () => {
+  const { calls } = setup((req) =>
+    req.method === "POST"
+      ? json({ results: [{ anchor_id: "a1", status: "exact", exact: "world", block_id: "b1" }] })
+      : viewHandler(req),
+  );
+  await openInspector();
+  await screen.findByText(BLOCK1);
+  paste({ anchors: [anchor(8, 13)] });
+  await screen.findByText("world", { selector: "mark" });
+  expect(calls.some((c) => new URL(c.url).pathname.endsWith("/anchors:regions"))).toBe(false);
 });

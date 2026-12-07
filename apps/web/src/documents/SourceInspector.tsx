@@ -4,9 +4,14 @@ import { useTranslation } from "react-i18next";
 import type { ApiClient } from "../api/client.ts";
 import type { components } from "../api/schema";
 import { PROJECT_ID } from "../config.ts";
+import PdfPagePanel from "./PdfPagePanel.tsx";
 
 type AnchorResolveRequest = components["schemas"]["AnchorResolveRequest"];
 type AnchorResolution = components["schemas"]["AnchorResolution"];
+type AnchorRegionResult = components["schemas"]["AnchorRegionResult"];
+type RegionsBody = components["schemas"]["AnchorRegionsRequest"];
+
+const PDF_EXTRACTOR = "pdf-pypdfium2";
 
 const KNOWN_REASONS = new Set<string>([
   "foreign_namespace",
@@ -133,6 +138,7 @@ export default function SourceInspector({ client, viewId, initialTarget }: Props
   const [invalid, setInvalid] = useState(false);
   const [results, setResults] = useState<AnchorResolution[]>([]);
   const [highlight, setHighlight] = useState<Highlight | null>(null);
+  const [regionResult, setRegionResult] = useState<AnchorRegionResult | null>(null);
   const markRef = useRef<HTMLElement | null>(null);
   const outlineRef = useRef<HTMLParagraphElement | null>(null);
 
@@ -154,6 +160,8 @@ export default function SourceInspector({ client, viewId, initialTarget }: Props
     },
   });
 
+  const extractor = view.data?.extractor;
+
   const resolve = useMutation({
     mutationFn: async (body: AnchorResolveRequest) => {
       const { data, error, response } = await client.POST(
@@ -166,10 +174,31 @@ export default function SourceInspector({ client, viewId, initialTarget }: Props
       if (error || !data) {
         throw new Error("resolve_request_failed");
       }
-      return { body, data };
+      // PDF view: an exact anchor for this view also asks for its page regions.
+      let regions: AnchorRegionResult | null = null;
+      const hitIdx = data.results.findIndex(
+        (r, i) => r.status === "exact" && body.anchors[i]?.source.extraction_view_id === viewId,
+      );
+      const hitAnchor = hitIdx >= 0 ? body.anchors[hitIdx] : undefined;
+      if (extractor === PDF_EXTRACTOR && hitAnchor) {
+        try {
+          const res = await client.POST("/api/v1/projects/{project_id}/anchors:regions", {
+            params: { path: { project_id: PROJECT_ID } },
+            body: {
+              contract_version: "1.0",
+              anchors: [hitAnchor as RegionsBody["anchors"][number]],
+            },
+          });
+          regions = (res.data?.results[0] as AnchorRegionResult | undefined) ?? null;
+        } catch {
+          regions = null;
+        }
+      }
+      return { body, data, regions };
     },
-    onSuccess: ({ body, data }) => {
+    onSuccess: ({ body, data, regions }) => {
       setResults(data.results);
+      setRegionResult(regions);
       // Only an exact result for an anchor that targets this view is highlighted.
       const idx = data.results.findIndex(
         (r, i) => r.status === "exact" && body.anchors[i]?.source.extraction_view_id === viewId,
@@ -184,6 +213,7 @@ export default function SourceInspector({ client, viewId, initialTarget }: Props
     },
     onError: () => {
       setResults([]);
+      setRegionResult(null);
       setHighlight(null);
     },
   });
@@ -193,6 +223,7 @@ export default function SourceInspector({ client, viewId, initialTarget }: Props
     if (body === null) {
       setInvalid(true);
       setResults([]);
+      setRegionResult(null);
       setHighlight(null);
       return;
     }
@@ -294,6 +325,14 @@ export default function SourceInspector({ client, viewId, initialTarget }: Props
       )}
       {resolve.isError && !(resolve.error instanceof InvalidAnchorError) && (
         <p role="alert">{t("inspector.anchor.failed")}</p>
+      )}
+      {regionResult !== null && (
+        <PdfPagePanel
+          key={`${viewId}|${regionResult.anchor_id}|${String(regionResult.page_index)}`}
+          client={client}
+          viewId={viewId}
+          result={regionResult}
+        />
       )}
       {results.length > 0 && (
         <ul aria-label={t("inspector.results.label")} aria-live="polite">

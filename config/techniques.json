@@ -253,7 +253,7 @@
       "catalog_status": "accepted",
       "mechanism": "Use page regions, reading order, columns and captions.",
       "acceptance": "Compare a two-column PDF with a plain-text baseline.",
-      "requirements_note": "Left planned in P4.3 (2026-11-08): the PDF extractor stores page blocks only (no regions, columns, reading order or captions; P3.3 deferred geometry to before P9.2), so a chunker now would be a page-boundary chunker under a layout name. Implement after extraction records layout geometry.",
+      "requirements_note": "Left planned in P4.3 (2026-11-08): character geometry now exists (ADR-0031: per-character boxes and anchor regions), but layout blocks, reading order, columns and captions are still missing, so a chunker now would still be a page-boundary chunker under a layout name. Implement after extraction records layout blocks and reading order.",
       "primary_source": null,
       "date_added": "2026-10-14",
       "implementation_path": null,
