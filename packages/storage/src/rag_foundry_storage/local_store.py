@@ -107,8 +107,11 @@ class LocalObjectStore:
             current = current / part
             if _is_link(current):
                 raise ObjectStoreError("symbolic links are not allowed")
+        # Resolve the parent, not the object file: on Windows, resolving a file that another
+        # thread is replacing (concurrent commit of the same key) raises a sharing error.
+        # The leaf is a fixed hex name and was link-checked in the loop above.
         try:
-            path.resolve().relative_to(self._root.resolve())
+            path.parent.resolve().relative_to(self._root.resolve())
         except (ValueError, OSError):
             raise ObjectStoreError("invalid key") from None
 
