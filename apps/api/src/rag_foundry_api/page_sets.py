@@ -79,7 +79,7 @@ async def enqueue_page_set(
     service = _available(page_sets)
     jobs = _available(jobs)
     try:
-        await service.find(scope, view_id)  # the view must exist in scope
+        await service.ensure_pdf(scope, view_id)  # in scope and a PDF view; no PDFium
         spec = JobSpec(
             job_type=PAGE_SET_JOB_TYPE,
             scope=scope,
@@ -91,6 +91,10 @@ async def enqueue_page_set(
         record = await jobs.enqueue(spec)
     except NotFoundError:
         raise _not_found() from None
+    except ExtractionError as exc:
+        if exc.code == "unsupported_media":
+            raise api_error(422, "unsupported_media", "page sets exist only for PDF views") from None
+        raise api_error(422, "page_set_invalid", "job request is invalid") from None
     except JobError as exc:
         if exc.code in {"job_not_found", "scope_denied", "job_scope_mismatch"}:
             raise _not_found() from None
@@ -197,7 +201,7 @@ async def _regions_for_anchor(service, scope, anchor: SourceAnchor, page_index: 
         return page_only(RegionReason.NO_GEOMETRY)
     geom, block_text = loaded
     if geom.block_id != anchor.block_id or anchor.text_range is None:
-        return page_only(RegionReason.NO_GEOMETRY)
+        return page_only(RegionReason.PAGE_MISMATCH)
     try:
         result = regions_for(geom, block_text, anchor.text_range.start, anchor.text_range.end)
     except (ExtractionError, ValueError):

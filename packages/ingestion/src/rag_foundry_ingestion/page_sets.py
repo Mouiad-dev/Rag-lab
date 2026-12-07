@@ -55,6 +55,14 @@ class PageSetService:
             view = await uow.extractions.get_view(scope, view_id)  # NotFoundError out of scope
             return await uow.page_sets.find(scope, view.id, GEOMETRY_SCHEME)
 
+    async def ensure_pdf(self, scope: Scope, view_id: str) -> None:
+        """Read-only check that the view belongs to a PDF version. NotFoundError out of scope; no PDFium."""
+        async with self._uow(read_only=True) as uow:
+            view = await uow.extractions.get_view(scope, view_id)
+            version = await uow.documents.get_version(scope, view.document_id, view.document_version_id)
+        if version.media_type != MediaType.APPLICATION_PDF.value:
+            raise ExtractionError("unsupported_media", "page sets exist only for PDF views")
+
     async def build(self, scope: Scope, view_id: str) -> PageSet:
         async with self._uow(read_only=True) as uow:
             view = await uow.extractions.get_view(scope, view_id)

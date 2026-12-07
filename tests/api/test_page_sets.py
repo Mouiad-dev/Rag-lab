@@ -1,6 +1,7 @@
 """Page set routes and `anchors:regions` (P9.2b-04): scope, headers, honest regions, no PDFium in the API."""
 
 import ast
+import dataclasses
 import uuid
 from datetime import UTC, datetime
 from pathlib import Path
@@ -213,6 +214,28 @@ def test_enqueue_accepted(tmp_path, request):
     accepted = env.client.post(_url(SCOPE, f"/views/{env.view.id}/pages"))
     assert accepted.status_code == 202
     assert accepted.json()["job_id"]
+
+
+def test_enqueue_refuses_non_pdf_view(tmp_path, request):
+    env = _setup(tmp_path, request, media="text/plain", build=False)
+    response = env.client.post(_url(SCOPE, f"/views/{env.view.id}/pages"))
+    assert response.status_code == 422 and response.json()["error"]["code"] == "unsupported_media"
+    jobs = env.client.portal.call(lambda: env.engine.list(SCOPE, limit=10, before=None))
+    assert jobs == []
+
+
+def test_geometry_of_another_block_is_page_mismatch(tmp_path, request, monkeypatch):
+    env = _setup(tmp_path, request)
+    real = env.pages.load_geometry_and_text
+
+    async def other_block(scope, view_id, page_index):
+        geom, text = await real(scope, view_id, page_index)
+        return dataclasses.replace(geom, block_id="another-block"), text
+
+    monkeypatch.setattr(env.pages, "load_geometry_and_text", other_block)
+    result = _regions(env, [env.anchor]).json()["results"][0]
+    assert result["precision"] == "page_only" and result["reason"] == "page_mismatch"
+    assert result["page_index"] == 0 and result["regions"] == [] and result["page_view"] is None
 
 
 def test_enqueue_unavailable_without_postgres_engine(tmp_path, request):
