@@ -232,7 +232,7 @@ class StubRunner:
         self.active += 1
         return Slot(self)
 
-    async def run(self, scope, request, *, sink=None, run_id=None, slot=None):
+    async def run(self, scope, request, *, sink=None, run_id=None, slot=None, actor=None):
         try:
             return await self.script(sink, run_id)
         finally:
@@ -661,7 +661,7 @@ def test_routes_without_storage_return_503():
 
 def test_stream_incomplete_maps_to_502_where_it_surfaces_synchronously():
     class Failing:
-        async def run(self, scope, body):
+        async def run(self, scope, body, *, actor=None):
             raise RunError("stream_incomplete")
 
     async def main():

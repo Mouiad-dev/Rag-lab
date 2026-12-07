@@ -15,6 +15,7 @@ CODES = frozenset(
         "approval_denied",
         "approval_expired",
         "approval_not_configured",
+        "actor_required",
     }
 )
 

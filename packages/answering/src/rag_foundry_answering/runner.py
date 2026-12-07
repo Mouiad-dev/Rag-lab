@@ -145,8 +145,12 @@ class LocalRunner:
         sink: AnswerSink | None = None,
         run_id: str | None = None,
         slot: RunSlot | None = None,
+        actor: str | None = None,
     ) -> RunResponse:
-        """A disconnect does not cancel a run; its slot is held through completion or deadline (cancel at P8.4)."""
+        """Any gated tool source built for a run must use `actor` (None only for the local CLI).
+
+        LocalRunner builds no tool sources today.
+        A disconnect does not cancel a run; its slot is held through completion or deadline (cancel at P8.4)."""
         if slot is not None and slot.released:
             raise RuntimeError("run slot already released")
         slot = slot if slot is not None else self.reserve()

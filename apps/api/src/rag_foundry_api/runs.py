@@ -12,7 +12,7 @@ async def create_run(project_id: str, body: RunRequest, auth: Auth, service: Run
     scope = auth.scope_for(project_id)
     if service is None:
         raise api_error(503, "storage_unavailable", "storage is not configured")
-    return await service.run(scope, body)
+    return await service.run(scope, body, actor=auth.actor_id)
 
 
 def register_run_routes(app: FastAPI) -> None:

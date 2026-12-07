@@ -122,7 +122,7 @@ async def start_run(project_id: str, body: RunRequest, auth: Auth, hub: RunHubDe
     scope = auth.scope_for(project_id)
     live_hub = _require_hub(hub)
     # The hub runs the precheck first: request errors return 4xx here, before the 202.
-    return StartedRun(run_id=await live_hub.start(scope, body))
+    return StartedRun(run_id=await live_hub.start(scope, body, actor=auth.actor_id))
 
 
 async def _open_stream(
