@@ -20,6 +20,7 @@ class InMemoryScoutStore:
         self._lock = RLock()
         self._runs: dict[tuple[tuple[str, str], str], ScoutReport | None] = {}
         self._running_usage: dict[tuple[tuple[str, str], str], ScoutUsage] = {}
+        self._running_writer: dict[tuple[tuple[str, str], str], str | None] = {}
         self._markdown: dict[tuple[tuple[str, str], str], str] = {}
         self._findings: dict[tuple[str, str], list[Finding]] = {}
         self._run_findings: dict[tuple[tuple[str, str], str], set[str]] = {}
@@ -54,17 +55,30 @@ class InMemoryScoutStore:
             self._runs[key] = None
             self._markdown.pop(key, None)
             self._running_usage[key] = report.usage
+            self._running_writer.pop(key, None)
             return True
 
     async def checkpoint_usage(
-        self, scope: Scope, run_id: str, usage: ScoutUsage, *, replaces: Decimal | None = None
+        self,
+        scope: Scope,
+        run_id: str,
+        usage: ScoutUsage,
+        *,
+        replaces: Decimal | None = None,
+        writer: str | None = None,
     ) -> None:
         key = (_scope_key(scope), run_id)
         with self._lock:
             if key in self._runs and self._runs[key] is None:
                 stored = self._running_usage.get(key)
-                if stored is None or usage.usd >= stored.usd or (replaces is not None and stored.usd == replaces):
+                own = writer is not None and self._running_writer.get(key) == writer
+                if (
+                    stored is None
+                    or usage.usd >= stored.usd
+                    or (replaces is not None and stored.usd == replaces and own)
+                ):
                     self._running_usage[key] = usage
+                    self._running_writer[key] = writer
 
     async def finish_run(
         self,

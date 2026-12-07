@@ -144,10 +144,11 @@ class ScoutJobHandler:
             raise self._job_error("scout_store_failed", ctx, False) from None
 
         last_written = prior.usd
+        writer = uuid.uuid4().hex  # tags this attempt's checkpoints
 
         async def checkpoint(usage: ScoutUsage) -> None:
             nonlocal last_written
-            await store.checkpoint_usage(ctx.scope, scout_run_id, usage, replaces=last_written)
+            await store.checkpoint_usage(ctx.scope, scout_run_id, usage, replaces=last_written, writer=writer)
             last_written = usage.usd
 
         cancelled = asyncio.Event()

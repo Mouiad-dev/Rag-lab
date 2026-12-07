@@ -83,11 +83,19 @@ class ScoutStore(Protocol):
         ...
 
     async def checkpoint_usage(
-        self, scope: Scope, run_id: str, usage: ScoutUsage, *, replaces: Decimal | None = None
+        self,
+        scope: Scope,
+        run_id: str,
+        usage: ScoutUsage,
+        *,
+        replaces: Decimal | None = None,
+        writer: str | None = None,
     ) -> None:
         """Overwrite the stored usage of a `running` run in this scope only when `usage.usd` is not lower than the
-        stored value, or the stored value equals `replaces` (the caller's own previous write, which lets one attempt
-        settle a pending upper bound down to the real spend). A stale attempt therefore never lowers the fire total.
+        stored value (raising writes are open to any attempt). Each write is tagged with `writer`, the attempt that
+        made it. A write that lowers the total is accepted only when `replaces` equals the stored value AND the
+        stored writer equals `writer`, so one attempt may settle its own pending upper bound down to the real
+        spend and a stale attempt can never lower a newer attempt's total.
         A no-op for any other status."""
         ...
 

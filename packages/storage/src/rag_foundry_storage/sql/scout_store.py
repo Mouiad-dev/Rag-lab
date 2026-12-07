@@ -88,7 +88,9 @@ class SqlScoutStore:
                 raw = row["usage_json"]
                 usage = None
                 if raw is not None:
-                    usage = ScoutUsage.model_validate_json(raw if isinstance(raw, str) else json.dumps(raw))
+                    data = json.loads(raw) if isinstance(raw, str) else dict(raw)
+                    data.pop("writer", None)  # attempt tag of a checkpoint, not part of the usage record
+                    usage = ScoutUsage.model_validate_json(json.dumps(data))
                 state = {"running": "running", "failed": "failed"}.get(row["status"], "finished")
                 return state, usage
 
@@ -124,7 +126,13 @@ class SqlScoutStore:
 
     @_guarded
     async def checkpoint_usage(
-        self, scope: Scope, run_id: str, usage: ScoutUsage, *, replaces: Decimal | None = None
+        self,
+        scope: Scope,
+        run_id: str,
+        usage: ScoutUsage,
+        *,
+        replaces: Decimal | None = None,
+        writer: str | None = None,
     ) -> None:
         async def work():
             async with self._db.uow(read_only=False) as uow:
@@ -132,11 +140,15 @@ class SqlScoutStore:
                     text("""UPDATE scout_runs SET usage_json=CAST(:usage AS jsonb)
                         WHERE run_id=:id AND tenant_id=:t AND project_id=:p AND status='running'
                         AND (COALESCE((usage_json->>'usd')::numeric, 0) <= CAST(:usd AS numeric)
-                             OR (usage_json->>'usd')::numeric = CAST(:replaces AS numeric))"""),
+                             OR ((usage_json->>'usd')::numeric = CAST(:replaces AS numeric)
+                                 AND usage_json->>'writer' = CAST(:writer AS text)))"""),
                     {
                         "usd": usage.usd,
                         "replaces": replaces,
-                        "usage": _json(usage.model_dump(mode="json")),
+                        "writer": writer,
+                        "usage": _json(
+                            {**usage.model_dump(mode="json"), **({} if writer is None else {"writer": writer})}
+                        ),
                         "id": run_id,
                         **_scope(scope),
                     },

@@ -274,7 +274,7 @@ async def check_store(store_factory: Callable[[], object]) -> None:
     await store.checkpoint_usage(a, mono, ScoutUsage(input_tokens=5, usd=Decimal("2")))
     await store.checkpoint_usage(a, mono, ScoutUsage(input_tokens=1, usd=Decimal("1")))
     assert (await store.run_status(a, mono))[1] == ScoutUsage(input_tokens=5, usd=Decimal("2"))
-    await store.checkpoint_usage(a, mono, ScoutUsage(input_tokens=6, usd=Decimal("2")))
+    await store.checkpoint_usage(a, mono, ScoutUsage(input_tokens=6, usd=Decimal("2")), writer="w1")
     assert (await store.run_status(a, mono))[1] == ScoutUsage(input_tokens=6, usd=Decimal("2"))
 
     # A failed run reports `failed`, reopens only in its own scope and drops its findings, then finishes again.
@@ -294,7 +294,26 @@ async def check_store(store_factory: Callable[[], object]) -> None:
     assert await store.reopen_failed_run(a, failed) is False
 
     # The writer of the current value may settle it down (pending upper bound -> real spend); nobody else may.
-    await store.checkpoint_usage(a, mono, ScoutUsage(input_tokens=7, usd=Decimal("1.5")), replaces=Decimal("1"))
+    await store.checkpoint_usage(
+        a, mono, ScoutUsage(input_tokens=7, usd=Decimal("1.5")), replaces=Decimal("1"), writer="w1"
+    )
     assert (await store.run_status(a, mono))[1] == ScoutUsage(input_tokens=6, usd=Decimal("2"))
-    await store.checkpoint_usage(a, mono, ScoutUsage(input_tokens=7, usd=Decimal("1.5")), replaces=Decimal("2"))
+    await store.checkpoint_usage(
+        a, mono, ScoutUsage(input_tokens=7, usd=Decimal("1.5")), replaces=Decimal("2"), writer="other"
+    )
+    assert (await store.run_status(a, mono))[1] == ScoutUsage(input_tokens=6, usd=Decimal("2"))
+    await store.checkpoint_usage(
+        a, mono, ScoutUsage(input_tokens=7, usd=Decimal("1.5")), replaces=Decimal("2"), writer="w1"
+    )
     assert (await store.run_status(a, mono))[1] == ScoutUsage(input_tokens=7, usd=Decimal("1.5"))
+
+    # Attempt A pre-call -> attempt B pre-call (same value) -> A post-call (replaces=cap) must be refused.
+    stale = "00000000-0000-4000-8000-000000000153"
+    cap = Decimal("2")
+    await store.create_run(a, stale)
+    await store.checkpoint_usage(a, stale, ScoutUsage(usd=cap), replaces=Decimal("0"), writer="A")
+    await store.checkpoint_usage(a, stale, ScoutUsage(usd=cap), replaces=Decimal("0"), writer="B")
+    await store.checkpoint_usage(a, stale, ScoutUsage(usd=Decimal("0.5")), replaces=cap, writer="A")
+    assert (await store.run_status(a, stale))[1] == ScoutUsage(usd=cap)
+    await store.checkpoint_usage(a, stale, ScoutUsage(usd=Decimal("0.5")), replaces=cap, writer="B")
+    assert (await store.run_status(a, stale))[1] == ScoutUsage(usd=Decimal("0.5"))
