@@ -17,3 +17,8 @@ Job code is written once as idempotent steps; each engine adapter maps steps to 
 - P8.4 delivers the interface and the Postgres engine first, then the Temporal adapter, with one shared contract test suite that both must pass.
 - Engine-specific features (for example Temporal signals) cannot leak into job code; they stay in the adapter.
 - CI runs the contract tests on Postgres always and on Temporal in a separate (slower) job.
+
+## Implementation note 2026-12 (P10.6-02)
+- Scheduled Temporal workflows have no workflow retry policy (`retry_policy=None` on the schedule action). Activity retries are the only retries, the same as for direct jobs.
+- The Temporal schedule id is a hash of (tenant, project, job type). A cron, payload or timeout change updates that one schedule in place and keeps its pause state; older `rag-schedule-*` ids of the same scope and job type are deleted on the next `add_schedule`.
+- A scheduled fire runs as workflow `<schedule id>-<scheduled time>`; the handler context `job_id` is that per-fire workflow id.
