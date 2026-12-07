@@ -66,7 +66,10 @@ class PageSetService:
             raise ExtractionError("unsupported_media", "page sets exist only for PDF views")
 
         # PDFium-bound modules are imported here only (ADR-0010 D4: PDF parsing in the worker).
-        import pypdfium2.version as pdfium_version
+        try:
+            import pypdfium2.version as pdfium_version
+        except ImportError:
+            raise ExtractionError("unsupported_extractor", "page sets need the 'pdf' extra (pypdfium2)") from None
 
         from rag_foundry_ingestion.extract import pdf as pdf_mod
         from rag_foundry_ingestion.page_images import render_pdf_page

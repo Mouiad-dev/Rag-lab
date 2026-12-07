@@ -156,3 +156,39 @@ async def test_pixel_limit_is_enforced(tmp_path):
     with pytest.raises(ExtractionError) as exc:
         await env.svc.build(env.scope, env.view.id)
     assert exc.value.code == "page_render_limit"
+
+
+@sync
+async def test_missing_pdf_extra_fails_with_unsupported_extractor(tmp_path, monkeypatch):
+    import sys
+
+    env = await _setup(tmp_path)
+    monkeypatch.setitem(sys.modules, "pypdfium2.version", None)  # makes the import raise ImportError
+    with pytest.raises(ExtractionError) as exc:
+        await env.svc.build(env.scope, env.view.id)
+    assert exc.value.code == "unsupported_extractor"
+
+
+def test_geometry_scheme_constants_are_equal():
+    from rag_foundry_ingestion.page_regions import GEOMETRY_SCHEME
+    from rag_foundry_jobs.page_sets import PAGE_SET_GEOMETRY_SCHEME
+
+    assert PAGE_SET_GEOMETRY_SCHEME == GEOMETRY_SCHEME
+
+
+@sync
+async def test_geometry_uses_payload_derived_char_limit(tmp_path, monkeypatch):
+    """A view with more characters than the default `max_chars` still builds (the limit comes from the payload)."""
+    from dataclasses import dataclass
+
+    from rag_foundry_ingestion import pdf_geometry
+    from rag_foundry_ingestion.extract import base
+
+    @dataclass(frozen=True)
+    class TinyDefault(base.ExtractionLimits):
+        max_chars: int = 5  # far below the view's text length
+
+    env = await _setup(tmp_path)
+    monkeypatch.setattr(pdf_geometry, "ExtractionLimits", TinyDefault)
+    row = await env.svc.build(env.scope, env.view.id)
+    assert row.page_count == 3
