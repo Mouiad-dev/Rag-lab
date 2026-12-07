@@ -19,6 +19,7 @@ if _URL:
     from rag_foundry_domain.graphs import EntityGraph, GraphSpan
     from rag_foundry_domain.index_testing import make_chunk, make_new_index_version
     from rag_foundry_domain.knowledge import EntityTypeDef, KnowledgeGraph, KnowledgeSchema
+    from rag_foundry_domain.page_sets import NewPageSet
     from rag_foundry_domain.pipeline_testing import make_new_pipeline
     from rag_foundry_domain.prompts import PromptTemplate, prompt_sha256
     from rag_foundry_domain.representations import RepresentationSet
@@ -282,6 +283,19 @@ async def test_read_only_uow_rejects_every_repository_write():
                     )
                 },
                 "auth_policies": {"set": uow.auth_policies.set(scope, True, "test", NOW)},
+                "page_sets": {
+                    "create_or_get": uow.page_sets.create_or_get(
+                        scope,
+                        NewPageSet(
+                            extraction_view_id="00000000-0000-4000-8000-000000000001",
+                            geometry_scheme="pdfium-cropbox-v1",
+                            pdfium_version="156.0.8076.0",
+                            page_count=1,
+                            manifest_key="page-sets/m.json",
+                            manifest_sha256="a" * 64,
+                        ),
+                    )
+                },
             }
             assert {repo: frozenset(calls) for repo, calls in methods.items()} == WRITE_METHODS
             for calls in methods.values():

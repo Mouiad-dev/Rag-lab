@@ -69,7 +69,7 @@ class _Factory:
                     "run_events, approval_requests, saved_pipeline_revisions, saved_pipelines, "
                     "scout_seen_keys, scout_proposals, scout_findings, scout_runs, job_events, job_schedules, jobs, "
                     "runtime_setting_overrides, response_cache_sources, response_cache_entries, kg_spans, kg_facts, kg_entities, knowledge_graphs, "
-                    "tree_edges, tree_nodes, summary_trees, graph_spans, graph_relations, graph_entities, entity_graphs, chunk_representations, representation_sets, chunk_sparse_vectors, chunks, index_version_views, index_versions, extraction_views, document_versions, documents, projects, tenants"
+                    "tree_edges, tree_nodes, summary_trees, graph_spans, graph_relations, graph_entities, entity_graphs, chunk_representations, representation_sets, chunk_sparse_vectors, chunks, index_version_views, index_versions, pdf_page_sets, extraction_views, document_versions, documents, projects, tenants"
                 )
             )
         docs = per_call_documents(db.uow)
