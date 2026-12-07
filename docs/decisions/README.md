@@ -23,5 +23,6 @@
 | [ADR-0025](ADR-0025-per-run-sandbox.md) | Per-run sandbox port and destroy-always lifecycle | proposed |
 | [ADR-0026](ADR-0026-tools-and-data.md) | Tools and data access (constrained SQL, MCP, tool framework, web source) | proposed |
 | [ADR-0028](ADR-0028-saved-retrieval-pipelines.md) | Saved retrieval pipelines | accepted |
+| [ADR-0031](ADR-0031-pdf-page-regions.md) | PDF page pictures and anchor regions | accepted |
 
 New ADRs use [the template](../templates/ADR.md).
