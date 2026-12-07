@@ -60,6 +60,40 @@ def _bitmap_to_rgb_rows(bitmap) -> tuple[int, int, bytes]:
     return width, height, bytes(out)
 
 
+def _check_budget(doc, index: int, scale: float, max_pixels: int) -> None:
+    try:
+        page = doc[index]
+        try:
+            width_pt, height_pt = page.get_size()
+        finally:
+            page.close()
+    except Exception:
+        raise ExtractionError("page_image_invalid", "a page cannot be read") from None
+    # An untrusted MediaBox can yield inf, NaN or a non-positive size; reject it before math.ceil.
+    if not (math.isfinite(width_pt) and math.isfinite(height_pt)) or width_pt <= 0 or height_pt <= 0:
+        raise ExtractionError("page_image_invalid", "a page has an invalid size")
+    if math.ceil(width_pt * scale) * math.ceil(height_pt * scale) > max_pixels:
+        raise ExtractionError("page_render_limit", "a page exceeds the pixel budget")
+
+
+def _render_one(doc, index: int, scale: float) -> PageImage:
+    try:
+        page = doc[index]
+        try:
+            bitmap = page.render(scale=scale, rev_byteorder=True)  # RGB(x) instead of BGR(x)
+            try:
+                width, height, rgb = _bitmap_to_rgb_rows(bitmap)
+            finally:
+                bitmap.close()
+        finally:
+            page.close()
+    except ExtractionError:
+        raise
+    except Exception:
+        raise ExtractionError("page_image_invalid", "a page cannot be rendered") from None
+    return PageImage(index, width, height, encode_png_rgb(width, height, rgb))
+
+
 def render_pdf_pages(
     pdf: bytes, *, scale: float = 1.5, max_pages: int = 20, max_pixels: int = 4_000_000
 ) -> tuple[PageImage, ...]:
@@ -79,36 +113,27 @@ def render_pdf_pages(
                 raise ExtractionError("page_render_limit", "the PDF exceeds the page render limit")
             # Budget check for every page first, so nothing is rendered when any page is too large.
             for index in range(n_pages):
-                try:
-                    page = doc[index]
-                    try:
-                        width_pt, height_pt = page.get_size()
-                    finally:
-                        page.close()
-                except Exception:
-                    raise ExtractionError("page_image_invalid", "a page cannot be read") from None
-                # An untrusted MediaBox can yield inf, NaN or a non-positive size; reject it before math.ceil.
-                if not (math.isfinite(width_pt) and math.isfinite(height_pt)) or width_pt <= 0 or height_pt <= 0:
-                    raise ExtractionError("page_image_invalid", "a page has an invalid size")
-                if math.ceil(width_pt * scale) * math.ceil(height_pt * scale) > max_pixels:
-                    raise ExtractionError("page_render_limit", "a page exceeds the pixel budget")
-            images: list[PageImage] = []
-            for index in range(n_pages):
-                try:
-                    page = doc[index]
-                    try:
-                        bitmap = page.render(scale=scale, rev_byteorder=True)  # RGB(x) instead of BGR(x)
-                        try:
-                            width, height, rgb = _bitmap_to_rgb_rows(bitmap)
-                        finally:
-                            bitmap.close()
-                    finally:
-                        page.close()
-                except ExtractionError:
-                    raise
-                except Exception:
-                    raise ExtractionError("page_image_invalid", "a page cannot be rendered") from None
-                images.append(PageImage(index, width, height, encode_png_rgb(width, height, rgb)))
-            return tuple(images)
+                _check_budget(doc, index, scale, max_pixels)
+            return tuple(_render_one(doc, index, scale) for index in range(n_pages))
+        finally:
+            doc.close()
+
+
+def render_pdf_page(pdf: bytes, page_index: int, *, scale: float = 1.5, max_pixels: int = 4_000_000) -> PageImage:
+    """Render one page (zero-based pdfium order, same as extraction `page_index`) within the pixel budget."""
+    if not (math.isfinite(scale) and 0 < scale <= 100) or max_pixels < 1 or page_index < 0:
+        raise ValueError("scale must be finite and in (0, 100]; max_pixels positive; page_index non-negative")
+    if _pdf.pdfium is None:
+        raise ExtractionError("unsupported_extractor", "page rendering needs the 'pdf' extra (pypdfium2)")
+    with _pdf._PDFIUM_LOCK:
+        try:
+            doc = _pdf.pdfium.PdfDocument(bytes(pdf))
+        except Exception:
+            raise ExtractionError("page_image_invalid", "the PDF cannot be opened") from None
+        try:
+            if page_index >= len(doc):
+                raise ExtractionError("page_image_invalid", "the page does not exist")
+            _check_budget(doc, page_index, scale, max_pixels)
+            return _render_one(doc, page_index, scale)
         finally:
             doc.close()
