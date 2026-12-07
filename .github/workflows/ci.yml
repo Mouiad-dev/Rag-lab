@@ -226,3 +226,23 @@ jobs:
       - name: Tear down
         if: always()
         run: docker compose down -v
+
+  quickstart-smoke:
+    # Plumbing check only: a test stub replaces Ollama (fake model, not a quality signal).
+    runs-on: ubuntu-latest
+    needs: check
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Quickstart smoke with the fake Ollama stub (plumbing check, not a quality signal)
+        run: python scripts/quickstart.py --smoke --yes --compose-file compose.yaml --compose-file compose.smoke.yaml
+      - name: Dump logs on failure
+        if: failure()
+        run: docker compose -f compose.yaml -f compose.smoke.yaml logs --no-color --tail 200
+      - name: Tear down
+        if: always()
+        run: docker compose -f compose.yaml -f compose.smoke.yaml down -v

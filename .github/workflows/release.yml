@@ -1,0 +1,151 @@
+name: Release
+
+# Publishing is owner-gated: images are pushed only when the owner pushes a tag v*.
+# workflow_dispatch runs the double build and digest comparison as a dry run and never pushes.
+#
+# Docs checked for the BuildKit/buildx features used below:
+#   rewrite-timestamp (OCI and image exporters): https://docs.docker.com/build/exporters/oci-docker/
+#   SBOM attestations (--sbom):                   https://docs.docker.com/build/metadata/attestations/sbom/
+#   Provenance attestations (--provenance):       https://docs.docker.com/build/metadata/attestations/slsa-provenance/
+#   Reproducible builds and SOURCE_DATE_EPOCH:    https://docs.docker.com/build/ci/github-actions/reproducible-builds/
+# The default docker driver cannot write the OCI exporter or rewrite timestamps, so a
+# docker-container builder is created with a digest-pinned BuildKit image (no extra action).
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  # moby/buildkit v0.33.1 (index digest); supports rewrite-timestamp, SBOM and provenance.
+  BUILDKIT_IMAGE: moby/buildkit:v0.33.1@sha256:cec9f139f45e93c5c69c60f8b07cfad9f43f4ef6b6a6cd917527fea5ff2e3dea
+  # SBOM generator (index digest from `docker buildx imagetools inspect`), instead of the unpinned default.
+  SBOM_SCANNER_IMAGE: docker/buildkit-syft-scanner:1.9.0@sha256:e930c2697be77cb7271d316ecfa78768b5eac73de3b16018ed38eb0ea0b5a7cb
+
+jobs:
+  reproducible-build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    outputs:
+      digest: ${{ steps.compare.outputs.digest }}
+      source-date-epoch: ${{ steps.meta.outputs.source-date-epoch }}
+      version: ${{ steps.meta.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check the tag matches the repository version
+        if: github.event_name == 'push'
+        env:
+          TAG: ${{ github.ref_name }}
+        run: python3 scripts/release.py check-tag "$TAG"
+      - name: Build metadata
+        id: meta
+        env:
+          EVENT: ${{ github.event_name }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          echo "source-date-epoch=$(git log -1 --format=%ct)" >> "$GITHUB_OUTPUT"
+          if [ "$EVENT" = "push" ]; then
+            echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
+          else
+            echo "version=dry-run" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Create a BuildKit builder
+        run: docker buildx create --name release --driver docker-container --driver-opt "image=${BUILDKIT_IMAGE}" --use
+      - name: Build twice from a clean cache and compare digests
+        id: compare
+        env:
+          SOURCE_DATE_EPOCH: ${{ steps.meta.outputs.source-date-epoch }}
+          IMAGE_VERSION: ${{ steps.meta.outputs.version }}
+          REPOSITORY: ${{ github.repository }}
+          REVISION: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          # Attestations carry build timestamps, so they are off for the comparison builds only.
+          for n in 1 2; do
+            docker buildx build --no-cache --provenance=false --sbom=false \
+              --build-arg "SOURCE_DATE_EPOCH=${SOURCE_DATE_EPOCH}" \
+              --build-arg "IMAGE_SOURCE=https://github.com/${REPOSITORY}" \
+              --build-arg "IMAGE_VERSION=${IMAGE_VERSION}" \
+              --build-arg "IMAGE_REVISION=${REVISION}" \
+              --output "type=oci,dest=${RUNNER_TEMP}/build-${n}.tar,oci-mediatypes=true,rewrite-timestamp=true" \
+              --metadata-file "${RUNNER_TEMP}/meta-${n}.json" .
+          done
+          d1="$(jq -r '."containerimage.digest"' "${RUNNER_TEMP}/meta-1.json")"
+          d2="$(jq -r '."containerimage.digest"' "${RUNNER_TEMP}/meta-2.json")"
+          echo "build 1: ${d1}"
+          echo "build 2: ${d2}"
+          if [ -z "${d1}" ] || [ "${d1}" = "null" ] || [ "${d1}" != "${d2}" ]; then
+            echo "::error::the two builds are not bit-identical"
+            exit 1
+          fi
+          echo "digest=${d1}" >> "$GITHUB_OUTPUT"
+
+  publish:
+    # Tag pushes only; a dispatch dry run stops after the comparison above.
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: reproducible-build
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Create a BuildKit builder
+        run: docker buildx create --name release --driver docker-container --driver-opt "image=${BUILDKIT_IMAGE}" --use
+      - name: Log in to GHCR
+        env:
+          ACTOR: ${{ github.actor }}
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: printf '%s' "$TOKEN" | docker login ghcr.io --username "$ACTOR" --password-stdin
+      - name: Build and push with SBOM and provenance
+        env:
+          SOURCE_DATE_EPOCH: ${{ needs.reproducible-build.outputs.source-date-epoch }}
+          IMAGE_VERSION: ${{ needs.reproducible-build.outputs.version }}
+          VERIFIED_DIGEST: ${{ needs.reproducible-build.outputs.digest }}
+          REPOSITORY: ${{ github.repository }}
+          REVISION: ${{ github.sha }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          image="ghcr.io/$(printf '%s' "$REPOSITORY" | tr '[:upper:]' '[:lower:]')"
+          # Push by digest only (no tag), so a failed check below leaves only an untagged image.
+          # --sbom=true is shorthand for this attest type; the scanner image is pinned by digest.
+          docker buildx build --no-cache --provenance=mode=max \
+            --attest "type=sbom,generator=${SBOM_SCANNER_IMAGE}" \
+            --build-arg "SOURCE_DATE_EPOCH=${SOURCE_DATE_EPOCH}" \
+            --build-arg "IMAGE_SOURCE=https://github.com/${REPOSITORY}" \
+            --build-arg "IMAGE_VERSION=${IMAGE_VERSION}" \
+            --build-arg "IMAGE_REVISION=${REVISION}" \
+            --output "type=image,name=${image},push-by-digest=true,name-canonical=true,push=true,oci-mediatypes=true,rewrite-timestamp=true" \
+            --metadata-file "${RUNNER_TEMP}/meta-push.json" .
+          index="$(jq -r '."containerimage.digest"' "${RUNNER_TEMP}/meta-push.json")"
+          if [ -z "${index}" ] || [ "${index}" = "null" ]; then
+            echo "::error::no pushed digest in the build metadata"
+            exit 1
+          fi
+          # The pushed index also holds attestation manifests (platform unknown/unknown); the
+          # linux/amd64 image manifest must be the exact digest the two comparison builds produced.
+          pushed="$(docker buildx imagetools inspect --raw "${image}@${index}" \
+            | jq -r '.manifests[] | select(.platform.os=="linux" and .platform.architecture=="amd64") | .digest')"
+          echo "verified: ${VERIFIED_DIGEST}"
+          echo "pushed:   ${pushed}"
+          if [ "${pushed}" != "${VERIFIED_DIGEST}" ]; then
+            echo "::error::pushed image differs from the verified reproducible digest"
+            exit 1
+          fi
+          # Only a verified image gets the release tag.
+          docker buildx imagetools create --tag "${image}:${TAG}" "${image}@${index}"

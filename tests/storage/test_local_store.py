@@ -136,6 +136,29 @@ async def test_same_bytes_twice_one_file(store, tmp_path):
 
 
 @sync
+async def test_commit_and_read_do_not_resolve_the_object_file(store, monkeypatch):
+    """Windows raises a sharing error when resolving a file another thread is replacing.
+
+    The below-root check must resolve only the parent folder, so a concurrent commit of the
+    same key cannot fail with "invalid key" (CI flake on windows-latest, PR #3).
+    """
+    from pathlib import Path
+
+    real_resolve = Path.resolve
+
+    def resolve(self, *args, **kwargs):
+        if self.name == HEX:
+            raise PermissionError("file is being used by another process")
+        return real_resolve(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "resolve", resolve)
+    key = store.key_for(LOCAL_DEV_SCOPE, HEX)
+    await store.commit(await store.stage(agen(DATA), max_bytes=10_000), key)
+    await store.commit(await store.stage(agen(DATA), max_bytes=10_000), key)
+    assert b"".join([b async for b in store.open_read(key)]) == DATA
+
+
+@sync
 async def test_concurrent_commits(store, tmp_path):
     key = store.key_for(LOCAL_DEV_SCOPE, HEX)
     a = await store.stage(agen(DATA), max_bytes=10_000)

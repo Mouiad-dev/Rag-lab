@@ -1,5 +1,5 @@
 # Local stack: Postgres (pgvector), API and worker. Ollama is opt-in: --profile ollama.
-# Requires a .env (copy .env.example). Images are pinned by exact tag; digest pinning is P10.4.
+# Requires a .env (copy .env.example). Images are pinned by tag and sha256 digest (multi-arch index digest).
 # Zero-key quickstart (no API keys, no external IdP; compose pulls no models):
 #   docker compose --profile ollama up -d --build --wait
 # Auth is on by default (tokens). Create the first admin token (printed once):
@@ -8,7 +8,7 @@ name: rag-foundry
 
 services:
   db:
-    image: pgvector/pgvector:0.8.7-pg18-trixie
+    image: pgvector/pgvector:0.8.7-pg18-trixie@sha256:ab49524d18df7200b74ac9a475e1db6297fc1eb57da4c214c63d10ecc4b754fa
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-rag_foundry}
       POSTGRES_DB: ${POSTGRES_DB:-rag_foundry}
@@ -122,7 +122,7 @@ services:
 
   testdb:
     # Throwaway Postgres for `pytest -m db`. Start with: docker compose --profile test up -d --wait testdb
-    image: pgvector/pgvector:0.8.7-pg18-trixie
+    image: pgvector/pgvector:0.8.7-pg18-trixie@sha256:ab49524d18df7200b74ac9a475e1db6297fc1eb57da4c214c63d10ecc4b754fa
     profiles: [test]
     environment:
       POSTGRES_USER: rag_foundry
@@ -143,7 +143,7 @@ services:
       - no-new-privileges:true
 
   ollama:
-    image: ollama/ollama:0.40.13
+    image: ollama/ollama:0.40.13@sha256:b2f0122c476bc9fe7ce679d8bb4bd555351e25e2554eefb156f61cb0a89cf429
     profiles: [ollama]
     volumes:
       - ollama-models:/root/.ollama

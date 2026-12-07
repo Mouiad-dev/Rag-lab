@@ -2125,7 +2125,7 @@ wheels = [
 
 [[package]]
 name = "rag-foundry-answering"
-version = "0.0.0"
+version = "0.1.0"
 source = { editable = "packages/answering" }
 dependencies = [
     { name = "rag-foundry-chunking" },
@@ -2161,7 +2161,7 @@ provides-extras = ["multiagent"]
 
 [[package]]
 name = "rag-foundry-api"
-version = "0.0.0"
+version = "0.1.0"
 source = { editable = "apps/api" }
 dependencies = [
     { name = "fastapi" },
@@ -2211,7 +2211,7 @@ provides-extras = ["rerank", "oidc"]
 
 [[package]]
 name = "rag-foundry-cache"
-version = "0.0.0"
+version = "0.1.0"
 source = { editable = "packages/cache" }
 dependencies = [
     { name = "pydantic" },
@@ -2234,7 +2234,7 @@ requires-dist = [
 
 [[package]]
 name = "rag-foundry-chunking"
-version = "0.0.0"
+version = "0.1.0"
 source = { editable = "packages/chunking" }
 dependencies = [
     { name = "rag-foundry-domain" },
@@ -2251,7 +2251,7 @@ requires-dist = [
 
 [[package]]
 name = "rag-foundry-contracts"
-version = "0.0.0"
+version = "0.1.0"
 source = { editable = "packages/contracts" }
 dependencies = [
     { name = "pydantic" },
@@ -2262,7 +2262,7 @@ requires-dist = [{ name = "pydantic", specifier = ">=2.14.2" }]
 
 [[package]]
 name = "rag-foundry-core"
-version = "0.0.0"
+version = "0.1.0"
 source = { editable = "packages/core" }
 dependencies = [
     { name = "pydantic" },
@@ -2277,7 +2277,7 @@ requires-dist = [
 
 [[package]]
 name = "rag-foundry-domain"
-version = "0.0.0"
+version = "0.1.0"
 source = { editable = "packages/domain" }
 dependencies = [
     { name = "pydantic" },
@@ -2288,7 +2288,7 @@ requires-dist = [{ name = "pydantic", specifier = ">=2.14.2" }]
 
 [[package]]
 name = "rag-foundry-evaluation"
-version = "0.0.0"
+version = "0.1.0"
 source = { editable = "packages/evaluation" }
 dependencies = [
     { name = "pydantic" },
@@ -2307,7 +2307,7 @@ requires-dist = [
 
 [[package]]
 name = "rag-foundry-indexing"
-version = "0.0.0"
+version = "0.1.0"
 source = { editable = "packages/indexing" }
 dependencies = [
     { name = "rag-foundry-chunking" },
@@ -2330,7 +2330,7 @@ requires-dist = [
 
 [[package]]
 name = "rag-foundry-ingestion"
-version = "0.0.0"
+version = "0.1.0"
 source = { editable = "packages/ingestion" }
 dependencies = [
     { name = "rag-foundry-contracts" },
@@ -2356,7 +2356,7 @@ provides-extras = ["html", "pdf"]
 
 [[package]]
 name = "rag-foundry-jobs"
-version = "0.0.0"
+version = "0.1.0"
 source = { editable = "packages/jobs" }
 dependencies = [
     { name = "pydantic" },
@@ -2373,7 +2373,7 @@ requires-dist = [
 
 [[package]]
 name = "rag-foundry-providers"
-version = "0.0.0"
+version = "0.1.0"
 source = { editable = "packages/providers" }
 dependencies = [
     { name = "pydantic" },
@@ -2436,7 +2436,7 @@ provides-extras = ["ollama", "llamacpp", "anthropic", "openai-compatible", "web-
 
 [[package]]
 name = "rag-foundry-sandbox"
-version = "0.0.0"
+version = "0.1.0"
 source = { editable = "packages/sandbox" }
 dependencies = [
     { name = "pydantic" },
@@ -2451,7 +2451,7 @@ requires-dist = [
 
 [[package]]
 name = "rag-foundry-scout"
-version = "0.0.0"
+version = "0.1.0"
 source = { editable = "packages/scout" }
 dependencies = [
     { name = "pydantic" },
@@ -2470,7 +2470,7 @@ requires-dist = [
 
 [[package]]
 name = "rag-foundry-storage"
-version = "0.0.0"
+version = "0.1.0"
 source = { editable = "packages/storage" }
 dependencies = [
     { name = "rag-foundry-domain" },
@@ -2498,7 +2498,7 @@ provides-extras = ["sql"]
 
 [[package]]
 name = "rag-foundry-techniques"
-version = "0.0.0"
+version = "0.1.0"
 source = { editable = "packages/techniques" }
 dependencies = [
     { name = "pydantic" },
@@ -2509,7 +2509,7 @@ requires-dist = [{ name = "pydantic", specifier = ">=2.14.2" }]
 
 [[package]]
 name = "rag-foundry-tools"
-version = "0.0.0"
+version = "0.1.0"
 source = { editable = "packages/tools" }
 dependencies = [
     { name = "pydantic" },
@@ -2537,7 +2537,7 @@ provides-extras = ["postgres", "mcp"]
 
 [[package]]
 name = "rag-foundry-worker"
-version = "0.0.0"
+version = "0.1.0"
 source = { editable = "apps/worker" }
 dependencies = [
     { name = "rag-foundry-answering" },
@@ -2579,7 +2579,7 @@ provides-extras = ["temporal"]
 
 [[package]]
 name = "rag-foundry-workflows"
-version = "0.0.0"
+version = "0.1.0"
 source = { editable = "packages/workflows" }
 dependencies = [
     { name = "langgraph" },
