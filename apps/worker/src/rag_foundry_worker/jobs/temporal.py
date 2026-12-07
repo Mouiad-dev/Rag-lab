@@ -435,7 +435,7 @@ class TemporalJobEngine(JobEngine):
         """Delete older `rag-schedule-*` ids of the same scope and job type (they hashed the cron)."""
         scope_memo = {"tenant_id": scope.tenant_id, "project_id": scope.project_id}
         try:
-            async for entry in self.client.list_schedules():
+            async for entry in await self.client.list_schedules():
                 if not entry.id.startswith("rag-schedule-") or entry.id == stable_id:
                     continue
                 if (await entry.memo()).get("scope") != scope_memo:

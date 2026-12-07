@@ -352,7 +352,7 @@ def test_schedule_action_uses_required_sdk_fields_and_no_workflow_retry_policy()
             self.schedule = schedule
             self.kwargs = kwargs
 
-        def list_schedules(self):
+        async def list_schedules(self):
             return _AsyncItems([])
 
     registry = JobRegistry()
@@ -638,7 +638,7 @@ def test_request_and_schedule_carry_timeout_only_for_timed_handlers() -> None:
         async def create_schedule(self, schedule_id, schedule, **kwargs):
             requests.append(schedule.action.args[0])
 
-        def list_schedules(self):
+        async def list_schedules(self):
             return _AsyncItems([])
 
     registry = JobRegistry()
@@ -665,7 +665,7 @@ def test_schedule_id_is_unchanged_by_timeout() -> None:
         async def create_schedule(self, schedule_id, schedule, **kwargs):
             ids.append(schedule_id)
 
-        def list_schedules(self):
+        async def list_schedules(self):
             return _AsyncItems([])
 
     for timeout in (None, 99):
@@ -756,6 +756,22 @@ def test_closed_workflow_reports_final_attempt_from_history() -> None:
     assert record.status.value == "succeeded" and record.attempt == 3
 
 
+def _default_converter():
+    from temporalio.converter import DataConverter
+
+    return DataConverter.default
+
+
+def test_client_list_schedules_is_a_coroutine_function() -> None:
+    _need_temporal()
+    import inspect
+
+    from temporalio.client import Client
+
+    # The fakes make `list_schedules` async; this fails if the SDK shape changes and the fakes drift.
+    assert inspect.iscoroutinefunction(Client.list_schedules)
+
+
 class _FakeScheduleClient:
     """Schedule-side Temporal client fake: create/update/list/describe/delete over one dict."""
 
@@ -776,7 +792,7 @@ class _FakeScheduleClient:
             "action": schedule.action,
         }
 
-    def list_schedules(self):
+    async def list_schedules(self):
         async def memo(scope):
             return {"scope": scope}
 
@@ -793,7 +809,9 @@ class _FakeScheduleClient:
         class Handle:
             async def describe(self):
                 row = client.schedules[schedule_id]
-                return SimpleNamespace(schedule=SimpleNamespace(action=row["action"]), data_converter=None)
+                return SimpleNamespace(
+                    schedule=SimpleNamespace(action=row["action"]), data_converter=_default_converter()
+                )
 
             async def update(self, updater):
                 if client.update_error is not None:
@@ -814,12 +832,15 @@ class _FakeScheduleClient:
 
         return Handle()
 
-    def seed_legacy(self, schedule_id, scope, job_type):
+    def seed_legacy(self, schedule_id, scope, job_type, *, encoded=False):
+        request = {"job_type": job_type, "payload": {"value": 1}}
+        # A described real action carries raw payloads; `encoded` mimics that so the decode path runs.
+        args = asyncio.run(_default_converter().encode([request])) if encoded else [request]
         self.schedules[schedule_id] = {
             "scope": {"tenant_id": scope.tenant_id, "project_id": scope.project_id},
             "cron": "0 1 * * *",
             "paused": False,
-            "action": SimpleNamespace(args=[{"job_type": job_type}]),
+            "action": SimpleNamespace(args=args),
         }
 
 
@@ -866,6 +887,17 @@ def test_update_keeps_pause_state() -> None:
     client.schedules[result["schedule_id"]]["paused"] = True
     asyncio.run(engine.add_schedule(SCOPE, job_type="test", cron="5 * * * *", payload={"value": 1}))
     assert client.schedules[result["schedule_id"]]["paused"] is True
+
+
+def test_legacy_schedule_with_encoded_action_args_is_decoded_and_matched_by_type() -> None:
+    _need_temporal()
+    client = _FakeScheduleClient()
+    client.seed_legacy("rag-schedule-old-same", SCOPE, "test", encoded=True)
+    client.seed_legacy("rag-schedule-old-other", SCOPE, "other", encoded=True)
+    engine = _schedule_engine(client)
+    result = asyncio.run(engine.add_schedule(SCOPE, job_type="test", cron="0 * * * *", payload={"value": 1}))
+    assert client.deleted == ["rag-schedule-old-same"]
+    assert set(client.schedules) == {result["schedule_id"], "rag-schedule-old-other"}
 
 
 def test_legacy_schedule_of_same_scope_and_type_is_deleted_others_kept() -> None:

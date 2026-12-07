@@ -177,7 +177,7 @@ def test_temporal_schedule_already_exists_is_idempotent():
 
             return SimpleNamespace(update=update)
 
-        def list_schedules(self):
+        async def list_schedules(self):
             async def empty():
                 for item in ():
                     yield item
