@@ -37,6 +37,10 @@ class InMemoryJobStore:
 
     async def create_schedule(self, scope: Scope, *, job_type: str, cron: str, payload: dict, next_fire_at: datetime):
         async with self.lock:
+            for existing in self.schedules.values():
+                if existing["scope"] == scope and existing["job_type"] == job_type:
+                    existing.update(cron=cron, payload=payload, next_fire_at=next_fire_at)
+                    return dict(existing)
             schedule = {
                 "schedule_id": str(uuid.uuid4()),
                 "scope": scope,

@@ -567,6 +567,20 @@ async def check_schedule_scope_and_impossible_cron(factory: EngineFactory) -> No
     _require(await engine.scheduler.tick() == 1, "a foreign-scope disable leaves the schedule active")
 
 
+async def check_schedule_upsert_per_scope_and_type(factory: EngineFactory) -> None:
+    registry = JobRegistry()
+    registry.register("contract", _Handler(_noop))
+    engine = await factory(registry, _AllowGuard(), _Clock(), None)
+    _require_capability(engine, "engine_driven_schedules")
+    first = await engine.add_schedule(_SCOPE, job_type="contract", cron="* * * * *", payload={"value": 1})
+    await engine.disable_schedule(first["schedule_id"], _SCOPE)
+    second = await engine.add_schedule(_SCOPE, job_type="contract", cron="0 * * * *", payload={"value": 1})
+    _require(second["schedule_id"] == first["schedule_id"], "same scope and type gives one schedule")
+    _require(second["cron"] == "0 * * * *", "the new cron is applied")
+    _require(second["next_fire_at"] != first["next_fire_at"], "next_fire_at comes from the second call")
+    _require(second["enabled"] is False, "upsert keeps enabled unchanged")
+
+
 async def check_handler_timeout(factory: EngineFactory) -> None:
     async def run_case(run: Callable[[JobContext, _Payload], Awaitable[None]]):
         stop = asyncio.Event()
@@ -654,5 +668,6 @@ JOB_ENGINE_CHECKS = (
     check_schedule_restart_coalesces,
     check_disabled_schedule_never_fires,
     check_schedule_scope_and_impossible_cron,
+    check_schedule_upsert_per_scope_and_type,
     check_handler_timeout,
 )
