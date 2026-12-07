@@ -67,3 +67,15 @@ def test_unit_of_work_wiring_and_read_only_guard():
             assert await uow.page_sets.find(scope, new.extraction_view_id, new.geometry_scheme) is not None
 
     asyncio.run(body())
+
+
+def test_default_factory_rejects_unknown_view_as_not_found():
+    from rag_foundry_domain.errors import NotFoundError
+
+    async def body():
+        factory, scope = InMemoryUnitOfWorkFactory(), make_scope()
+        async with factory() as uow:
+            with pytest.raises(NotFoundError):
+                await uow.page_sets.create_or_get(scope, _new())
+
+    asyncio.run(body())

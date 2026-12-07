@@ -79,7 +79,10 @@ class SqlPageSetRepository:
                         "manifest_sha256": new.manifest_sha256,
                     },
                 )
-            except IntegrityError:
+            except IntegrityError as exc:
+                state = getattr(exc.orig, "sqlstate", None) or getattr(exc.orig, "pgcode", None)
+                if state != "23503":  # only foreign_key_violation means "view not in this scope"
+                    raise
                 raise NotFoundError() from None  # view not in this scope (composite FK)
             row = (await session.execute(_FIND, params)).one()
             return _page_set(row)
