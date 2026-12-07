@@ -13,6 +13,7 @@ from rag_foundry_indexing.playground import RetrievalPlayground
 from rag_foundry_ingestion.anchor_service import AnchorService
 from rag_foundry_ingestion.extraction import ExtractionService
 from rag_foundry_ingestion.intake import IntakeService
+from rag_foundry_ingestion.page_sets import PageSetService
 from rag_foundry_jobs.ports import JobQueue
 from rag_foundry_providers.adapters.ollama import ollama_embedding_profile
 from rag_foundry_providers.capabilities import ModelProfile
@@ -41,6 +42,10 @@ def get_intake_service(container: ContainerDep):
 
 def get_anchor_service(container: ContainerDep):
     return container.anchors if container else None
+
+
+def get_page_sets(container: ContainerDep):
+    return container.page_sets if container else None
 
 
 def get_run_service(container: ContainerDep):
@@ -111,6 +116,7 @@ def get_playground(container: ContainerDep) -> RetrievalPlayground:
 SettingsDep = Annotated[Settings, Depends(get_settings)]
 IntakeDep = Annotated[IntakeService | None, Depends(get_intake_service)]
 AnchorsDep = Annotated[AnchorService | None, Depends(get_anchor_service)]
+PageSetsDep = Annotated[PageSetService | None, Depends(get_page_sets)]
 RunsDep = Annotated[LocalRunner | None, Depends(get_run_service)]
 RunHubDep = Annotated[RunHub | None, Depends(get_run_hub)]
 ScoutStoreDep = Annotated[ScoutStore | None, Depends(get_scout_store)]

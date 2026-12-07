@@ -19,6 +19,18 @@ SCOPE = Scope(
 )
 
 
+class _AsyncItems:
+    def __init__(self, items):
+        self.items = list(items)
+
+    def __aiter__(self):
+        async def gen():
+            for item in self.items:
+                yield item
+
+        return gen()
+
+
 def test_workflow_id_hashes_tenant_and_project() -> None:
     result = temporal.workflow_id_for(SCOPE, "once")
     same = temporal.workflow_id_for(SCOPE, "once")
@@ -97,7 +109,7 @@ def test_activity_reaps_previous_attempt_and_maps_reap_failure_retryably(monkeyp
     monkeypatch.setattr(
         temporal.activity,
         "info",
-        lambda: type("Info", (), {"workflow_run_id": "temporal-run", "attempt": 3})(),
+        lambda: type("Info", (), {"workflow_id": "wf", "workflow_run_id": "temporal-run", "attempt": 3})(),
     )
     request = {
         "job_id": "job-id",
@@ -321,7 +333,7 @@ def test_closed_failed_workflow_maps_close_failure(error_code: str) -> None:
     assert failed.last_error_code == error_code
 
 
-def test_schedule_action_uses_required_sdk_fields_and_retry_policy() -> None:
+def test_schedule_action_uses_required_sdk_fields_and_no_workflow_retry_policy() -> None:
     if temporal._TEMPORAL_ERROR is not None:
         pytest.skip("temporalio optional extra is not installed")
 
@@ -340,6 +352,9 @@ def test_schedule_action_uses_required_sdk_fields_and_retry_policy() -> None:
             self.schedule = schedule
             self.kwargs = kwargs
 
+        async def list_schedules(self):
+            return _AsyncItems([])
+
     registry = JobRegistry()
     registry.register("test", Handler())
     client = Client()
@@ -347,7 +362,7 @@ def test_schedule_action_uses_required_sdk_fields_and_retry_policy() -> None:
     result = asyncio.run(engine.add_schedule(SCOPE, job_type="test", cron="0 * * * *", payload={"value": 1}))
     assert client.schedule_id == result["schedule_id"]
     assert client.schedule.action.id == result["schedule_id"]
-    assert client.schedule.action.retry_policy.maximum_attempts == 3
+    assert client.schedule.action.retry_policy is None
 
 
 def _closed_handle(status, *, reason=None, pending=(), activity_started=False):
@@ -623,6 +638,9 @@ def test_request_and_schedule_carry_timeout_only_for_timed_handlers() -> None:
         async def create_schedule(self, schedule_id, schedule, **kwargs):
             requests.append(schedule.action.args[0])
 
+        async def list_schedules(self):
+            return _AsyncItems([])
+
     registry = JobRegistry()
     registry.register("timed", _plain_handler(12.5))
     registry.register("plain", _plain_handler())
@@ -646,6 +664,9 @@ def test_schedule_id_is_unchanged_by_timeout() -> None:
     class Client:
         async def create_schedule(self, schedule_id, schedule, **kwargs):
             ids.append(schedule_id)
+
+        async def list_schedules(self):
+            return _AsyncItems([])
 
     for timeout in (None, 99):
         registry = JobRegistry()
@@ -676,7 +697,8 @@ def test_activity_raises_retryable_job_timeout_for_hung_handler(monkeypatch) -> 
     registry = JobRegistry()
     registry.register("hung", _plain_handler(0.05))
     engine = temporal.TemporalJobEngine(SimpleNamespace(), registry, Guard(), lambda: datetime.now(UTC))
-    monkeypatch.setattr(temporal.activity, "info", lambda: SimpleNamespace(workflow_run_id="run", attempt=1))
+    info = SimpleNamespace(workflow_id="wf", workflow_run_id="run", attempt=1)
+    monkeypatch.setattr(temporal.activity, "info", lambda: info)
     monkeypatch.setattr(temporal.activity, "heartbeat", lambda *details: None)
     request = {
         "job_id": "job-id",
@@ -732,3 +754,225 @@ def test_closed_workflow_reports_final_attempt_from_history() -> None:
     handle.fetch_history = fetch_history
     record = asyncio.run(engine._record_from_handle("workflow", SCOPE, handle))
     assert record.status.value == "succeeded" and record.attempt == 3
+
+
+def _default_converter():
+    from temporalio.converter import DataConverter
+
+    return DataConverter.default
+
+
+def test_client_list_schedules_is_a_coroutine_function() -> None:
+    _need_temporal()
+    import inspect
+
+    from temporalio.client import Client
+
+    # The fakes make `list_schedules` async; this fails if the SDK shape changes and the fakes drift.
+    assert inspect.iscoroutinefunction(Client.list_schedules)
+
+
+class _FakeScheduleClient:
+    """Schedule-side Temporal client fake: create/update/list/describe/delete over one dict."""
+
+    def __init__(self):
+        self.schedules = {}
+        self.created, self.updated, self.deleted = [], [], []
+        self.delete_error = None
+        self.update_error = None
+
+    async def create_schedule(self, schedule_id, schedule, **kwargs):
+        if schedule_id in self.schedules:
+            raise temporal.ScheduleAlreadyRunningError()
+        self.created.append(schedule_id)
+        self.schedules[schedule_id] = {
+            "scope": kwargs["memo"]["scope"],
+            "cron": schedule.spec.cron_expressions[0],
+            "paused": False,
+            "action": schedule.action,
+        }
+
+    async def list_schedules(self):
+        async def memo(scope):
+            return {"scope": scope}
+
+        return _AsyncItems(
+            [
+                SimpleNamespace(id=sid, memo=(lambda scope=row["scope"]: memo(scope)))
+                for sid, row in list(self.schedules.items())
+            ]
+        )
+
+    def get_schedule_handle(self, schedule_id):
+        client = self
+
+        class Handle:
+            async def describe(self):
+                row = client.schedules[schedule_id]
+                return SimpleNamespace(
+                    schedule=SimpleNamespace(action=row["action"]), data_converter=_default_converter()
+                )
+
+            async def update(self, updater):
+                if client.update_error is not None:
+                    raise client.update_error
+                row = client.schedules[schedule_id]
+                schedule = SimpleNamespace(action=row["action"], spec=None, state=SimpleNamespace(paused=row["paused"]))
+                result = updater(SimpleNamespace(description=SimpleNamespace(schedule=schedule)))
+                client.updated.append(schedule_id)
+                row["action"] = result.schedule.action
+                row["cron"] = result.schedule.spec.cron_expressions[0]
+                assert result.schedule.state.paused is row["paused"]
+
+            async def delete(self):
+                if client.delete_error is not None:
+                    raise client.delete_error
+                client.deleted.append(schedule_id)
+                client.schedules.pop(schedule_id)
+
+        return Handle()
+
+    def seed_legacy(self, schedule_id, scope, job_type, *, encoded=False):
+        request = {"job_type": job_type, "payload": {"value": 1}}
+        # A described real action carries raw payloads; `encoded` mimics that so the decode path runs.
+        args = asyncio.run(_default_converter().encode([request])) if encoded else [request]
+        self.schedules[schedule_id] = {
+            "scope": {"tenant_id": scope.tenant_id, "project_id": scope.project_id},
+            "cron": "0 1 * * *",
+            "paused": False,
+            "action": SimpleNamespace(args=args),
+        }
+
+
+_OTHER_SCOPE = Scope(
+    tenant_id="7f3c2b1e-5d4a-4c8b-9e6f-1a2b3c4d5e6f",
+    project_id="3e0f9a8b-7c6d-4b4e-9f30-1d2c3b4e5f60",
+)
+
+
+def _schedule_engine(client):
+    registry = JobRegistry()
+    registry.register("test", _plain_handler())
+    registry.register("other", _plain_handler())
+    return temporal.TemporalJobEngine(client, registry, object(), lambda: datetime(2026, 1, 1, tzinfo=UTC))
+
+
+def _need_temporal() -> None:
+    if temporal._TEMPORAL_ERROR is not None:
+        pytest.skip("temporalio optional extra is not installed")
+
+
+def test_cron_change_updates_one_schedule_without_second_create() -> None:
+    _need_temporal()
+    client = _FakeScheduleClient()
+    engine = _schedule_engine(client)
+    first = asyncio.run(engine.add_schedule(SCOPE, job_type="test", cron="0 * * * *", payload={"value": 1}))
+    second = asyncio.run(engine.add_schedule(SCOPE, job_type="test", cron="30 * * * *", payload={"value": 2}))
+    assert first["schedule_id"] == second["schedule_id"]
+    assert client.created == [first["schedule_id"]] and client.updated == [first["schedule_id"]]
+    row = client.schedules[first["schedule_id"]]
+    assert row["cron"] == "30 * * * *" and row["action"].args[0]["payload"] == {"value": 2}
+    assert row["action"].retry_policy is None
+    third = asyncio.run(engine.add_schedule(_OTHER_SCOPE, job_type="test", cron="0 * * * *", payload={"value": 1}))
+    assert third["schedule_id"] != first["schedule_id"]
+    other_type = asyncio.run(engine.add_schedule(SCOPE, job_type="other", cron="0 * * * *", payload={"value": 1}))
+    assert other_type["schedule_id"] != first["schedule_id"]
+
+
+def test_update_keeps_pause_state() -> None:
+    _need_temporal()
+    client = _FakeScheduleClient()
+    engine = _schedule_engine(client)
+    result = asyncio.run(engine.add_schedule(SCOPE, job_type="test", cron="0 * * * *", payload={"value": 1}))
+    client.schedules[result["schedule_id"]]["paused"] = True
+    asyncio.run(engine.add_schedule(SCOPE, job_type="test", cron="5 * * * *", payload={"value": 1}))
+    assert client.schedules[result["schedule_id"]]["paused"] is True
+
+
+def test_legacy_schedule_with_encoded_action_args_is_decoded_and_matched_by_type() -> None:
+    _need_temporal()
+    client = _FakeScheduleClient()
+    client.seed_legacy("rag-schedule-old-same", SCOPE, "test", encoded=True)
+    client.seed_legacy("rag-schedule-old-other", SCOPE, "other", encoded=True)
+    engine = _schedule_engine(client)
+    result = asyncio.run(engine.add_schedule(SCOPE, job_type="test", cron="0 * * * *", payload={"value": 1}))
+    assert client.deleted == ["rag-schedule-old-same"]
+    assert set(client.schedules) == {result["schedule_id"], "rag-schedule-old-other"}
+
+
+def test_legacy_schedule_of_same_scope_and_type_is_deleted_others_kept() -> None:
+    _need_temporal()
+    client = _FakeScheduleClient()
+    client.seed_legacy("rag-schedule-old-cron", SCOPE, "test")
+    client.seed_legacy("rag-schedule-foreign", _OTHER_SCOPE, "test")
+    client.seed_legacy("rag-schedule-other-type", SCOPE, "other")
+    client.seed_legacy("unrelated-id", SCOPE, "test")
+    engine = _schedule_engine(client)
+    result = asyncio.run(engine.add_schedule(SCOPE, job_type="test", cron="0 * * * *", payload={"value": 1}))
+    assert client.deleted == ["rag-schedule-old-cron"]
+    assert set(client.schedules) == {
+        result["schedule_id"],
+        "rag-schedule-foreign",
+        "rag-schedule-other-type",
+        "unrelated-id",
+    }
+
+
+def test_legacy_delete_not_found_is_ignored_other_errors_map() -> None:
+    _need_temporal()
+    from temporalio.service import RPCError, RPCStatusCode
+
+    client = _FakeScheduleClient()
+    client.seed_legacy("rag-schedule-old", SCOPE, "test")
+    client.delete_error = RPCError("gone", RPCStatusCode.NOT_FOUND, b"")
+    engine = _schedule_engine(client)
+    asyncio.run(engine.add_schedule(SCOPE, job_type="test", cron="0 * * * *", payload={"value": 1}))
+    client.delete_error = RPCError("down", RPCStatusCode.UNAVAILABLE, b"")
+    client.seed_legacy("rag-schedule-old2", SCOPE, "test")
+    with pytest.raises(JobError) as error:
+        asyncio.run(engine.add_schedule(SCOPE, job_type="test", cron="1 * * * *", payload={"value": 1}))
+    assert error.value.code == "job_store_unavailable"
+
+
+def test_schedule_update_failure_maps_to_job_store_unavailable() -> None:
+    _need_temporal()
+    client = _FakeScheduleClient()
+    engine = _schedule_engine(client)
+    asyncio.run(engine.add_schedule(SCOPE, job_type="test", cron="0 * * * *", payload={"value": 1}))
+    client.update_error = RuntimeError("secret detail")
+    with pytest.raises(JobError) as error:
+        asyncio.run(engine.add_schedule(SCOPE, job_type="test", cron="1 * * * *", payload={"value": 1}))
+    assert error.value.code == "job_store_unavailable"
+
+
+def test_scheduled_fire_context_gets_the_workflow_id(monkeypatch) -> None:
+    _need_temporal()
+    seen = []
+
+    class Guard:
+        async def check(self, scope):
+            return None
+
+    class Handler:
+        payload_model = _plain_handler().payload_model
+
+        async def run(self, ctx, payload):
+            seen.append(ctx.job_id)
+
+    registry = JobRegistry()
+    registry.register("fire", Handler())
+    engine = temporal.TemporalJobEngine(SimpleNamespace(), registry, Guard(), lambda: datetime.now(UTC))
+    fire_id = "rag-schedule-abc-2026-01-01T00:00:00Z"
+    monkeypatch.setattr(
+        temporal.activity, "info", lambda: SimpleNamespace(workflow_id=fire_id, workflow_run_id="run", attempt=1)
+    )
+    monkeypatch.setattr(temporal.activity, "heartbeat", lambda *details: None)
+    request = {
+        "job_id": "rag-schedule-abc",
+        "run_id": "rag-schedule-abc",
+        "job_type": "fire",
+        "payload": {"value": 1},
+        "scope": {"tenant_id": SCOPE.tenant_id, "project_id": SCOPE.project_id},
+    }
+    asyncio.run(engine._run_activity(request))
+    assert seen == [fire_id]

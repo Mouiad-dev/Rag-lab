@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import json
+import logging
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any
@@ -23,6 +24,7 @@ from rag_foundry_sandbox.ports import Sandbox, SandboxHandle
 
 from rag_foundry_worker.jobs.cron import next_after
 
+_LOG = logging.getLogger(__name__)
 _TEMPORAL_ERROR: ModuleNotFoundError | None = None
 try:
     from temporalio import activity
@@ -35,6 +37,7 @@ try:
         ScheduleOverlapPolicy,
         SchedulePolicy,
         ScheduleSpec,
+        ScheduleUpdate,
         WorkflowFailureError,
         WorkflowHistoryEventFilterType,
     )
@@ -46,6 +49,7 @@ try:
         WorkflowIDReusePolicy,
     )
     from temporalio.exceptions import ApplicationError, WorkflowAlreadyStartedError
+    from temporalio.service import RPCError, RPCStatusCode
     from temporalio.worker import Worker
 
     from rag_foundry_worker.jobs.temporal_workflow import RagJobWorkflow
@@ -87,6 +91,18 @@ def _status(value: Any) -> JobStatus:
     if "CANCEL" in name:
         return JobStatus.CANCELLED
     return JobStatus.RUNNING
+
+
+async def _action_job_type(description: Any) -> str | None:
+    """The `job_type` in a described schedule's action request; None when it cannot be read."""
+    args = list(description.schedule.action.args)
+    if args and not isinstance(args[0], dict):  # a described action carries raw payloads
+        try:
+            args = await description.data_converter.decode(args)
+        except Exception:
+            return None
+    request = args[0] if args else None
+    return request.get("job_type") if isinstance(request, dict) else None
 
 
 @dataclass
@@ -340,14 +356,14 @@ class TemporalJobEngine(JobEngine):
         return record
 
     async def add_schedule(self, scope: Scope, *, job_type: str, cron: str, payload: dict) -> dict:
-        # `timeout_s` is not part of the schedule id. A schedule created before a handler got a timeout keeps its
-        # stored action args (no timeout_s: 1-day backstop, no in-activity timeout) until it is deleted and recreated.
+        # The schedule id is (scope, job type): a changed cron, payload or `timeout_s` updates the one schedule in
+        # place and keeps its pause state. Older ids that hashed the cron are deleted by `_delete_legacy_schedules`.
         try:
             first_fire = next_after(cron, self.clock())
         except ValueError:
             raise JobError("cron_invalid", retryable=False) from None
         self.registry.validate_payload(job_type, payload)
-        schedule_material = f"{scope.tenant_id}:{scope.project_id}:{cron}:{job_type}:{payload!r}"
+        schedule_material = f"{scope.tenant_id}:{scope.project_id}:{job_type}"
         schedule_digest = hashlib.sha256(schedule_material.encode()).hexdigest()
         schedule_id = f"rag-schedule-{schedule_digest}"
         schedule_spec = JobSpec(
@@ -369,36 +385,75 @@ class TemporalJobEngine(JobEngine):
         timeout_s = handler_timeout_s(self.registry.get(job_type))
         if timeout_s is not None:
             action_request["timeout_s"] = timeout_s
+
+        def build_action() -> Any:
+            return ScheduleActionStartWorkflow(
+                RagJobWorkflow.run,
+                action_request,
+                id=schedule_id,
+                task_queue=self.task_queue,
+                memo={"job_id": schedule_id, "scope": action_request["scope"]},
+                retry_policy=None,  # the activity alone owns retries, as for direct jobs (ADR-0005 note)
+            )
+
+        result = {"schedule_id": schedule_id, "scope": scope, "cron": cron, "job_type": job_type, "payload": payload}
         try:
             await self.client.create_schedule(
                 schedule_id,
                 Schedule(
-                    action=ScheduleActionStartWorkflow(
-                        RagJobWorkflow.run,
-                        action_request,
-                        id=schedule_id,
-                        task_queue=self.task_queue,
-                        memo={"job_id": schedule_id, "scope": action_request["scope"]},
-                        retry_policy=temporal_retry_policy(schedule_spec.retry),
-                    ),
+                    action=build_action(),
                     spec=ScheduleSpec(cron_expressions=[cron]),
                     policy=SchedulePolicy(overlap=ScheduleOverlapPolicy.SKIP),
                 ),
                 memo={"scope": action_request["scope"]},
             )
         except _SCHEDULE_ALREADY_RUNNING_ERRORS:
-            self._schedule_states[schedule_id] = _ScheduleState(schedule_id, scope, cron, first_fire)
-            return {
-                "schedule_id": schedule_id,
-                "scope": scope,
-                "cron": cron,
-                "job_type": job_type,
-                "payload": payload,
-            }
+            try:
+                await self.client.get_schedule_handle(schedule_id).update(
+                    lambda update_input: self._updated_schedule(update_input, build_action(), cron)
+                )
+            except Exception:
+                raise JobError("job_store_unavailable") from None
         except Exception:
             raise JobError("job_store_unavailable") from None
-        self._schedule_states[schedule_id] = _ScheduleState(schedule_id, scope, cron, first_fire)
-        return {"schedule_id": schedule_id, "scope": scope, "cron": cron, "job_type": job_type, "payload": payload}
+        await self._delete_legacy_schedules(scope, job_type, schedule_id)
+        state = self._schedule_states.get(schedule_id)
+        if state is None:
+            self._schedule_states[schedule_id] = _ScheduleState(schedule_id, scope, cron, first_fire)
+        else:
+            state.cron, state.next_fire_at = cron, first_fire
+        return result
+
+    @staticmethod
+    def _updated_schedule(update_input: Any, action: Any, cron: str) -> Any:
+        schedule = update_input.description.schedule
+        schedule.action = action
+        schedule.spec = ScheduleSpec(cron_expressions=[cron])
+        return ScheduleUpdate(schedule=schedule)  # schedule.state (pause) is kept as described
+
+    async def _delete_legacy_schedules(self, scope: Scope, job_type: str, stable_id: str) -> None:
+        """Delete older `rag-schedule-*` ids of the same scope and job type (they hashed the cron)."""
+        scope_memo = {"tenant_id": scope.tenant_id, "project_id": scope.project_id}
+        try:
+            async for entry in await self.client.list_schedules():
+                if not entry.id.startswith("rag-schedule-") or entry.id == stable_id:
+                    continue
+                if (await entry.memo()).get("scope") != scope_memo:
+                    continue
+                handle = self.client.get_schedule_handle(entry.id)
+                description = await handle.describe()
+                if await _action_job_type(description) != job_type:
+                    continue
+                try:
+                    await handle.delete()
+                except RPCError as exc:
+                    if exc.status != RPCStatusCode.NOT_FOUND:
+                        raise
+                _LOG.info("legacy_schedule_deleted schedule_id=%s", entry.id)
+                self._schedule_states.pop(entry.id, None)
+        except Exception:
+            _LOG.warning("legacy_schedule_cleanup_failed code=job_store_unavailable")
+            raise JobError("job_store_unavailable") from None
 
     async def disable_schedule(self, schedule_id: str, scope: Scope) -> None:
         state = self._schedule_states.get(schedule_id)
@@ -466,7 +521,8 @@ class TemporalJobEngine(JobEngine):
     async def _run_activity(self, request: dict[str, Any]) -> None:
         info = activity.info()
         scope = Scope.model_validate(request["scope"])
-        job_id = request["job_id"]
+        # A scheduled fire runs as workflow "<schedule id>-<scheduled time>": that id is unique per fire.
+        job_id = info.workflow_id or request["job_id"]
         temporal_run = info.workflow_run_id or request["run_id"]
         attempt = info.attempt
         run_id = temporal_run

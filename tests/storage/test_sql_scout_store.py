@@ -205,3 +205,26 @@ def test_downgrade_refuses_while_off_topic_rows_exist(migrated):
     finally:
         with_store(cleanup)
         run_migrations(_url(), "upgrade", "head")
+
+
+def test_usage_checkpoint_survives_for_a_running_fire(migrated):
+    from decimal import Decimal
+
+    from rag_foundry_scout.contract import _report
+    from rag_foundry_scout.models import ScoutUsage
+
+    async def scenario(store, scope):
+        run_id = str(uuid.uuid4())
+        assert await store.run_status(scope, run_id) == ("missing", None)
+        await store.create_run(scope, run_id)
+        assert await store.run_status(scope, run_id) == ("running", None)
+        await store.checkpoint_usage(scope, run_id, ScoutUsage(input_tokens=5, output_tokens=6, usd=Decimal("1.25")))
+        await store.checkpoint_usage(_OTHER, run_id, ScoutUsage(usd=Decimal("9")))
+        status, usage = await store.run_status(scope, run_id)
+        assert status == "running" and usage == ScoutUsage(input_tokens=5, output_tokens=6, usd=Decimal("1.25"))
+        assert await store.run_status(_OTHER, run_id) == ("missing", None)
+        await store.finish_run(scope, run_id, _report(scope, run_id), "", (), (), {})
+        await store.checkpoint_usage(scope, run_id, ScoutUsage(usd=Decimal("9")))
+        assert await store.run_status(scope, run_id) == ("finished", ScoutUsage())
+
+    with_store(scenario)

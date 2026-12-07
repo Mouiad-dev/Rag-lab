@@ -91,7 +91,7 @@ class StubRunner:
         self.active += 1
         return Slot(self)
 
-    async def run(self, scope, request, *, sink=None, run_id=None, slot=None):
+    async def run(self, scope, request, *, sink=None, run_id=None, slot=None, actor=None):
         try:
             return await self.script(sink, run_id)
         finally:
@@ -129,7 +129,7 @@ def _gated(runner):
 def test_full_run_numbers_events_and_persists_all_but_deltas():
     async def main():
         hub, uow = _hub(grace_s=0)
-        run_id = await hub.start(SCOPE, REQUEST)
+        run_id = await hub.start(SCOPE, REQUEST, actor="u1")
         events = await _collect(await hub.subscribe(SCOPE, run_id, 0))
         assert [e.seq for e in events] == list(range(1, len(events) + 1))
         assert [e.type.value for e in events] == [
@@ -147,7 +147,7 @@ def test_subscribe_right_after_start_sees_run_started_once_and_all_later_events(
         runner = StubRunner()
         runner.script = _gated(runner)
         hub, _ = _hub(runner)
-        run_id = await hub.start(SCOPE, REQUEST)
+        run_id = await hub.start(SCOPE, REQUEST, actor="u1")
         stream = await hub.subscribe(SCOPE, run_id, 0)  # before the task produced anything
         runner.go.set()
         events = await _collect(stream)
@@ -177,7 +177,7 @@ def test_race_with_append_that_yields_before_committing():
         runner = StubRunner()
         runner.script = _gated(runner)
         hub, _ = _hub(runner, uow)
-        run_id = await hub.start(SCOPE, REQUEST)
+        run_id = await hub.start(SCOPE, REQUEST, actor="u1")
         stream = await hub.subscribe(SCOPE, run_id, 0)
         await runner.started.wait()
         late = await hub.subscribe(SCOPE, run_id, 0)
@@ -193,7 +193,7 @@ def test_mid_run_subscribe_gets_exactly_later_events_then_store_after_grace():
         runner = StubRunner()
         runner.script = _gated(runner)
         hub, uow = _hub(runner, grace_s=0)
-        run_id = await hub.start(SCOPE, REQUEST)
+        run_id = await hub.start(SCOPE, REQUEST, actor="u1")
         await runner.started.wait()  # seqs so far: 1 started, 2 stage, 3 delta
         stream = await hub.subscribe(SCOPE, run_id, 2)
         runner.go.set()
@@ -214,7 +214,7 @@ def test_cancel_while_generating_releases_slot_and_is_idempotent():
         runner = StubRunner()
         runner.script = _gated(runner)
         hub, uow = _hub(runner)
-        run_id = await hub.start(SCOPE, REQUEST)
+        run_id = await hub.start(SCOPE, REQUEST, actor="u1")
         await runner.started.wait()
         assert runner.active == 1
         stream = await hub.subscribe(SCOPE, run_id, 0)
@@ -231,7 +231,7 @@ def test_cancel_while_generating_releases_slot_and_is_idempotent():
 def test_cancel_after_completion_is_a_noop():
     async def main():
         hub, uow = _hub(grace_s=0)
-        run_id = await hub.start(SCOPE, REQUEST)
+        run_id = await hub.start(SCOPE, REQUEST, actor="u1")
         await _collect(await hub.subscribe(SCOPE, run_id, 0))
         before = len(await _stored(uow, run_id))
         assert await hub.cancel(SCOPE, run_id) == "run_completed"
@@ -246,7 +246,7 @@ def test_cancel_before_task_starts_releases_slot():
     async def main():
         runner = StubRunner()
         hub, _ = _hub(runner)
-        run_id = await hub.start(SCOPE, REQUEST)
+        run_id = await hub.start(SCOPE, REQUEST, actor="u1")
         assert runner.active == 1
         assert await hub.cancel(SCOPE, run_id) == "run_cancelled"  # the task never ran
         assert runner.active == 0
@@ -258,12 +258,12 @@ def test_task_failing_before_runner_run_starts_releases_slot():
     async def main():
         runner = StubRunner()
 
-        async def run(scope, request, *, sink=None, run_id=None, slot=None):
+        async def run(scope, request, *, sink=None, run_id=None, slot=None, actor=None):
             raise RunError("stream_incomplete")  # fails without ever releasing the slot itself
 
         runner.run = run
         hub, _ = _hub(runner)
-        run_id = await hub.start(SCOPE, REQUEST)
+        run_id = await hub.start(SCOPE, REQUEST, actor="u1")
         events = await _collect(await hub.subscribe(SCOPE, run_id, 0))
         assert events[-1].type.value == "run_failed" and events[-1].data.code == "stream_incomplete"
         await asyncio.sleep(0)
@@ -279,7 +279,7 @@ def test_run_error_code_surfaces_as_run_failed(code):
             raise RunError(code)
 
         hub, uow = _hub(StubRunner(script))
-        run_id = await hub.start(SCOPE, REQUEST)
+        run_id = await hub.start(SCOPE, REQUEST, actor="u1")
         events = await _collect(await hub.subscribe(SCOPE, run_id, 0))
         last = events[-1]
         assert last.type.value == "run_failed" and last.data.code == code
@@ -296,7 +296,7 @@ def test_unknown_exception_maps_to_run_error_without_text(caplog):
 
         caplog.set_level(logging.DEBUG)
         hub, uow = _hub(StubRunner(script))
-        run_id = await hub.start(SCOPE, REQUEST)
+        run_id = await hub.start(SCOPE, REQUEST, actor="u1")
         events = await _collect(await hub.subscribe(SCOPE, run_id, 0))
         assert events[-1].data.code == "run_error"
         dumped = " ".join(s.data_json for s in await _stored(uow, run_id)) + caplog.text
@@ -311,7 +311,7 @@ def test_precheck_error_takes_no_slot_and_persists_nothing():
         runner = StubRunner(precheck_error=RunError("unsupported_technique"))
         hub, uow = _hub(runner)
         with pytest.raises(RunError) as info:
-            await hub.start(SCOPE, REQUEST)
+            await hub.start(SCOPE, REQUEST, actor="u1")
         assert info.value.code == "unsupported_technique"
         assert runner.active == 0 and not hub._live
         assert uow.run_events._events == {}
@@ -324,9 +324,9 @@ def test_too_many_runs_when_slots_are_full():
         runner = StubRunner(max_concurrent=1)
         runner.script = _gated(runner)
         hub, uow = _hub(runner)
-        first = await hub.start(SCOPE, REQUEST)
+        first = await hub.start(SCOPE, REQUEST, actor="u1")
         with pytest.raises(RunError) as info:
-            await hub.start(SCOPE, REQUEST)
+            await hub.start(SCOPE, REQUEST, actor="u1")
         assert info.value.code == "too_many_runs"
         assert len(uow.run_events._events) == 1
         runner.go.set()
@@ -345,7 +345,7 @@ def test_persist_failure_on_run_started_releases_slot_and_drops_live_state():
         runner = StubRunner()
         hub, _ = _hub(runner, uow)
         with pytest.raises(RuntimeError):
-            await hub.start(SCOPE, REQUEST)
+            await hub.start(SCOPE, REQUEST, actor="u1")
         assert runner.active == 0 and not hub._live
 
     asyncio.run(main())
@@ -356,7 +356,7 @@ def test_unknown_and_other_scope_runs_are_not_found_for_subscribe_and_cancel():
         runner = StubRunner()
         runner.script = _gated(runner)
         hub, _ = _hub(runner, grace_s=0)
-        run_id = await hub.start(SCOPE, REQUEST)
+        run_id = await hub.start(SCOPE, REQUEST, actor="u1")
         other = make_scope()
         errors = []
         for scope, rid in ((other, run_id), (SCOPE, "no-such-run")):
@@ -403,7 +403,7 @@ def test_oversize_response_becomes_event_too_large():
             return _response(run_id, answer="x" * (300 * 1024))
 
         hub, uow = _hub(StubRunner(script))
-        run_id = await hub.start(SCOPE, REQUEST)
+        run_id = await hub.start(SCOPE, REQUEST, actor="u1")
         events = await _collect(await hub.subscribe(SCOPE, run_id, 0))
         assert events[-1].type.value == "run_failed" and events[-1].data.code == "event_too_large"
         assert [s.type for s in await _stored(uow, run_id)] == ["run_started", "run_failed"]
@@ -423,7 +423,7 @@ def test_slow_subscriber_is_closed_without_terminal_and_resumes_by_seq():
 
         runner.script = script
         hub, _ = _hub(runner, delta_buffer=10)
-        run_id = await hub.start(SCOPE, REQUEST)
+        run_id = await hub.start(SCOPE, REQUEST, actor="u1")
         stream = await hub.subscribe(SCOPE, run_id, 0)  # not read while the run produces events
         await asyncio.sleep(0.05)
         events = await _collect(stream)
@@ -439,7 +439,7 @@ def test_slow_subscriber_is_closed_without_terminal_and_resumes_by_seq():
 def test_subscribe_after_terminal_seq_within_grace_ends():
     async def main():
         hub, _ = _hub(grace_s=60)
-        run_id = await hub.start(SCOPE, REQUEST)
+        run_id = await hub.start(SCOPE, REQUEST, actor="u1")
         events = await _collect(await hub.subscribe(SCOPE, run_id, 0))
         assert hub._live  # still within grace
         stream = await hub.subscribe(SCOPE, run_id, events[-1].seq)
@@ -462,7 +462,7 @@ def test_oversize_event_stops_the_run_and_frees_the_slot():
 
         runner.script = script
         hub, uow = _hub(runner)
-        run_id = await hub.start(SCOPE, REQUEST)
+        run_id = await hub.start(SCOPE, REQUEST, actor="u1")
         events = await _collect(await hub.subscribe(SCOPE, run_id, 0))
         assert events[-1].data.code == "event_too_large"
         live = hub._live[next(iter(hub._live))]
@@ -495,7 +495,7 @@ def test_cancel_during_inflight_append_yields_one_terminal_and_contiguous_seqs()
         runner = StubRunner()
         runner.script = _gated(runner)
         hub, _ = _hub(runner, uow)
-        run_id = await hub.start(SCOPE, REQUEST)
+        run_id = await hub.start(SCOPE, REQUEST, actor="u1")
         await events.slow.wait()  # the stage append is suspended
         assert await hub.cancel(SCOPE, run_id) == "run_cancelled"
         stored = await _stored(uow, run_id)
@@ -529,7 +529,7 @@ def test_failed_terminal_persist_ends_live_state_and_later_read_is_interrupted()
             raise ValueError("boom")
 
         hub, _ = _hub(StubRunner(script), uow, grace_s=0)
-        run_id = await hub.start(SCOPE, REQUEST)
+        run_id = await hub.start(SCOPE, REQUEST, actor="u1")
         stream = await hub.subscribe(SCOPE, run_id, 0)
         events = await asyncio.wait_for(_collect(stream), 1)  # woken, not hanging
         assert not events[-1].is_terminal
@@ -563,7 +563,7 @@ def test_failed_cancel_persist_wakes_subscribers_and_drops_live_state():
         runner = StubRunner()
         runner.script = _gated(runner)
         hub, _ = _hub(runner, uow, grace_s=0)
-        run_id = await hub.start(SCOPE, REQUEST)
+        run_id = await hub.start(SCOPE, REQUEST, actor="u1")
         await runner.started.wait()
         stream = await hub.subscribe(SCOPE, run_id, 0)
         with pytest.raises(RuntimeError):
@@ -597,7 +597,7 @@ def test_runner_that_swallows_cancellation_stops_at_next_sink_call():
 
         runner.script = script
         hub, _ = _hub(runner)
-        run_id = await hub.start(SCOPE, REQUEST)
+        run_id = await hub.start(SCOPE, REQUEST, actor="u1")
         await runner.started.wait()
         assert await asyncio.wait_for(hub.cancel(SCOPE, run_id), 1) == "run_cancelled"
         assert later == [] and runner.active == 0
@@ -615,7 +615,7 @@ def test_cancel_of_ended_run_does_not_hide_the_failure():
             raise ValueError("boom")
 
         hub, _ = _hub(StubRunner(script), uow, grace_s=60)
-        run_id = await hub.start(SCOPE, REQUEST)
+        run_id = await hub.start(SCOPE, REQUEST, actor="u1")
         live = next(iter(hub._live.values()))
         await asyncio.wait({live.task})
         assert live.ended

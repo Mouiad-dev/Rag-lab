@@ -14,6 +14,117 @@
         "title": "AbstentionReason",
         "type": "string"
       },
+      "AnchorRegionResult": {
+        "additionalProperties": false,
+        "properties": {
+          "anchor_id": {
+            "maxLength": 256,
+            "minLength": 1,
+            "title": "Anchor Id",
+            "type": "string"
+          },
+          "page_index": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Page Index"
+          },
+          "page_view": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PageView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "precision": {
+            "$ref": "#/components/schemas/Precision"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RegionReason"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "regions": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/PageRegion"
+            },
+            "title": "Regions",
+            "type": "array"
+          },
+          "resolution_status": {
+            "$ref": "#/components/schemas/ResolutionStatus"
+          }
+        },
+        "required": [
+          "anchor_id",
+          "resolution_status",
+          "precision"
+        ],
+        "title": "AnchorRegionResult",
+        "type": "object"
+      },
+      "AnchorRegionsRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "anchors": {
+            "items": {
+              "$ref": "#/components/schemas/SourceAnchor-Input"
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "title": "Anchors",
+            "type": "array"
+          },
+          "contract_version": {
+            "default": "1.0",
+            "title": "Contract Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "anchors"
+        ],
+        "title": "AnchorRegionsRequest",
+        "type": "object"
+      },
+      "AnchorRegionsResponse": {
+        "additionalProperties": false,
+        "description": "Results in the same order as the request anchors.",
+        "properties": {
+          "contract_version": {
+            "default": "1.0",
+            "title": "Contract Version",
+            "type": "string"
+          },
+          "results": {
+            "items": {
+              "$ref": "#/components/schemas/AnchorRegionResult"
+            },
+            "title": "Results",
+            "type": "array"
+          }
+        },
+        "required": [
+          "results"
+        ],
+        "title": "AnchorRegionsResponse",
+        "type": "object"
+      },
       "AnchorResolution": {
         "additionalProperties": false,
         "description": "Result for one anchor. Text and position are set only when the status is ``exact``.",
@@ -2156,6 +2267,55 @@
         "title": "MeView",
         "type": "object"
       },
+      "PageInfo": {
+        "properties": {
+          "has_geometry": {
+            "title": "Has Geometry",
+            "type": "boolean"
+          },
+          "height_px": {
+            "title": "Height Px",
+            "type": "integer"
+          },
+          "page_index": {
+            "title": "Page Index",
+            "type": "integer"
+          },
+          "width_px": {
+            "title": "Width Px",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "page_index",
+          "width_px",
+          "height_px",
+          "has_geometry"
+        ],
+        "title": "PageInfo",
+        "type": "object"
+      },
+      "PageList": {
+        "properties": {
+          "page_count": {
+            "title": "Page Count",
+            "type": "integer"
+          },
+          "pages": {
+            "items": {
+              "$ref": "#/components/schemas/PageInfo"
+            },
+            "title": "Pages",
+            "type": "array"
+          }
+        },
+        "required": [
+          "page_count",
+          "pages"
+        ],
+        "title": "PageList",
+        "type": "object"
+      },
       "PageRegion": {
         "additionalProperties": false,
         "description": "Normalized [0,1] rectangle with top-left origin in the stored upright page view.",
@@ -2198,6 +2358,68 @@
           "y1"
         ],
         "title": "PageRegion",
+        "type": "object"
+      },
+      "PageView": {
+        "additionalProperties": false,
+        "description": "Geometry of the stored upright page view the regions refer to (PDF points).",
+        "properties": {
+          "bbox_pt": {
+            "description": "x0, y0, x1, y1 in PDF points",
+            "maxItems": 4,
+            "minItems": 4,
+            "prefixItems": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "Bbox Pt",
+            "type": "array"
+          },
+          "geometry_scheme": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Geometry Scheme",
+            "type": "string"
+          },
+          "height_pt": {
+            "exclusiveMinimum": 0.0,
+            "title": "Height Pt",
+            "type": "number"
+          },
+          "rotation": {
+            "enum": [
+              0,
+              90,
+              180,
+              270
+            ],
+            "title": "Rotation",
+            "type": "integer"
+          },
+          "width_pt": {
+            "exclusiveMinimum": 0.0,
+            "title": "Width Pt",
+            "type": "number"
+          }
+        },
+        "required": [
+          "rotation",
+          "bbox_pt",
+          "width_pt",
+          "height_pt",
+          "geometry_scheme"
+        ],
+        "title": "PageView",
         "type": "object"
       },
       "PipelineCreateRequest": {
@@ -2959,6 +3181,31 @@
         "title": "ProvidersFileView",
         "type": "object"
       },
+      "RegionReason": {
+        "description": "Why a result is not an ``exact_region``: a resolve reason or a region reason.",
+        "enum": [
+          "foreign_namespace",
+          "not_found",
+          "source_mismatch",
+          "unsupported_precision",
+          "block_not_found",
+          "range_out_of_bounds",
+          "quote_mismatch",
+          "prefix_mismatch",
+          "suffix_mismatch",
+          "page_mismatch",
+          "integrity_error",
+          "not_pdf",
+          "no_page_set",
+          "no_geometry",
+          "no_char_boxes",
+          "inexact_mapping",
+          "partial_boxes",
+          "overlaps_unselected"
+        ],
+        "title": "RegionReason",
+        "type": "string"
+      },
       "ResolutionReason": {
         "enum": [
           "foreign_namespace",
@@ -3270,6 +3517,21 @@
           "data"
         ],
         "title": "RunFailedEvent",
+        "type": "object"
+      },
+      "RunNowRequest": {
+        "additionalProperties": false,
+        "description": "Only the dry/live mode is caller-controlled; caps, models and scope are never accepted.",
+        "properties": {
+          "dry_run": {
+            "title": "Dry Run",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "dry_run"
+        ],
+        "title": "RunNowRequest",
         "type": "object"
       },
       "RunPins": {
@@ -4930,6 +5192,55 @@
           }
         },
         "summary": "Get Version"
+      }
+    },
+    "/api/v1/projects/{project_id}/anchors:regions": {
+      "post": {
+        "operationId": "anchor_regions_api_v1_projects__project_id__anchors_regions_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AnchorRegionsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnchorRegionsResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Anchor Regions"
       }
     },
     "/api/v1/projects/{project_id}/anchors:resolve": {
@@ -6913,6 +7224,55 @@
         "summary": "Get Scout Run"
       }
     },
+    "/api/v1/projects/{project_id}/scout/runs:run-now": {
+      "post": {
+        "operationId": "run_scout_now_api_v1_projects__project_id__scout_runs_run_now_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RunNowRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobAccepted"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Run Scout Now"
+      }
+    },
     "/api/v1/projects/{project_id}/settings/providers": {
       "get": {
         "operationId": "get_provider_settings_api_v1_projects__project_id__settings_providers_get",
@@ -7050,6 +7410,154 @@
           }
         },
         "summary": "Get View"
+      }
+    },
+    "/api/v1/projects/{project_id}/views/{view_id}/pages": {
+      "get": {
+        "operationId": "list_pages_api_v1_projects__project_id__views__view_id__pages_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "view_id",
+            "required": true,
+            "schema": {
+              "title": "View Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Pages"
+      },
+      "post": {
+        "operationId": "enqueue_page_set_api_v1_projects__project_id__views__view_id__pages_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "view_id",
+            "required": true,
+            "schema": {
+              "title": "View Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobAccepted"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Enqueue Page Set"
+      }
+    },
+    "/api/v1/projects/{project_id}/views/{view_id}/pages/{page_index}/image": {
+      "get": {
+        "operationId": "get_page_image_api_v1_projects__project_id__views__view_id__pages__page_index__image_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "view_id",
+            "required": true,
+            "schema": {
+              "title": "View Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "page_index",
+            "required": true,
+            "schema": {
+              "minimum": 0,
+              "title": "Page Index",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "image/png": {}
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Page Image"
       }
     },
     "/health": {

@@ -15,6 +15,7 @@ The repository is source-available under the PolyForm Strict License 1.0.0 (an i
 
 - By submitting a contribution, you confirm that you have the right to submit it. You grant the owner (Mouiad Ali) a perpetual, irrevocable right to use, modify, distribute and relicense the contribution under any license, including future ones.
 - Sign off every commit with the Developer Certificate of Origin: `git commit -s`.
+- When `LICENSE` changes, copy it byte for byte to every member that lists it in `license-files` (`tests/repo/test_member_licenses.py` enforces this).
 
 > Legal question for the owner: confirm this grant, or replace it with a CLA.
 

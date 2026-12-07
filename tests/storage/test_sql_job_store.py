@@ -126,7 +126,7 @@ async def test_schema_migration_and_scope_filtered_reads():
         assert await store.get(row.job_id, other_scope) is None
         async with db.sessionmaker() as session:
             result = await session.execute(text("SELECT version_num FROM alembic_version"))
-            assert result.scalar_one() == "0021_auth"
+            assert result.scalar_one() == "0023_pdf_page_sets"
             tables = await session.execute(
                 text("""SELECT count(*) FROM information_schema.tables
                 WHERE table_schema=current_schema() AND table_name IN ('jobs','job_events','job_schedules')""")
@@ -446,3 +446,79 @@ async def test_list_jobs_cursor_pages_through_identical_timestamps():
             await store.list_jobs(scope, 2, None, ids[0])
     finally:
         await db.dispose()
+
+
+async def _create(store, scope, cron="* * * * *", job_type="scout.run"):
+    return await store.create_schedule(
+        scope, job_type=job_type, cron=cron, payload={"value": 1}, next_fire_at=_T0 + timedelta(minutes=1)
+    )
+
+
+@run
+async def test_create_schedule_upserts_per_scope_and_type_concurrently():
+    db, scope, store = await _store()
+    try:
+        other = _scope()
+        await ensure_local_scope(db.uow, other)
+        first, second = await asyncio.gather(_create(store, scope), _create(store, scope, cron="0 * * * *"))
+        assert first["schedule_id"] == second["schedule_id"]
+        assert len(await store.list_schedules(scope)) == 1
+        other_row = await _create(store, other)
+        assert other_row["schedule_id"] != first["schedule_id"]
+        assert len(await store.list_schedules(other)) == 1
+        later = await _create(store, scope, cron="5 * * * *")
+        assert later["cron"] == "5 * * * *" and later["schedule_id"] == first["schedule_id"]
+    finally:
+        await db.dispose()
+
+
+@run
+async def test_create_schedule_upsert_keeps_disabled():
+    db, scope, store = await _store()
+    try:
+        row = await _create(store, scope)
+        assert await store.disable_schedule(scope, row["schedule_id"])
+        again = await _create(store, scope, cron="0 * * * *")
+        assert again["schedule_id"] == row["schedule_id"] and again["enabled"] is False
+        assert again["cron"] == "0 * * * *"
+    finally:
+        await db.dispose()
+
+
+def test_migration_0022_dedupes_existing_schedules():
+    run_migrations(_url(), "downgrade", "0021_auth")
+    try:
+
+        @run
+        async def seed_and_check():
+            db = create_database(_url())
+            scope = _scope()
+            try:
+                await ensure_local_scope(db.uow, scope)
+                ids = [str(uuid.uuid4()) for _ in range(3)]
+                async with db.sessionmaker() as session, session.begin():
+                    for index, schedule_id in enumerate(ids):
+                        await session.execute(
+                            text("""INSERT INTO job_schedules (schedule_id, tenant_id, project_id, job_type, cron,
+                                payload_json, next_fire_at) VALUES (:id,:t,:p,'scout.run','* * * * *','{}',:at)"""),
+                            {
+                                "id": schedule_id,
+                                "t": scope.tenant_id,
+                                "p": scope.project_id,
+                                "at": _T0 + timedelta(minutes=(1 if index == 2 else 5)),
+                            },
+                        )
+                keep = ids[2]
+                await asyncio.to_thread(run_migrations, _url(), "upgrade", "head")
+                async with db.sessionmaker() as session:
+                    result = await session.execute(
+                        text("SELECT schedule_id FROM job_schedules WHERE tenant_id=:t AND project_id=:p"),
+                        {"t": scope.tenant_id, "p": scope.project_id},
+                    )
+                    assert [str(row[0]) for row in result.all()] == [keep]
+            finally:
+                await db.dispose()
+
+        seed_and_check()
+    finally:
+        run_migrations(_url(), "upgrade", "head")

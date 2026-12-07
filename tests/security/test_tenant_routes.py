@@ -45,6 +45,7 @@ TRAPPED = (
     deps.get_indexing,
     deps.get_playground,
     deps.get_anchor_service,
+    deps.get_page_sets,
     deps.get_chunking_registry,
 )
 
@@ -55,6 +56,21 @@ SPEC = {
 }
 BODIES: dict[tuple[str, str], dict] = {
     ("POST", P + "/anchors:resolve"): {
+        "anchors": [
+            {
+                "anchor_id": "a1",
+                "block_id": "b1",
+                "precision": "unavailable",
+                "source": {
+                    "provider_namespace": "ns",
+                    "document_id": "d",
+                    "document_version_id": "v",
+                    "extraction_view_id": "e",
+                },
+            }
+        ]
+    },
+    ("POST", P + "/anchors:regions"): {
         "anchors": [
             {
                 "anchor_id": "a1",
@@ -82,6 +98,7 @@ BODIES: dict[tuple[str, str], dict] = {
     ("POST", P + "/runs"): {"question": "q"},
     ("POST", P + "/runs:stream"): {"question": "q"},
     ("POST", P + "/scout/proposals/{proposal_id}/decision"): {"decision": "defer"},
+    ("POST", P + "/scout/runs:run-now"): {"dry_run": True},
 }
 MULTIPART = {
     ("POST", P + "/documents"),
@@ -144,6 +161,7 @@ def _url(path: str, project: str) -> str:
         run_id=UUID_A,
         proposal_id=UUID_A,
         view_id=UUID_A,
+        page_index=0,
     )
 
 

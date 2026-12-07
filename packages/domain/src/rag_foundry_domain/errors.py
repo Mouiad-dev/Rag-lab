@@ -72,6 +72,8 @@ class ExtractionError(IntakeError):
         "html_too_complex",
         "page_render_limit",
         "page_image_invalid",
+        "geometry_view_mismatch",
+        "unsupported_media",
     )
 
     def __init__(self, code: str, message: str | None = None) -> None:

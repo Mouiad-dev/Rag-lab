@@ -511,7 +511,10 @@ class SqlJobStore:
         async def work(session):
             result = await session.execute(
                 text("""INSERT INTO job_schedules (schedule_id, tenant_id, project_id, job_type, cron, payload_json, next_fire_at)
-                    VALUES (:id,:t,:p,:type,:cron,:payload,:next) RETURNING schedule_id, tenant_id, project_id, job_type, cron,
+                    VALUES (:id,:t,:p,:type,:cron,:payload,:next)
+                    ON CONFLICT (tenant_id, project_id, job_type) DO UPDATE SET cron=EXCLUDED.cron,
+                    payload_json=EXCLUDED.payload_json, next_fire_at=EXCLUDED.next_fire_at
+                    RETURNING schedule_id, tenant_id, project_id, job_type, cron,
                     payload_json, next_fire_at, enabled, last_fired_at"""),
                 {
                     "id": schedule_id,

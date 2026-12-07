@@ -6,12 +6,13 @@ import functools
 import json
 from collections.abc import Mapping
 from datetime import datetime
+from decimal import Decimal
 from typing import Any
 
 from pydantic import ValidationError
 from rag_foundry_domain import Scope
-from rag_foundry_scout.models import DecisionAudit, Proposal, ScoutReport
-from rag_foundry_scout.ports import DecideOutcome, ProposalStatus, ScoutStoreError
+from rag_foundry_scout.models import DecisionAudit, Proposal, ScoutReport, ScoutUsage
+from rag_foundry_scout.ports import DecideOutcome, ProposalStatus, RunStatus, ScoutStoreError
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError, InterfaceError, OperationalError
 
@@ -67,6 +68,90 @@ class SqlScoutStore:
                         (run_id, tenant_id, project_id, dry_run, status, stop_reason, started_at)
                         VALUES (:id, :t, :p, false, 'running', 'running', now())"""),
                     {"id": run_id, **_scope(scope)},
+                )
+                await uow.commit()
+
+        await work()
+
+    @_guarded
+    async def run_status(self, scope: Scope, run_id: str) -> tuple[RunStatus, ScoutUsage | None]:
+        async def work():
+            async with self._db.uow(read_only=True) as uow:
+                result = await uow.session.execute(
+                    text("""SELECT status, usage_json FROM scout_runs
+                        WHERE run_id=:id AND tenant_id=:t AND project_id=:p"""),
+                    {"id": run_id, **_scope(scope)},
+                )
+                row = result.mappings().first()
+                if row is None:
+                    return "missing", None
+                raw = row["usage_json"]
+                usage = None
+                if raw is not None:
+                    data = json.loads(raw) if isinstance(raw, str) else dict(raw)
+                    data.pop("writer", None)  # attempt tag of a checkpoint, not part of the usage record
+                    usage = ScoutUsage.model_validate_json(json.dumps(data))
+                state = {"running": "running", "failed": "failed"}.get(row["status"], "finished")
+                return state, usage
+
+        return await work()
+
+    @_guarded
+    async def reopen_failed_run(self, scope: Scope, run_id: str) -> bool:
+        async def work():
+            async with self._db.uow(read_only=False) as uow:
+                session = uow.session
+                result = await session.execute(
+                    text("""SELECT status FROM scout_runs
+                        WHERE run_id=:id AND tenant_id=:t AND project_id=:p FOR UPDATE"""),
+                    {"id": run_id, **_scope(scope)},
+                )
+                row = result.mappings().first()
+                if row is None or row["status"] != "failed":
+                    return False
+                await session.execute(
+                    text("DELETE FROM scout_findings WHERE run_id=:id AND tenant_id=:t AND project_id=:p"),
+                    {"id": run_id, **_scope(scope)},
+                )
+                await session.execute(
+                    text("""UPDATE scout_runs SET status='running', stop_reason='running', finished_at=NULL,
+                        counts_json=NULL, report_json=NULL, report_md=NULL
+                        WHERE run_id=:id AND tenant_id=:t AND project_id=:p"""),
+                    {"id": run_id, **_scope(scope)},
+                )
+                await uow.commit()
+                return True
+
+        return await work()
+
+    @_guarded
+    async def checkpoint_usage(
+        self,
+        scope: Scope,
+        run_id: str,
+        usage: ScoutUsage,
+        *,
+        replaces: Decimal | None = None,
+        writer: str | None = None,
+    ) -> None:
+        async def work():
+            async with self._db.uow(read_only=False) as uow:
+                await uow.session.execute(
+                    text("""UPDATE scout_runs SET usage_json=CAST(:usage AS jsonb)
+                        WHERE run_id=:id AND tenant_id=:t AND project_id=:p AND status='running'
+                        AND (COALESCE((usage_json->>'usd')::numeric, 0) <= CAST(:usd AS numeric)
+                             OR ((usage_json->>'usd')::numeric = CAST(:replaces AS numeric)
+                                 AND usage_json->>'writer' = CAST(:writer AS text)))"""),
+                    {
+                        "usd": usage.usd,
+                        "replaces": replaces,
+                        "writer": writer,
+                        "usage": _json(
+                            {**usage.model_dump(mode="json"), **({} if writer is None else {"writer": writer})}
+                        ),
+                        "id": run_id,
+                        **_scope(scope),
+                    },
                 )
                 await uow.commit()
 

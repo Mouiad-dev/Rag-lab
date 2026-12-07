@@ -2,19 +2,26 @@
 
 from __future__ import annotations
 
+import logging
 from datetime import UTC, datetime
 from typing import Literal
 
 from fastapi import FastAPI, Query
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, model_validator
 from rag_foundry_domain import NotFoundError
+from rag_foundry_jobs.models import JobSpec, RetryPolicy
+from rag_foundry_jobs.ports import JobError
+from rag_foundry_scout.job import SCOUT_JOB_TYPE
 from rag_foundry_scout.models import Proposal, ScoutReport
 from rag_foundry_scout.ports import DecideOutcome, ScoutStoreError
 from rag_foundry_techniques.catalogue import TechniqueEntry
 
 from rag_foundry_api.auth import Auth
-from rag_foundry_api.deps import ScoutStoreDep
+from rag_foundry_api.deps import JobsDep, ScoutStoreDep, SettingsDep
 from rag_foundry_api.errors import api_error
+from rag_foundry_api.views import JobAccepted
+
+logger = logging.getLogger(__name__)
 
 
 class DecisionRequest(BaseModel):
@@ -28,6 +35,14 @@ class DecisionRequest(BaseModel):
         if self.decision == "reject" and not (self.reason and self.reason.strip()):
             raise ValueError("reject requires a reason")
         return self
+
+
+class RunNowRequest(BaseModel):
+    """Only the dry/live mode is caller-controlled; caps, models and scope are never accepted."""
+
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    dry_run: StrictBool
 
 
 class DecisionView(BaseModel):
@@ -237,6 +252,47 @@ async def get_scout_catalogue_patch(
     return [CataloguePatchOperation(op="add", path="/techniques/-", value=CataloguePatchValue(**value))]
 
 
+async def run_scout_now(
+    project_id: str,
+    body: RunNowRequest,
+    auth: Auth,
+    jobs: JobsDep,
+    settings: SettingsDep,
+) -> JobAccepted:
+    scope = auth.scope_for(project_id)
+    if "admin" not in auth.roles:
+        raise api_error(403, "admin_required", "admin role is required")
+    if settings.job_engine != "postgres":
+        raise api_error(503, "engine_unavailable", "job engine is unavailable")
+    if settings.scout_config_path is None:
+        raise api_error(503, "scout_not_configured", "tech scout is not configured")
+    if jobs is None:
+        raise api_error(503, "storage_unavailable", "storage is not configured")
+    now = datetime.now(UTC)
+    mode = "dry" if body.dry_run else "live"
+    try:
+        record = await jobs.enqueue(
+            JobSpec(
+                job_type=SCOUT_JOB_TYPE,
+                scope=scope,
+                payload={"dry_run": body.dry_run},
+                idempotency_key=f"scout-run-now:{mode}:{now:%Y%m%d%H}",
+                run_at=now,
+                retry=RetryPolicy(),
+            )
+        )
+    except JobError as exc:
+        if exc.code in {"job_not_found", "scope_denied", "job_scope_mismatch"}:
+            raise api_error(404, "not_found", "not found") from None
+        if exc.code == "engine_unavailable":
+            raise api_error(503, exc.code, "job engine is unavailable") from None
+        if exc.code in {"job_store_unavailable", "database_url_missing"}:
+            raise api_error(503, "storage_unavailable", "storage is unavailable") from None
+        raise api_error(422, exc.code, "job request is invalid") from None
+    logger.info("scout run-now enqueued job_id=%s code=accepted", record.job_id)
+    return JobAccepted(job_id=record.job_id, status=record.status)
+
+
 def _store(store):
     if store is None:
         raise api_error(503, "storage_unavailable", "storage is not configured")
@@ -251,6 +307,9 @@ def _store_error(exc: ScoutStoreError):
 
 def register_scout_routes(app: FastAPI) -> None:
     base = "/api/v1/projects/{project_id}/scout"
+    app.add_api_route(
+        f"{base}/runs:run-now", run_scout_now, methods=["POST"], response_model=JobAccepted, status_code=202
+    )
     app.add_api_route(f"{base}/runs", list_scout_runs, methods=["GET"], response_model=list[ScoutReport])
     app.add_api_route(f"{base}/runs/{{run_id}}", get_scout_run, methods=["GET"], response_model=RunDetail)
     app.add_api_route(f"{base}/proposals", list_scout_proposals, methods=["GET"], response_model=tuple[Proposal, ...])

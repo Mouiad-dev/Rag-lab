@@ -361,3 +361,105 @@ def test_sql_scout_store_runs_after_fresh_migration():
         assert isinstance(_run(store.list_proposals(LOCAL_DEV_SCOPE)), tuple)
     finally:
         _run(db.dispose())
+
+
+# --- POST runs:run-now (P10.6-04) ---------------------------------------------------------------
+RUN_NOW = f"{BASE}/runs:run-now"
+
+
+class _ScoutStub:
+    from rag_foundry_scout.job import ScoutRunPayload as payload_model
+
+    needs_sandbox = None
+
+    async def run(self, ctx, payload):  # pragma: no cover - never claimed in these tests
+        return None
+
+
+class _AllowScope:
+    async def check(self, scope):
+        return None
+
+
+def _run_now_client(*, roles=frozenset({"admin"}), scout_config=True, temporal=False, queue=True, auth=True):
+    from rag_foundry_api.auth import AuthContext, get_auth_context
+    from rag_foundry_api.deps import get_job_queue
+    from rag_foundry_jobs.registry import JobRegistry
+    from rag_foundry_worker.jobs.memory import InMemoryJobEngine
+
+    registry = JobRegistry()
+    registry.register("scout.run", _ScoutStub())
+    engine = InMemoryJobEngine(registry, _AllowScope(), lambda: datetime.now(UTC))
+    settings = Settings(
+        environment="test",
+        auth_mode="dev" if auth else "tokens",
+        job_engine="temporal" if temporal else "postgres",
+        scout_config_path=Path("config/scout.json") if scout_config else None,
+    )
+    app = create_app(settings)
+    app.dependency_overrides[get_job_queue] = lambda: engine if queue else None
+    if auth:
+        app.dependency_overrides[get_auth_context] = lambda: AuthContext(
+            tenant_id=LOCAL_DEV_SCOPE.tenant_id,
+            project_ids=(PROJECT,),
+            actor_id="admin-a",
+            roles=roles,
+        )
+    return TestClient(app), engine
+
+
+def test_run_now_validation_runs_before_role_and_scope_checks():
+    client, engine = _run_now_client(roles=frozenset())
+    other = f"/api/v1/projects/{make_scope().project_id}/scout/runs:run-now"
+    for body in ({}, {"dry_run": True, "max_usd": 99}, {"dry_run": "yes"}, {"dry_run": True, "scope": "x"}):
+        assert client.post(RUN_NOW, json=body).status_code == 422
+        assert client.post(other, json=body).status_code == 422
+    assert not engine.store.records
+
+
+def test_run_now_enqueues_for_caller_scope_and_repeat_returns_same_job():
+    client, engine = _run_now_client()
+    first = client.post(RUN_NOW, json={"dry_run": True})
+    assert first.status_code == 202 and first.json()["status"] == "queued"
+    spec = engine.store.specs[first.json()["job_id"]]
+    assert spec.scope == LOCAL_DEV_SCOPE and spec.job_type == "scout.run" and spec.payload == {"dry_run": True}
+    assert "admin-a" not in spec.model_dump_json()
+    again = client.post(RUN_NOW, json={"dry_run": True})
+    assert again.status_code == 202 and again.json()["job_id"] == first.json()["job_id"]
+    live = client.post(RUN_NOW, json={"dry_run": False})
+    assert live.status_code == 202 and live.json()["job_id"] != first.json()["job_id"]
+    assert len(engine.store.records) == 2
+
+
+def test_run_now_foreign_project_is_identical_404_and_enqueues_nothing():
+    client, engine = _run_now_client()
+    other = f"/api/v1/projects/{make_scope().project_id}/scout/runs:run-now"
+    response = client.post(other, json={"dry_run": True})
+    assert response.status_code == 404
+    assert _body(response) == _body(client.get(other.replace("runs:run-now", "runs")))
+    assert not engine.store.records
+
+
+def test_run_now_non_admin_is_403_and_enqueues_nothing():
+    client, engine = _run_now_client(roles=frozenset({"viewer"}))
+    response = client.post(RUN_NOW, json={"dry_run": True})
+    assert response.status_code == 403 and response.json()["error"]["code"] == "admin_required"
+    assert not engine.store.records
+
+
+def test_run_now_requires_authentication():
+    client, engine = _run_now_client(auth=False)
+    assert client.post(RUN_NOW, json={"dry_run": True}).status_code == 401
+    assert not engine.store.records
+
+
+def test_run_now_unavailable_engine_config_and_queue_are_503():
+    client, _ = _run_now_client(temporal=True)
+    response = client.post(RUN_NOW, json={"dry_run": True})
+    assert response.status_code == 503 and response.json()["error"]["code"] == "engine_unavailable"
+    client, _ = _run_now_client(scout_config=False)
+    response = client.post(RUN_NOW, json={"dry_run": True})
+    assert response.status_code == 503 and response.json()["error"]["code"] == "scout_not_configured"
+    client, _ = _run_now_client(queue=False)
+    response = client.post(RUN_NOW, json={"dry_run": True})
+    assert response.status_code == 503 and response.json()["error"]["code"] == "storage_unavailable"

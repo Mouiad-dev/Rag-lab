@@ -19,8 +19,8 @@ Owner runs these items. Nothing here is done by the coder. Record the evidence i
 
 ## Pull request, CI and branch protection
 
-- [ ] Get CI green on PR Mouiad-dev/Rag-lab#2 with all jobs included (`quickstart-smoke`, the secret scan job, `dependency-audit`, `security-tests` and `security-tests-windows`), then merge it.
-  - Command: `gh pr checks 2 --repo Mouiad-dev/Rag-lab`
+- [ ] Get CI green on PR Mouiad-dev/Rag-lab#3 (PR #2 was merged green on 2026-12-06) with all jobs included (`quickstart-smoke`, the secret scan job, `dependency-audit`, `security-tests` and `security-tests-windows`), then merge it.
+  - Command: `gh pr checks 3 --repo Mouiad-dev/Rag-lab`
   - Evidence: the green run URL for each job, recorded in PROGRESS.
 - [ ] Set those jobs as required status checks in branch protection for `main`.
   - Command: `gh api repos/Mouiad-dev/Rag-lab/branches/main/protection --jq .required_status_checks`
@@ -43,7 +43,7 @@ Owner runs these items. Nothing here is done by the coder. Record the evidence i
 - [ ] Run the real-model quickstart on a clean machine. It downloads several GB.
   - Command: `python scripts/quickstart.py --pull-models`
   - Evidence: the machine description, the date, the exit code and the model names, recorded in PROGRESS.
-- [ ] Run the live sandbox test (`RAG_LIVE_SANDBOX`).
+- [x] Run the live sandbox test (`RAG_LIVE_SANDBOX`). Done 2026-12-08: 4 passed, 1 skipped (see PROGRESS History 2026-12-07).
   - Command: `RAG_LIVE_SANDBOX=1 uv run pytest tests/live/test_sandbox_container_live.py -v -s`
   - Evidence: the pytest summary line, recorded in [security_pass.md](../evidence/P10.1/security_pass.md) or PROGRESS.
 - [ ] Get a native-speaker review of the Arabic UI strings.

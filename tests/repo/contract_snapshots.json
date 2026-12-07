@@ -1,4 +1,6 @@
 {
+  "anchor-regions-request.v1.json": "sha256:f5c537af74462b3d0bc7968aa43308a4177537d03f84cb52cee5da9be15ffd42",
+  "anchor-regions-response.v1.json": "sha256:cdd7a405dca6c1217360f7cc11bc96365c4dda964f18fc3da9400e13df06b3ef",
   "anchor-resolve-request.v1.json": "sha256:23aed0dee83c3f185204442fb6241e3dce99f31f6011bd068a391b6561772e71",
   "anchor-resolve-response.v1.json": "sha256:c3d590d20fba8c53c76fb879f063810a2d267c7e3c2e90fd6f4c5f3c42024326",
   "retrieval-pipeline.v1.json": "sha256:a34f674a2c67882918e1d2f91f0cd84aeb47137301040f4b3297d5f5d95af155",

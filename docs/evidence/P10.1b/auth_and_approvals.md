@@ -5,7 +5,7 @@ Date: 2026-12-06. Branch `p1/toolchain-and-skeleton`. Nothing committed or pushe
 Status: P10.1b done 2026-12-06 (P10.1b-01..10). F2 fixed; F3 partially fixed (RD7).
 
 - F2 (no real authentication): fixed (P10.1b).
-- F3 (requester != approver): partially fixed (P10.1b). The approvals API enforces it (ADR-0030 D5). Run actor wiring (RD7) is open: API runs pass no actor yet.
+- F3 (requester != approver): partially fixed (P10.1b). The approvals API enforces it (ADR-0030 D5). Run actor wiring (RD7): actor wired (P10.6-01); no API path issues gated calls yet.
 
 Decisions: ADR-0030 (`docs/decisions/ADR-0030-authentication-and-approver-separation.md`). Security pass: `docs/evidence/P10.1/security_pass.md`.
 
@@ -100,7 +100,7 @@ Security and identity:
 1. Any XSS can read the sessionStorage token (ADR-0030 D6).
 2. The 60 s lockout per `public_id` lets anyone who knows a prefix lock that token out (DoS trade-off, ADR-0030 D8).
 3. Rate limits are per process, and proxy client IPs are not trusted (`X-Forwarded-For` ignored). A burst of parallel requests can exceed the limit.
-4. Run actor wiring (RD7): `run_stream.py` `start_run` passes no actor, so gated tool requests from API runs have no `call_actor` yet. F3 stays partly fixed until this is done.
+4. Run actor wiring (RD7): actor wired (P10.6-01); no API path issues gated calls yet. `RunHub.start` requires the authenticated actor and `ApprovingToolSource` fails `actor_required` without one.
 5. Variant actor ids could bypass requester != approver: the actor comparison is exact, so an admin could mint a second token with a variant actor id.
 6. Two concurrent revokes of one token on the SQL path can write two `token_revoked` audit rows (duplicate entry only).
 7. Token `project_ids` are not checked against existing projects.

@@ -1,6 +1,7 @@
 import asyncio
 import os
 from datetime import UTC, datetime
+from types import SimpleNamespace
 
 import pytest
 from rag_foundry_core.settings import Settings, load_settings
@@ -169,6 +170,19 @@ def test_temporal_schedule_already_exists_is_idempotent():
     class Client:
         async def create_schedule(self, *_args, **_kwargs):
             raise temporal.ScheduleAlreadyRunningError()
+
+        def get_schedule_handle(self, _schedule_id):
+            async def update(_updater):
+                return None
+
+            return SimpleNamespace(update=update)
+
+        async def list_schedules(self):
+            async def empty():
+                for item in ():
+                    yield item
+
+            return empty()
 
     registry = JobRegistry()
     registry.register("scout.run", Handler())

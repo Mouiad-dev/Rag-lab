@@ -62,7 +62,7 @@ class StubRunner:
     def __init__(self, result=None, error=None):
         self.result, self.error, self.scopes = result or _response(), error, []
 
-    async def run(self, scope, body):
+    async def run(self, scope, body, *, actor=None):
         self.scopes.append(scope)
         if self.error:
             raise self.error

@@ -40,7 +40,7 @@ class RunSlotLike(Protocol):
 
 
 class HubRunner(Protocol):
-    """Satisfied by `LocalRunner`."""
+    """Satisfied by `LocalRunner`. Any gated tool source built for a run must use the `actor` it receives."""
 
     async def precheck(self, scope: Scope, request: RunRequest) -> None: ...
 
@@ -54,6 +54,7 @@ class HubRunner(Protocol):
         sink: AnswerSink | None = None,
         run_id: str | None = None,
         slot: Any = None,
+        actor: str | None = None,
     ) -> RunResponse: ...
 
 
@@ -90,6 +91,7 @@ class _Live:
     subscribers: set[_Subscriber] = field(default_factory=set)
     task: asyncio.Task[None] | None = None
     slot: RunSlotLike | None = None
+    actor: str | None = field(default=None, repr=False)  # never logged or emitted
 
 
 def _key(scope: Scope, run_id: str) -> tuple[str, str, str]:
@@ -132,14 +134,16 @@ class RunHub:
 
     # ---- start -----------------------------------------------------------------------------------------
 
-    async def start(self, scope: Scope, request: RunRequest) -> str:
+    async def start(self, scope: Scope, request: RunRequest, *, actor: str) -> str:
+        if not isinstance(actor, str) or not actor:
+            raise ValueError("actor_required")
         await self._runner.precheck(scope, request)
         slot = self._runner.reserve()
         key = None
         try:
             run_id = self._id_factory()
             key = _key(scope, run_id)
-            live = _Live(scope, run_id, slot=slot)
+            live = _Live(scope, run_id, slot=slot, actor=actor)
             self._live[key] = live  # live BEFORE run_started is persisted
             await self._emit(live, "run_started", {})
             if live.terminal is not None or live.cancelling:  # cancelled while run_started was being persisted
@@ -173,7 +177,9 @@ class RunHub:
                     await self._emit(live, "answer_delta", {"text": event.text[i : i + MAX_DELTA_CHARS]})
 
         try:
-            response = await self._runner.run(live.scope, request, sink=sink, run_id=live.run_id, slot=slot)
+            response = await self._runner.run(
+                live.scope, request, sink=sink, run_id=live.run_id, slot=slot, actor=live.actor
+            )
             await self._emit(live, "run_completed", {"response": response.model_dump(mode="json")})
         except asyncio.CancelledError:
             raise  # cancel() writes run_cancelled

@@ -2,12 +2,13 @@
 
 from collections.abc import Mapping
 from datetime import datetime
+from decimal import Decimal
 from threading import RLock
 
 from rag_foundry_domain import Scope
 
-from rag_foundry_scout.models import DecisionAudit, Finding, Proposal, ScoutReport
-from rag_foundry_scout.ports import DecideOutcome, ProposalStatus, ScoutStoreError
+from rag_foundry_scout.models import DecisionAudit, Finding, Proposal, ScoutReport, ScoutUsage
+from rag_foundry_scout.ports import DecideOutcome, ProposalStatus, RunStatus, ScoutStoreError
 
 
 def _scope_key(scope: Scope) -> tuple[str, str]:
@@ -18,8 +19,11 @@ class InMemoryScoutStore:
     def __init__(self) -> None:
         self._lock = RLock()
         self._runs: dict[tuple[tuple[str, str], str], ScoutReport | None] = {}
+        self._running_usage: dict[tuple[tuple[str, str], str], ScoutUsage] = {}
+        self._running_writer: dict[tuple[tuple[str, str], str], str | None] = {}
         self._markdown: dict[tuple[tuple[str, str], str], str] = {}
         self._findings: dict[tuple[str, str], list[Finding]] = {}
+        self._run_findings: dict[tuple[tuple[str, str], str], set[str]] = {}
         self._proposals: dict[tuple[tuple[str, str], str], Proposal] = {}
         self._seen: dict[tuple[str, str], dict[str, str]] = {}
         self._rejected: dict[tuple[str, str], dict[str, str]] = {}
@@ -28,6 +32,53 @@ class InMemoryScoutStore:
     async def create_run(self, scope: Scope, run_id: str) -> None:
         with self._lock:
             self._runs[(_scope_key(scope), run_id)] = None
+
+    async def run_status(self, scope: Scope, run_id: str) -> tuple[RunStatus, ScoutUsage | None]:
+        key = (_scope_key(scope), run_id)
+        with self._lock:
+            if key not in self._runs:
+                return "missing", None
+            report = self._runs[key]
+            if report is None:
+                return "running", self._running_usage.get(key)
+            return ("failed" if report.stop_reason == "failed" else "finished"), report.usage
+
+    async def reopen_failed_run(self, scope: Scope, run_id: str) -> bool:
+        scope_key = _scope_key(scope)
+        key = (scope_key, run_id)
+        with self._lock:
+            report = self._runs.get(key)
+            if report is None or report.stop_reason != "failed":
+                return False
+            dropped = self._run_findings.pop(key, set())
+            self._findings[scope_key] = [f for f in self._findings.get(scope_key, []) if f.finding_id not in dropped]
+            self._runs[key] = None
+            self._markdown.pop(key, None)
+            self._running_usage[key] = report.usage
+            self._running_writer.pop(key, None)
+            return True
+
+    async def checkpoint_usage(
+        self,
+        scope: Scope,
+        run_id: str,
+        usage: ScoutUsage,
+        *,
+        replaces: Decimal | None = None,
+        writer: str | None = None,
+    ) -> None:
+        key = (_scope_key(scope), run_id)
+        with self._lock:
+            if key in self._runs and self._runs[key] is None:
+                stored = self._running_usage.get(key)
+                own = writer is not None and self._running_writer.get(key) == writer
+                if (
+                    stored is None
+                    or usage.usd >= stored.usd
+                    or (replaces is not None and stored.usd == replaces and own)
+                ):
+                    self._running_usage[key] = usage
+                    self._running_writer[key] = writer
 
     async def finish_run(
         self,
@@ -58,6 +109,7 @@ class InMemoryScoutStore:
             self._runs[(scope_key, run_id)] = report
             self._markdown[(scope_key, run_id)] = markdown
             self._findings.setdefault(scope_key, []).extend(findings)
+            self._run_findings[(scope_key, run_id)] = {finding.finding_id for finding in findings}
             for proposal in proposals:
                 self._proposals[(scope_key, proposal.proposal_id)] = proposal
             seen = self._seen.setdefault(scope_key, {})

@@ -22,7 +22,9 @@ from rag_foundry_indexing.retrievers import register_builtin_plugins as register
 from rag_foundry_ingestion.anchor_service import AnchorService
 from rag_foundry_ingestion.extraction import ExtractionService
 from rag_foundry_ingestion.intake import IntakeService
+from rag_foundry_ingestion.page_sets import PageSetService
 from rag_foundry_jobs.extraction import EXTRACTION_JOB_TYPE, ExtractionJobPayload
+from rag_foundry_jobs.page_sets import PAGE_SET_JOB_TYPE, PageSetJobPayload
 from rag_foundry_jobs.ports import JobError, JobQueue
 from rag_foundry_jobs.registry import validate_job_payload
 from rag_foundry_providers.adapters.ollama import ollama_embedding_profile
@@ -32,6 +34,7 @@ from rag_foundry_providers.errors import AdapterDependencyError
 from rag_foundry_providers.messages import RerankResult
 from rag_foundry_providers.ports import EmbeddingModel, Reranker
 from rag_foundry_providers.sentence_transformers_rerank import SentenceTransformersCrossEncoder
+from rag_foundry_scout.job import SCOUT_JOB_TYPE, ScoutRunPayload
 from rag_foundry_scout.ports import ScoutStore
 from rag_foundry_techniques.catalogue import Catalogue, load_catalogue
 from rag_foundry_techniques.catalogue_path import resolve_catalogue_path
@@ -142,6 +145,7 @@ class AppContainer:
     reranker_factory: Callable[[], Reranker | None] = lambda: None
     run_settings: Callable[[Scope], Awaitable[RunSettings]] | None = None
     run_hub: RunHub | None = None
+    page_sets: PageSetService | None = None
 
 
 @asynccontextmanager
@@ -202,6 +206,12 @@ async def open_container(
             return snap.run
 
         def validate(job_type: str, payload: dict) -> None:
+            if job_type == SCOUT_JOB_TYPE:
+                validate_job_payload(ScoutRunPayload, payload)
+                return
+            if job_type == PAGE_SET_JOB_TYPE:
+                validate_job_payload(PageSetJobPayload, payload)
+                return
             if job_type != EXTRACTION_JOB_TYPE:
                 raise JobError("job_type_unknown", retryable=False)
             validate_job_payload(ExtractionJobPayload, payload)
@@ -228,6 +238,7 @@ async def open_container(
             reranker_available=reranker_available,
             reranker_factory=reranker_factory,
             run_settings=run_settings,
+            page_sets=PageSetService(store, factory),
             run_hub=RunHub(factory, runs),  # one hub per app; single process only (ADR-0029 D1)
         )
     finally:

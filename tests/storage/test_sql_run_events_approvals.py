@@ -187,7 +187,7 @@ async def test_database_guards_and_migration_roundtrip():
             assert await connection.scalar(text("SELECT to_regclass('run_events') IS NOT NULL"))
             assert await connection.scalar(text("SELECT to_regclass('approval_requests') IS NOT NULL"))
             version = await connection.scalar(text("SELECT version_num FROM alembic_version"))
-            assert version == "0021_auth"
+            assert version == "0023_pdf_page_sets"
             assert await connection.scalar(text("SELECT to_regclass('experiment_runs') IS NOT NULL"))
     finally:
         await factory.close()

@@ -1,0 +1,31 @@
+{
+  "contract_version": "1.0",
+  "results": [
+    {
+      "anchor_id": "xa-en-2",
+      "resolution_status": "exact",
+      "reason": null,
+      "precision": "exact_region",
+      "page_index": 0,
+      "regions": [
+        {"page_index": 0, "x0": 0.1176, "y0": 0.0884, "x1": 0.4118, "y1": 0.1035}
+      ],
+      "page_view": {
+        "rotation": 0,
+        "bbox_pt": [0.0, 0.0, 612.0, 792.0],
+        "width_pt": 612.0,
+        "height_pt": 792.0,
+        "geometry_scheme": "pdf-charbox-v1"
+      }
+    },
+    {
+      "anchor_id": "xa-ar-2",
+      "resolution_status": "mismatch",
+      "reason": "quote_mismatch",
+      "precision": "unavailable",
+      "page_index": null,
+      "regions": [],
+      "page_view": null
+    }
+  ]
+}

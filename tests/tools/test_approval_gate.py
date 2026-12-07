@@ -358,3 +358,16 @@ def test_mcp_source_behind_gate_pending_approve_then_succeeds(tmp_path):
     asyncio.run(run())
     calls = (tmp_path / "calls").read_text().split()
     assert calls == ["delete_note"]
+
+
+def test_gated_call_without_actor_fails_before_any_store_access():
+    async def run():
+        env = Env()
+        for actor in ("", None):
+            error = await code_of(env.gate.call(SCOPE, actor, "send", {"to": "bob"}))
+            assert error.code == "actor_required" and error.approval_id is None
+        assert await env.requests() == [] and env.ran == []
+        result = await env.gate.call(SCOPE, "", "peek", {"to": "bob"})  # read-only is unaffected
+        assert result.text == "peeked"
+
+    asyncio.run(run())

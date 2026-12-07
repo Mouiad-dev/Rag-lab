@@ -21,6 +21,7 @@ from rag_foundry_storage.sql.experiment_repository import SqlExperimentRunReposi
 from rag_foundry_storage.sql.extraction_repository import SqlExtractionRepository
 from rag_foundry_storage.sql.index_repository import SqlIndexRepository
 from rag_foundry_storage.sql.models import Project, Tenant
+from rag_foundry_storage.sql.page_set_repository import SqlPageSetRepository
 from rag_foundry_storage.sql.pipeline_repository import SqlPipelineRepository
 from rag_foundry_storage.sql.prompt_store import SqlPromptTemplateStore
 from rag_foundry_storage.sql.repository import SqlDocumentRepository
@@ -56,6 +57,7 @@ class SqlUnitOfWork:
         self._repos = {
             "documents": SqlDocumentRepository(self._session),
             "extractions": SqlExtractionRepository(self._session),
+            "page_sets": SqlPageSetRepository(self._session),
             "indexes": SqlIndexRepository(self._session),
             "prompts": SqlPromptTemplateStore(self._session),
             "settings": SqlSettingsOverrideRepository(self._session),
@@ -82,6 +84,10 @@ class SqlUnitOfWork:
     @property
     def extractions(self):
         return self._repo("extractions")
+
+    @property
+    def page_sets(self):
+        return self._repo("page_sets")
 
     @property
     def indexes(self):

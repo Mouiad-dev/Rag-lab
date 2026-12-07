@@ -10,6 +10,7 @@ from typing import Protocol
 from rag_foundry_domain.approvals import ApprovalRequestRepository
 from rag_foundry_domain.auth import ApiTokenRepository, AuthAuditRepository, ProjectAuthPolicyRepository
 from rag_foundry_domain.experiments import ExperimentRunRepository
+from rag_foundry_domain.page_sets import PageSetRepository
 from rag_foundry_domain.pipelines import PipelineRepository
 from rag_foundry_domain.ports import DocumentRepository, ExtractionRepository, IndexRepository
 from rag_foundry_domain.prompts import PromptTemplateStore
@@ -19,6 +20,7 @@ from rag_foundry_domain.settings_store import SettingsOverrideRepository
 WRITE_METHODS: Mapping[str, frozenset[str]] = {
     "documents": frozenset({"create_document_or_get", "add_version_or_get"}),
     "extractions": frozenset({"create_view_or_get"}),
+    "page_sets": frozenset({"create_or_get"}),
     "indexes": frozenset(
         {
             "create_index_version",
@@ -47,6 +49,7 @@ WRITE_METHODS: Mapping[str, frozenset[str]] = {
 class UnitOfWork(Protocol):
     documents: DocumentRepository
     extractions: ExtractionRepository
+    page_sets: PageSetRepository
     indexes: IndexRepository
     prompts: PromptTemplateStore
     settings: SettingsOverrideRepository

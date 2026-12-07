@@ -94,6 +94,8 @@ class ApprovingToolSource:
         descriptor = next((d for d in self._inner.list_tools() if d.name == name), None)
         if descriptor is None or descriptor.read_only:
             return await self._inner.call(scope, actor, name, args, approval_id=approval_id)
+        if not isinstance(actor, str) or not actor:
+            raise ToolError("actor_required")
         if scope != self.scope:
             raise ToolError("tool_scope_mismatch")
         if descriptor.input_schema_sha256 != schema_sha256(descriptor.input_schema):

@@ -12,6 +12,7 @@ from rag_foundry_domain.auth_testing import (
 )
 from rag_foundry_domain.experiment_testing import InMemoryExperimentRunRepository
 from rag_foundry_domain.index_testing import InMemoryIndexRepository
+from rag_foundry_domain.page_sets import InMemoryPageSetRepository
 from rag_foundry_domain.pipeline_testing import InMemoryPipelineRepository
 from rag_foundry_domain.prompts import InMemoryPromptTemplateStore
 from rag_foundry_domain.run_event_testing import InMemoryRunEventRepository
@@ -117,6 +118,7 @@ class InMemoryUnitOfWorkFactory:
         *,
         documents=None,
         extractions=None,
+        page_sets=None,
         indexes=None,
         prompts=None,
         settings=None,
@@ -130,6 +132,7 @@ class InMemoryUnitOfWorkFactory:
     ) -> None:
         self.documents = documents or InMemoryDocumentRepository(())
         self.extractions = extractions or InMemoryExtractionRepository(self.documents)
+        self.page_sets = page_sets or InMemoryPageSetRepository(self.extractions)
         self.indexes = indexes or InMemoryIndexRepository(self.extractions)
         self.prompts = prompts or InMemoryPromptTemplateStore()
         self.settings = settings or InMemorySettingsOverrideRepository()

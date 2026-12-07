@@ -46,6 +46,11 @@ class JobError(Exception):
             "unsupported_extractor",
             "extraction_failed",
             "extraction_source_not_found",
+            "geometry_view_mismatch",
+            "page_render_limit",
+            "unsupported_media",
+            "page_set_source_not_found",
+            "page_set_failed",
         }
     )
 
