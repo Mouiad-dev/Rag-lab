@@ -357,6 +357,34 @@
       "check": "generic_get",
       "evidence": [],
       "gap": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/projects/{project_id}/anchors:regions",
+      "check": "write_body",
+      "evidence": [],
+      "gap": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/projects/{project_id}/views/{view_id}/pages",
+      "check": "write_body",
+      "evidence": [],
+      "gap": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/projects/{project_id}/views/{view_id}/pages",
+      "check": "generic_get",
+      "evidence": [],
+      "gap": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/projects/{project_id}/views/{view_id}/pages/{page_index}/image",
+      "check": "generic_get",
+      "evidence": [],
+      "gap": null
     }
   ]
 }

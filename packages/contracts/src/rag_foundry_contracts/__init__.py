@@ -8,6 +8,14 @@ from rag_foundry_contracts.pipelines import (
     canonical_json,
     spec_sha256,
 )
+from rag_foundry_contracts.regions import (
+    REGIONS_CONTRACT_VERSION,
+    AnchorRegionResult,
+    AnchorRegionsRequest,
+    AnchorRegionsResponse,
+    PageView,
+    RegionReason,
+)
 from rag_foundry_contracts.resolve import (
     MAX_RESOLVE_ANCHORS,
     AnchorResolution,
@@ -46,6 +54,12 @@ from rag_foundry_contracts.source import (
 )
 
 __all__ = [
+    "REGIONS_CONTRACT_VERSION",
+    "AnchorRegionResult",
+    "AnchorRegionsRequest",
+    "AnchorRegionsResponse",
+    "PageView",
+    "RegionReason",
     "CONTRACT_VERSION",
     "MAX_RESOLVE_ANCHORS",
     "AnchorResolution",

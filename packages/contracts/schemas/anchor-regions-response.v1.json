@@ -1,0 +1,243 @@
+{
+  "$defs": {
+    "AnchorRegionResult": {
+      "additionalProperties": false,
+      "properties": {
+        "anchor_id": {
+          "maxLength": 256,
+          "minLength": 1,
+          "title": "Anchor Id",
+          "type": "string"
+        },
+        "page_index": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Page Index"
+        },
+        "page_view": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PageView"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "precision": {
+          "$ref": "#/$defs/Precision"
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RegionReason"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "regions": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/PageRegion"
+          },
+          "title": "Regions",
+          "type": "array"
+        },
+        "resolution_status": {
+          "$ref": "#/$defs/ResolutionStatus"
+        }
+      },
+      "required": [
+        "anchor_id",
+        "resolution_status",
+        "precision"
+      ],
+      "title": "AnchorRegionResult",
+      "type": "object"
+    },
+    "PageRegion": {
+      "additionalProperties": false,
+      "description": "Normalized [0,1] rectangle with top-left origin in the stored upright page view.",
+      "properties": {
+        "page_index": {
+          "minimum": 0,
+          "title": "Page Index",
+          "type": "integer"
+        },
+        "x0": {
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "X0",
+          "type": "number"
+        },
+        "x1": {
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "X1",
+          "type": "number"
+        },
+        "y0": {
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Y0",
+          "type": "number"
+        },
+        "y1": {
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Y1",
+          "type": "number"
+        }
+      },
+      "required": [
+        "page_index",
+        "x0",
+        "y0",
+        "x1",
+        "y1"
+      ],
+      "title": "PageRegion",
+      "type": "object"
+    },
+    "PageView": {
+      "additionalProperties": false,
+      "description": "Geometry of the stored upright page view the regions refer to (PDF points).",
+      "properties": {
+        "bbox_pt": {
+          "description": "x0, y0, x1, y1 in PDF points",
+          "maxItems": 4,
+          "minItems": 4,
+          "prefixItems": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "title": "Bbox Pt",
+          "type": "array"
+        },
+        "geometry_scheme": {
+          "maxLength": 64,
+          "minLength": 1,
+          "title": "Geometry Scheme",
+          "type": "string"
+        },
+        "height_pt": {
+          "exclusiveMinimum": 0,
+          "title": "Height Pt",
+          "type": "number"
+        },
+        "rotation": {
+          "enum": [
+            0,
+            90,
+            180,
+            270
+          ],
+          "title": "Rotation",
+          "type": "integer"
+        },
+        "width_pt": {
+          "exclusiveMinimum": 0,
+          "title": "Width Pt",
+          "type": "number"
+        }
+      },
+      "required": [
+        "rotation",
+        "bbox_pt",
+        "width_pt",
+        "height_pt",
+        "geometry_scheme"
+      ],
+      "title": "PageView",
+      "type": "object"
+    },
+    "Precision": {
+      "enum": [
+        "exact_text",
+        "exact_region",
+        "approximate_region",
+        "page_only",
+        "unavailable"
+      ],
+      "title": "Precision",
+      "type": "string"
+    },
+    "RegionReason": {
+      "description": "Why a result is not an ``exact_region``: a resolve reason or a region reason.",
+      "enum": [
+        "foreign_namespace",
+        "not_found",
+        "source_mismatch",
+        "unsupported_precision",
+        "block_not_found",
+        "range_out_of_bounds",
+        "quote_mismatch",
+        "prefix_mismatch",
+        "suffix_mismatch",
+        "page_mismatch",
+        "integrity_error",
+        "not_pdf",
+        "no_page_set",
+        "no_geometry",
+        "no_char_boxes",
+        "inexact_mapping",
+        "partial_boxes",
+        "overlaps_unselected"
+      ],
+      "title": "RegionReason",
+      "type": "string"
+    },
+    "ResolutionStatus": {
+      "enum": [
+        "exact",
+        "mismatch",
+        "unavailable"
+      ],
+      "title": "ResolutionStatus",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Results in the same order as the request anchors.",
+  "properties": {
+    "contract_version": {
+      "default": "1.0",
+      "title": "Contract Version",
+      "type": "string"
+    },
+    "results": {
+      "items": {
+        "$ref": "#/$defs/AnchorRegionResult"
+      },
+      "title": "Results",
+      "type": "array"
+    }
+  },
+  "required": [
+    "results"
+  ],
+  "title": "AnchorRegionsResponse",
+  "type": "object"
+}

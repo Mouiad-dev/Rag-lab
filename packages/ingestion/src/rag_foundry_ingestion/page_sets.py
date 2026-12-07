@@ -167,6 +167,10 @@ class PageSetService:
         return await self._read_object(scope, entry["png"])
 
     async def load_geometry(self, scope: Scope, view_id: str, page_index: int) -> PageGeometry:
+        return (await self.load_geometry_and_text(scope, view_id, page_index))[0]
+
+    async def load_geometry_and_text(self, scope: Scope, view_id: str, page_index: int) -> tuple[PageGeometry, str]:
+        """The page geometry and the canonical text of the block it belongs to (needed by `regions_for`)."""
         manifest = await self.load_manifest(scope, view_id)
         entry = self._entry(manifest, page_index)
         if not entry.get("has_geometry") or "geometry" not in entry:
@@ -184,7 +188,7 @@ class PageSetService:
         geom = PageGeometry.from_json(raw, block_length=block.end - block.start)
         if geom.page_index != page_index or geom.block_id != block.block_id:
             raise _mismatch("page geometry is invalid")
-        return geom
+        return geom, payload.canonical_text[block.start : block.end]
 
     async def _view(self, scope: Scope, view_id: str) -> ExtractionView:
         async with self._uow(read_only=True) as uow:

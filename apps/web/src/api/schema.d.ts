@@ -73,6 +73,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{project_id}/anchors:regions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Anchor Regions */
+        post: operations["anchor_regions_api_v1_projects__project_id__anchors_regions_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project_id}/anchors:resolve": {
         parameters: {
             query?: never;
@@ -652,6 +669,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{project_id}/views/{view_id}/pages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Pages */
+        get: operations["list_pages_api_v1_projects__project_id__views__view_id__pages_get"];
+        put?: never;
+        /** Enqueue Page Set */
+        post: operations["enqueue_page_set_api_v1_projects__project_id__views__view_id__pages_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/views/{view_id}/pages/{page_index}/image": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Page Image */
+        get: operations["get_page_image_api_v1_projects__project_id__views__view_id__pages__page_index__image_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/health": {
         parameters: {
             query?: never;
@@ -678,6 +730,45 @@ export interface components {
          * @enum {string}
          */
         AbstentionReason: "no_evidence" | "low_score" | "model_declined" | "truncated_output" | "uncited_answer" | "invalid_citation" | "citation_unresolved";
+        /** AnchorRegionResult */
+        AnchorRegionResult: {
+            /** Anchor Id */
+            anchor_id: string;
+            /** Page Index */
+            page_index?: number | null;
+            page_view?: components["schemas"]["PageView"] | null;
+            precision: components["schemas"]["Precision"];
+            reason?: components["schemas"]["RegionReason"] | null;
+            /**
+             * Regions
+             * @default []
+             */
+            regions: components["schemas"]["PageRegion"][];
+            resolution_status: components["schemas"]["ResolutionStatus"];
+        };
+        /** AnchorRegionsRequest */
+        AnchorRegionsRequest: {
+            /** Anchors */
+            anchors: components["schemas"]["SourceAnchor-Input"][];
+            /**
+             * Contract Version
+             * @default 1.0
+             */
+            contract_version: string;
+        };
+        /**
+         * AnchorRegionsResponse
+         * @description Results in the same order as the request anchors.
+         */
+        AnchorRegionsResponse: {
+            /**
+             * Contract Version
+             * @default 1.0
+             */
+            contract_version: string;
+            /** Results */
+            results: components["schemas"]["AnchorRegionResult"][];
+        };
         /**
          * AnchorResolution
          * @description Result for one anchor. Text and position are set only when the status is ``exact``.
@@ -1460,6 +1551,24 @@ export interface components {
             /** Tenant Id */
             tenant_id: string;
         };
+        /** PageInfo */
+        PageInfo: {
+            /** Has Geometry */
+            has_geometry: boolean;
+            /** Height Px */
+            height_px: number;
+            /** Page Index */
+            page_index: number;
+            /** Width Px */
+            width_px: number;
+        };
+        /** PageList */
+        PageList: {
+            /** Page Count */
+            page_count: number;
+            /** Pages */
+            pages: components["schemas"]["PageInfo"][];
+        };
         /**
          * PageRegion
          * @description Normalized [0,1] rectangle with top-left origin in the stored upright page view.
@@ -1475,6 +1584,33 @@ export interface components {
             y0: number;
             /** Y1 */
             y1: number;
+        };
+        /**
+         * PageView
+         * @description Geometry of the stored upright page view the regions refer to (PDF points).
+         */
+        PageView: {
+            /**
+             * Bbox Pt
+             * @description x0, y0, x1, y1 in PDF points
+             */
+            bbox_pt: [
+                number,
+                number,
+                number,
+                number
+            ];
+            /** Geometry Scheme */
+            geometry_scheme: string;
+            /** Height Pt */
+            height_pt: number;
+            /**
+             * Rotation
+             * @enum {integer}
+             */
+            rotation: 0 | 90 | 180 | 270;
+            /** Width Pt */
+            width_pt: number;
         };
         /** PipelineCreateRequest */
         PipelineCreateRequest: {
@@ -1760,6 +1896,12 @@ export interface components {
             /** Used By */
             used_by: string[];
         };
+        /**
+         * RegionReason
+         * @description Why a result is not an ``exact_region``: a resolve reason or a region reason.
+         * @enum {string}
+         */
+        RegionReason: "foreign_namespace" | "not_found" | "source_mismatch" | "unsupported_precision" | "block_not_found" | "range_out_of_bounds" | "quote_mismatch" | "prefix_mismatch" | "suffix_mismatch" | "page_mismatch" | "integrity_error" | "not_pdf" | "no_page_set" | "no_geometry" | "no_char_boxes" | "inexact_mapping" | "partial_boxes" | "overlaps_unselected";
         /**
          * ResolutionReason
          * @enum {string}
@@ -2600,6 +2742,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["VersionResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    anchor_regions_api_v1_projects__project_id__anchors_regions_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AnchorRegionsRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnchorRegionsResponse"];
                 };
             };
             /** @description Validation Error */
@@ -3936,6 +4113,103 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ViewDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_pages_api_v1_projects__project_id__views__view_id__pages_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                view_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PageList"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    enqueue_page_set_api_v1_projects__project_id__views__view_id__pages_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                view_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobAccepted"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_page_image_api_v1_projects__project_id__views__view_id__pages__page_index__image_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                view_id: string;
+                page_index: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/png": unknown;
                 };
             };
             /** @description Validation Error */
