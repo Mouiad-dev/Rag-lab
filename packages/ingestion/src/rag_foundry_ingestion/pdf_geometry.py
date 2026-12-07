@@ -112,7 +112,9 @@ def build_page_geometry(pdf: bytes, payload: ExtractionPayload, *, max_pages: in
         except Exception:
             raise ExtractionError("pdf_malformed", "the PDF cannot be opened") from None
         try:
-            kept = _pdf._read_page_texts(doc, ExtractionLimits(max_pages=max_pages))
+            # the view was extracted under its own limits; allow exactly the raw text length it was built from
+            max_chars = payload.source_map.o_len + len(_pdf._SEPARATOR) * len(payload.blocks)
+            kept = _pdf._read_page_texts(doc, ExtractionLimits(max_chars=max_chars, max_pages=max_pages))
             if len(kept) != len(payload.blocks) or payload.page_starts is None or len(kept) != len(payload.page_starts):
                 raise _mismatch()
             if [i for i, _ in kept] != [b.page_index for b in payload.blocks]:
