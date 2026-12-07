@@ -9,7 +9,6 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict, StrictBool
 from rag_foundry_jobs.ports import JobContext, JobError
 from rag_foundry_providers.budget import RunBudget
 from rag_foundry_providers.capabilities import Capability
@@ -18,16 +17,11 @@ from rag_foundry_providers.ledger import UsageLedger
 from rag_foundry_providers.pipeline import build_registry
 from rag_foundry_scout.config import ScoutConfig, ScoutConfigError, load_scout_config
 from rag_foundry_scout.fetchers import ArxivFetcher, FeedFetcher, GithubFetcher, GuardedClient
+from rag_foundry_scout.job import ScoutRunPayload
 from rag_foundry_scout.pipeline import run_scout
 from rag_foundry_scout.ports import Fetcher, ScoutStoreError
 from rag_foundry_storage.sql.scout_store import SqlScoutStore
 from rag_foundry_techniques.catalogue import Catalogue
-
-
-class ScoutRunPayload(BaseModel):
-    model_config = ConfigDict(extra="forbid", strict=True)
-
-    dry_run: StrictBool
 
 
 @dataclass(frozen=True)

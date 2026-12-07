@@ -32,6 +32,7 @@ from rag_foundry_providers.errors import AdapterDependencyError
 from rag_foundry_providers.messages import RerankResult
 from rag_foundry_providers.ports import EmbeddingModel, Reranker
 from rag_foundry_providers.sentence_transformers_rerank import SentenceTransformersCrossEncoder
+from rag_foundry_scout.job import SCOUT_JOB_TYPE, ScoutRunPayload
 from rag_foundry_scout.ports import ScoutStore
 from rag_foundry_techniques.catalogue import Catalogue, load_catalogue
 from rag_foundry_techniques.catalogue_path import resolve_catalogue_path
@@ -202,6 +203,9 @@ async def open_container(
             return snap.run
 
         def validate(job_type: str, payload: dict) -> None:
+            if job_type == SCOUT_JOB_TYPE:
+                validate_job_payload(ScoutRunPayload, payload)
+                return
             if job_type != EXTRACTION_JOB_TYPE:
                 raise JobError("job_type_unknown", retryable=False)
             validate_job_payload(ExtractionJobPayload, payload)

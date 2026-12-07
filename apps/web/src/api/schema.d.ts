@@ -584,6 +584,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{project_id}/scout/runs:run-now": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Run Scout Now */
+        post: operations["run_scout_now_api_v1_projects__project_id__scout_runs_run_now_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project_id}/settings/providers": {
         parameters: {
             query?: never;
@@ -1864,6 +1881,14 @@ export interface components {
              * @enum {string}
              */
             type: "run_failed";
+        };
+        /**
+         * RunNowRequest
+         * @description Only the dry/live mode is caller-controlled; caps, models and scope are never accepted.
+         */
+        RunNowRequest: {
+            /** Dry Run */
+            dry_run: boolean;
         };
         /** RunPins */
         RunPins: {
@@ -3781,6 +3806,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RunDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    run_scout_now_api_v1_projects__project_id__scout_runs_run_now_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RunNowRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobAccepted"];
                 };
             };
             /** @description Validation Error */

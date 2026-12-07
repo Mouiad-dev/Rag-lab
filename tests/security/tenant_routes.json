@@ -313,6 +313,13 @@
       "gap": null
     },
     {
+      "method": "POST",
+      "path": "/api/v1/projects/{project_id}/scout/runs:run-now",
+      "check": "write_body",
+      "evidence": [],
+      "gap": null
+    },
+    {
       "method": "GET",
       "path": "/api/v1/projects/{project_id}/scout/runs",
       "check": "generic_get",

@@ -3272,6 +3272,21 @@
         "title": "RunFailedEvent",
         "type": "object"
       },
+      "RunNowRequest": {
+        "additionalProperties": false,
+        "description": "Only the dry/live mode is caller-controlled; caps, models and scope are never accepted.",
+        "properties": {
+          "dry_run": {
+            "title": "Dry Run",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "dry_run"
+        ],
+        "title": "RunNowRequest",
+        "type": "object"
+      },
       "RunPins": {
         "additionalProperties": false,
         "properties": {
@@ -6911,6 +6926,55 @@
           }
         },
         "summary": "Get Scout Run"
+      }
+    },
+    "/api/v1/projects/{project_id}/scout/runs:run-now": {
+      "post": {
+        "operationId": "run_scout_now_api_v1_projects__project_id__scout_runs_run_now_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RunNowRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobAccepted"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Run Scout Now"
       }
     },
     "/api/v1/projects/{project_id}/settings/providers": {
