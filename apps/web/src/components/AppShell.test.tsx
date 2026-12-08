@@ -53,6 +53,7 @@ function renderApp(path = "/documents", me?: unknown) {
 }
 
 const LINKS = [
+  "Overview",
   "Documents",
   "Chunking",
   "Pipelines and indexes",
@@ -65,7 +66,7 @@ const LINKS = [
   "Settings",
 ];
 
-test("sidebar has headed groups and all 10 links", async () => {
+test("sidebar has headed groups and all 11 links", async () => {
   renderApp();
   const nav = await screen.findByRole("navigation", { name: en["nav.label"] });
   expect(within(nav).getAllByRole("heading", { level: 2 })).toHaveLength(9);
@@ -73,7 +74,7 @@ test("sidebar has headed groups and all 10 links", async () => {
   for (const name of LINKS) {
     expect(within(nav).getByRole("link", { name })).toBeInTheDocument();
   }
-  expect(within(nav).getAllByRole("link")).toHaveLength(10);
+  expect(within(nav).getAllByRole("link")).toHaveLength(11);
 });
 
 test("pipeline groups show their step range, Learn shows none", async () => {

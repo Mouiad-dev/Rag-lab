@@ -116,10 +116,10 @@ function job(status: string, error_code: string | null = null) {
   };
 }
 
-test("/ redirects to /documents", async () => {
+test("/ redirects to /flow", async () => {
   const { history } = setup("/", () => json(docsBody));
-  expect(await screen.findByRole("heading", { name: "Documents" })).toBeInTheDocument();
-  expect(history.location.pathname).toBe("/documents");
+  expect(await screen.findByRole("heading", { name: "Pipeline flow" })).toBeInTheDocument();
+  expect(history.location.pathname).toBe("/flow");
 });
 
 test("list renders two stubbed documents", async () => {
@@ -218,11 +218,11 @@ test("every nav section is a link, none disabled", async () => {
   setup("/documents", () => json(docsBody));
   const nav = await screen.findByRole("navigation", { name: "Sections" });
   const links = nav.querySelectorAll("a");
-  expect(links).toHaveLength(10);
-  expect(links[0]).toHaveAttribute("aria-current", "page");
+  expect(links).toHaveLength(11);
+  expect(links[1]).toHaveAttribute("aria-current", "page");
   expect(nav.querySelectorAll('[aria-disabled="true"]')).toHaveLength(0);
   await waitFor(() => {
-    expect(nav.querySelectorAll("a")).toHaveLength(10);
+    expect(nav.querySelectorAll("a")).toHaveLength(11);
   });
 });
 

@@ -1,3 +1,4 @@
+import { lazy, Suspense } from "react";
 import {
   Outlet,
   createRootRoute,
@@ -10,6 +11,7 @@ import { apiClient, type ApiClient } from "./api/client.ts";
 import AssistantPage from "./assistant/AssistantPage.tsx";
 import CataloguePage from "./catalogue/CataloguePage.tsx";
 import ChunkingPage from "./chunking/ChunkingPage.tsx";
+import { LoadingState } from "./components/states.tsx";
 import Shell from "./components/Shell.tsx";
 import DocumentsPage from "./documents/DocumentsPage.tsx";
 import ExperimentsPage from "./experiments/ExperimentsPage.tsx";
@@ -19,6 +21,9 @@ import PipelinesPage from "./pipelines/PipelinesPage.tsx";
 import RetrievalPage from "./retrieval/RetrievalPage.tsx";
 import SettingsPage from "./settings/SettingsPage.tsx";
 import TasksPage from "./tasks/TasksPage.tsx";
+
+// xyflow ships as its own chunk; only the overview page needs it.
+const FlowPage = lazy(() => import("./flow/FlowPage.tsx"));
 
 export interface AppRouterOptions {
   client?: ApiClient;
@@ -78,8 +83,17 @@ export function createAppRouter({
     getParentRoute: () => rootRoute,
     path: "/",
     beforeLoad: () => {
-      throw redirect({ to: "/documents" });
+      throw redirect({ to: "/flow" });
     },
+  });
+  const flowRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/flow",
+    component: () => (
+      <Suspense fallback={<LoadingState />}>
+        <FlowPage client={client} />
+      </Suspense>
+    ),
   });
   const documentsRoute = createRoute({
     getParentRoute: () => rootRoute,
@@ -207,6 +221,7 @@ export function createAppRouter({
   });
   const routeTree = rootRoute.addChildren([
     indexRoute,
+    flowRoute,
     documentsRoute,
     versionRoute,
     chunkingRoute,

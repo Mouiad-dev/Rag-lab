@@ -5,6 +5,7 @@ import {
   Database,
   FileText,
   FlaskConical,
+  LayoutDashboard,
   ListChecks,
   MessageSquare,
   Scissors,
@@ -47,6 +48,14 @@ export default function AppSidebar({ onNavigate }: { onNavigate?: () => void }) 
   const { t } = useTranslation();
   return (
     <nav aria-label={t("nav.label")} className="flex flex-col gap-4 p-3">
+      <Link
+        to="/flow"
+        onClick={onNavigate}
+        className="flex items-center gap-2 rounded-md px-2 py-1.5 text-sm font-medium text-foreground outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 aria-[current=page]:bg-accent"
+      >
+        <LayoutDashboard aria-hidden="true" className="size-4 shrink-0" />
+        {t("nav.overview")}
+      </Link>
       {GROUPS.map((group) => {
         const headingId = `nav-group-${group.id}`;
         return (
