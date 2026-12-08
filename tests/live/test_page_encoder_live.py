@@ -26,7 +26,7 @@ def test_local_page_encoder_fixture_pages(monkeypatch):
         pytest.skip("set RAG_VISUAL_MODEL_DIR")
     pages = render_pdf_pages(FIXTURE.read_bytes())
     assert len(pages) == 4
-    encoder = ColPaliPageEncoder(model_dir=model_dir)
+    encoder = ColPaliPageEncoder(model_dir=model_dir, base_dir=os.environ.get("RAG_VISUAL_BASE_DIR"))
     start = time.monotonic()
     result = asyncio.run(encoder.encode_pages([p.png for p in pages]))
     per_page = (time.monotonic() - start) / len(pages)  # includes the one-time model load

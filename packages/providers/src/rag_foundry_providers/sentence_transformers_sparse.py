@@ -1,7 +1,6 @@
 """Optional local learned sparse adapter. Query encoding is tokenizer/table lookup only."""
 
 import asyncio
-import os
 from collections.abc import Sequence
 from pathlib import Path
 from time import monotonic
@@ -18,7 +17,7 @@ class SentenceTransformersSparseEncoder(SparseEncoder):
     """Uses only approved local files; ``encode_query`` is tokenizer/table lookup with no model compute."""
 
     def __init__(self, model_dir: str | Path | None = None) -> None:
-        configured = model_dir or os.environ.get("RAG_SPARSE_MODEL_DIR")
+        configured = model_dir
         self._model_dir = Path(configured) if configured else None
         self._encoder = None
         self.profile = ModelProfile(

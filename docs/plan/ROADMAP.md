@@ -27,8 +27,8 @@ This extends the code-execution sandbox in [PROJECT_ARCH.md §12](../architectur
 | Step | Goal | Deliverable | Done when | Implementer |
 |---|---|---|---|---|
 | P2.1 | Provider ports and registry | `packages/providers`: chat, embedding, reranker ports; capability flags; registry; fake provider | Contract tests pass against the fake provider with no network | Sonnet |
-| P2.2 | Local default | LiteLLM-backed adapter wired to Ollama for chat and embeddings | Opt-in live test chats and embeds via local Ollama with no keys | Sonnet |
-| P2.3 | First paid provider | Anthropic profile through the same adapter, env-only keys, usage and cost ledger | Opt-in live test records tokens and cost; keys never appear in logs (test) | Sonnet |
+| P2.2 | Local default | Direct Ollama adapter (httpx, `[ollama]` extra) for chat and embeddings; LiteLLM dropped (ADR-0001 update 2026-11-02) | Opt-in live test chats and embeds via local Ollama with no keys | Sonnet |
+| P2.3 | First paid provider | Anthropic profile through a direct httpx Anthropic adapter, env-only keys, usage and cost ledger | Opt-in live test records tokens and cost; keys never appear in logs (test) | Sonnet |
 | P2.4 | Any provider, per pipeline | Provider config file + env; OpenAI-compatible endpoints (LM Studio, vLLM, Kimi/Moonshot); per-stage model selection; capability validation | Pipeline needing `tool_calling` is rejected for a model without it; two stages use different providers in one test | Sonnet |
 | P2.5 | Resilience and budgets | Adapter-boundary timeouts/retries, per-run budget caps, provider contract test suite | Budget overrun stops the run with a typed error; same contract suite passes for fake and (opt-in) live providers | Sonnet |
 
@@ -112,6 +112,19 @@ This extends the code-execution sandbox in [PROJECT_ARCH.md §12](../architectur
 | P10.3 | Documentation | User guide, provider guide, plugin authoring guide, technique lesson index | Docs link check passes; a contributor adds a sample plugin from the guide | Sonnet |
 | P10.4 | Release engineering | Versioning, CHANGELOG, release workflow, container images, SBOM, license applied per ADR-0004 | Tagged pre-release builds images reproducibly | Haiku |
 | P10.5 | Public v0.1.0 | Representative evaluation report, consumer compatibility gates, launch checklist | Held-out results and limitations published; v0.1.0 tagged | Sonnet |
+
+## Follow-up steps
+
+Extra steps added after a phase closed. They are not part of the 5 steps per phase; status lives in [PROGRESS.md](../PROGRESS.md).
+
+| Step | Scope | Status |
+|---|---|---|
+| P3.6 (follow-up) | Design fixes: adapter factories, runtime settings, prompt store (ADR-0014) | See PROGRESS |
+| P3.7 (follow-up) | Layering: engine lifecycle, DI, Unit of Work, session-bound repositories (ADR-0015) | See PROGRESS |
+| P8.6 (follow-up) | Phase 8 follow-up fixes: Scout off_topic, provider tool-call fields, Ollama tool calling (R36 local), SearXNG/Temporal/sandbox fixes, workspace ACL, live re-runs | See PROGRESS |
+| P9.2b (follow-up) | PDF page regions (deferred from P9.2): ADR-0031, character geometry, page sets (migration 0023), worker job, `anchors:regions` API, web page view | See PROGRESS |
+| P10.6 (follow-up) | Open-item fixes after Phase 10: run actor wiring (F3), stable Temporal schedule id, Scout cap survives a crash, Scout run-now endpoint, LICENSE in member wheels, migration 0022 unique job schedule | See PROGRESS |
+| P10.7 (follow-up) | Audit fixes 2026-12-08: worker sandbox wiring, settings-only config, ML import guard, docs drift | See PROGRESS |
 
 ## Milestone mapping (old → new)
 

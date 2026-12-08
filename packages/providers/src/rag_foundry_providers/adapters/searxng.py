@@ -1,6 +1,5 @@
 """SearXNG JSON web search adapter. Install with ``rag-foundry-providers[web_searxng]``."""
 
-import os
 from datetime import datetime
 from typing import Any
 
@@ -16,8 +15,6 @@ class SearxngWebSearch:
     provider_id = "searxng"
 
     def __init__(self, base_url: str | None = None, timeout_s: float = 10.0, transport: Any = None) -> None:
-        if base_url is None:
-            base_url = os.environ.get("RAG_SEARXNG_URL", "")
         if not base_url:
             raise MissingCredentialError("RAG_SEARXNG_URL")
         self._base_url = validate_base_url(base_url, "RAG_SEARXNG_URL")

@@ -11,6 +11,7 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
+from pydantic import SecretStr
 from rag_foundry_jobs.ports import JobContext, JobError
 from rag_foundry_providers.budget import RunBudget
 from rag_foundry_providers.capabilities import Capability
@@ -42,12 +43,15 @@ class ScoutJobRuntime:
     store: Any | None = None
     fetchers: Sequence[Fetcher] | None = None
     clock: Callable[[], datetime] = lambda: datetime.now(UTC)
+    github_token: SecretStr | None = None  # secret; never logged
 
 
 FEED_MIN_REQUEST_INTERVAL_SECONDS = 1.0
 
 
-def _make_fetchers(config: ScoutConfig, clock: Callable[[], datetime]) -> tuple[Fetcher, ...]:
+def _make_fetchers(
+    config: ScoutConfig, clock: Callable[[], datetime], github_token: SecretStr | None = None
+) -> tuple[Fetcher, ...]:
     hosts = tuple(config.allowed_outbound_domains)
 
     def client(interval: float) -> GuardedClient:
@@ -55,7 +59,11 @@ def _make_fetchers(config: ScoutConfig, clock: Callable[[], datetime]) -> tuple[
 
     return (
         ArxivFetcher(client(config.sources.arxiv.min_request_interval_seconds), config.sources.arxiv),
-        GithubFetcher(client(config.sources.github.min_request_interval_seconds), config.sources.github),
+        GithubFetcher(
+            client(config.sources.github.min_request_interval_seconds),
+            config.sources.github,
+            token=github_token,
+        ),
         FeedFetcher(client(FEED_MIN_REQUEST_INTERVAL_SECONDS), config.sources.feeds),
     )
 
@@ -138,7 +146,9 @@ class ScoutJobHandler:
 
         try:
             fetchers = (
-                tuple(runtime.fetchers) if runtime.fetchers is not None else _make_fetchers(config, runtime.clock)
+                tuple(runtime.fetchers)
+                if runtime.fetchers is not None
+                else _make_fetchers(config, runtime.clock, runtime.github_token)
             )
         except Exception:
             raise self._job_error("scout_store_failed", ctx, False) from None

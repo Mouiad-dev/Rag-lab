@@ -23,7 +23,7 @@ Start as one deployable API plus one worker. No microservices until a measured n
 ## Key decisions
 | Topic | Decision | Ref |
 |---|---|---|
-| Models | Own ports in `packages/providers`; LiteLLM-backed default adapter; native adapters allowed; capability flags; per-stage model profiles; secrets only from env | [ADR-0001](../decisions/ADR-0001-provider-agnostic-layer.md) |
+| Models | Own ports in `packages/providers`; direct httpx adapters (Ollama default, Anthropic, OpenAI-compatible); no LiteLLM (ADR-0001 update 2026-11-02); native adapters allowed; capability flags; per-stage model profiles; secrets only from env | [ADR-0001](../decisions/ADR-0001-provider-agnostic-layer.md) |
 | Techniques | Plugins keyed by catalogue ID, typed config, explicit `unavailable` errors, entry-point discovery for third parties | [ADR-0002](../decisions/ADR-0002-technique-plugin-system.md) |
 | Tech Scout | Weekly worker job, default Claude Opus 5.5, cost cap, dedup, cited report, `proposed` entries only; human approves | [ADR-0003](../decisions/ADR-0003-in-app-tech-scout.md) |
 | License | PolyForm Strict 1.0.0 (current, interim; source-available, use needs owner permission) | [ADR-0004](../decisions/ADR-0004-open-source-license.md) |

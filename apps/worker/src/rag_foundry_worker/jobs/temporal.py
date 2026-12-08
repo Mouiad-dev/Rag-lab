@@ -604,15 +604,10 @@ async def create_temporal_engine(
     """Factory that connects only when called, using the configured endpoint."""
     _require_temporal()
     if client is None:
-        endpoint = address
-        if endpoint is None:
-            import os
-
-            endpoint = os.environ.get("RAG_TEMPORAL_ADDRESS")
-        if not endpoint:
+        if not address:
             raise JobError("engine_unavailable", retryable=False)
         try:
-            client = await Client.connect(endpoint)
+            client = await Client.connect(address)
         except Exception:
             raise JobError("engine_unavailable", retryable=False) from None
     return TemporalJobEngine(

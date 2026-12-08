@@ -16,7 +16,7 @@ def test_r44_enriched_web_search_live():
     async def run():
         question = "What is the official website of the United Nations?"
         gate = WebGate(
-            SearxngWebSearch(),
+            SearxngWebSearch(os.environ.get("RAG_SEARXNG_URL") or None),
             WebFallbackPolicy(web_fallback=True, mode="enriched"),
         )
         decision, results = await gate.search(question)

@@ -20,6 +20,9 @@ from rag_foundry_jobs.extraction import EXTRACTION_JOB_TYPE
 from rag_foundry_jobs.page_sets import PAGE_SET_JOB_TYPE
 from rag_foundry_jobs.ports import JobError
 from rag_foundry_jobs.registry import JobRegistry
+from rag_foundry_sandbox import ContainerSandbox, CredentialBroker
+from rag_foundry_sandbox.errors import SandboxError
+from rag_foundry_sandbox.ports import Sandbox
 from rag_foundry_scout.config import ScoutConfig, load_scout_config
 from rag_foundry_storage.local_store import LocalObjectStore
 from rag_foundry_storage.sql.database import Database, open_database, run_db_main
@@ -57,8 +60,24 @@ def _touch(path: Path | None) -> None:
         path.touch()
 
 
+def _build_sandbox(settings: Settings) -> Sandbox | None:
+    if settings.sandbox_backend == "none":
+        return None
+    if settings.sandbox_image is None:  # Settings validation already rejects this
+        raise JobError("sandbox_not_configured", retryable=False)
+    try:
+        return ContainerSandbox(
+            settings.sandbox_image,
+            root=settings.sandbox_root,
+            broker=CredentialBroker(frozenset()),
+        )
+    except SandboxError:
+        raise JobError("sandbox_not_configured", retryable=False) from None
+
+
 async def _create_engine(settings: Settings, database: Database, registry: JobRegistry):
     guard = SqlScopeGuard(database)
+    sandbox = _build_sandbox(settings)
 
     def clock() -> datetime:
         return datetime.now(UTC)
@@ -71,7 +90,7 @@ async def _create_engine(settings: Settings, database: Database, registry: JobRe
             worker_id=str(uuid.uuid4()),
             poll_s=settings.worker_poll_seconds,
             clock=clock,
-            sandbox=None,
+            sandbox=sandbox,
         )
     from rag_foundry_worker.jobs.temporal import create_temporal_engine
 
@@ -80,7 +99,7 @@ async def _create_engine(settings: Settings, database: Database, registry: JobRe
         guard,
         clock,
         address=settings.temporal_address,
-        sandbox=None,
+        sandbox=sandbox,
     )
 
 
@@ -128,6 +147,7 @@ async def _serve(settings: Settings, heartbeat_file: Path | None) -> None:
                     providers_config_path=settings.providers_config_path,
                     catalogue=catalogue,
                     database=database,
+                    github_token=settings.github_token,
                 )
 
             registry.register("scout.run", ScoutJobHandler(scout_runtime))
@@ -187,6 +207,9 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     logging.basicConfig(level=settings.log_level, format="%(levelname)s %(name)s %(message)s")
     logger.info("worker started env=%s", settings.environment)
+    logger.info("worker sandbox backend=%s", settings.sandbox_backend)
+    if settings.sandbox_backend == "none":
+        logger.info("jobs that need a sandbox fail with sandbox_not_configured")
     _touch(args.heartbeat_file)
     if args.once:
         return 0
