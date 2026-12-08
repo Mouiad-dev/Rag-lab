@@ -9,7 +9,8 @@ export default defineConfig({
   plugins: [react(), tailwindcss()],
   resolve: { alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) } },
   server: {
-    // Only for the strategy-list test, which reads config/techniques.json from the repo root.
+    // Both read ../../config at the repo root: the strategy-list test (config/techniques.json)
+    // and src/flow/steps.ts (config/pipeline_stages.json).
     fs: { allow: [".", "../../config"] },
     proxy: {
       "/api": apiTarget,

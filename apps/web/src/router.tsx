@@ -194,6 +194,10 @@ export function createAppRouter({
   const catalogueRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: "/catalogue",
+    validateSearch: (search: Record<string, unknown>): { id?: string } => {
+      const id = parseId(search.id);
+      return id === undefined ? {} : { id };
+    },
     component: () => <CataloguePage client={client} />,
   });
   const scoutRoute = createRoute({

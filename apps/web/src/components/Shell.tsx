@@ -17,6 +17,7 @@ import {
 } from "@/components/ui/sheet";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { InspectorProvider } from "../inspector/InspectorContext.tsx";
 import { UiPrefsProvider } from "../prefs/UiPrefs.tsx";
 import AppSidebar from "./AppSidebar.tsx";
 import DirectionSync from "./DirectionSync.tsx";
@@ -31,7 +32,9 @@ export default function Shell(props: { client?: ApiClient; children?: ReactNode 
     <UiPrefsProvider>
       <DirectionSync>
         <TooltipProvider>
-          <ShellLayout {...props} />
+          <InspectorProvider client={props.client}>
+            <ShellLayout {...props} />
+          </InspectorProvider>
         </TooltipProvider>
       </DirectionSync>
     </UiPrefsProvider>
