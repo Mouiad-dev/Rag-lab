@@ -572,5 +572,17 @@
   "pdf.reason.partial_boxes": "Only some characters have boxes.",
   "pdf.reason.overlaps_unselected": "The region also covers text outside the span.",
   "pdf.reason.unknown": "Unknown reason.",
-  "pdf.regions_failed": "Could not load the page regions (regions_request_failed)."
+  "pdf.regions_failed": "Could not load the page regions (regions_request_failed).",
+  "state.loading": "Loading...",
+  "state.error": "Something went wrong",
+  "state.errorCode": "Error code: {{code}}",
+  "state.empty": "Nothing here yet",
+  "errorHint.network": "Start the API: `uv run rag-foundry-api`",
+  "errorHint.401": "Sign in with an API token",
+  "errorHint.403": "Your token does not allow this action. Use a token with the right scope.",
+  "errorHint.404": "This item was not found. It may have been removed or belongs to another project.",
+  "errorHint.409": "This conflicts with the current state. Reload and try again.",
+  "errorHint.422": "The request was not valid. Check the values you entered.",
+  "errorHint.429": "Too many requests. Wait a moment and try again.",
+  "errorHint.503": "The service is not available. Check that the API and its dependencies are running."
 }

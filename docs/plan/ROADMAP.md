@@ -101,6 +101,7 @@ This extends the code-execution sandbox in [PROJECT_ARCH.md §12](../architectur
 | P9.3 | Retrieval and settings | Retrieval playground, pipeline builder, provider/model settings (key status only, never values) | Incompatible pipeline shows validation error before run | Sonnet |
 | P9.4 | Assistant and tasks | Streaming chat with citations (SSE), task view with approvals and cancel | SSE replay after reconnect; citation click opens source | Sonnet |
 | P9.5 | Experiments, catalogue, Scout | Experiment dashboard, technique catalogue browser, Scout review/approve screen | Approving a proposal changes its status and records the reviewer | Sonnet |
+| P9.6 | UI redesign | Design system (Tailwind v4 + shadcn/ui, ADR-0032), pipeline-grouped shell, flow overview, step Inspector drawer, Beginner/Expert mode, light/dark theme, restyled pages | Every page uses the shell and inspector; inspector numbers come only from API data or read "not recorded"; Arabic RTL and keyboard tests pass | Sonnet |
 
 ## Phase 10: Release hardening (source-available, old M9)
 
