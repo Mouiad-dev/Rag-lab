@@ -1031,7 +1031,7 @@ Tests: `tests/repo/test_quickstart.py`, `tests/stack/test_compose_config.py`, `t
 
 ### How the link check works
 
-`scripts/check_links.py` (docstring lines 1-11): it reads tracked Markdown files, checks every relative `[text](target)` link (the file must exist, matched case-sensitively) and every `#anchor` against GitHub-style heading slugs of the target file. It skips external schemes and anything inside fenced code blocks or inline code. No network. Result on 2026-12-06: PASS, 563 files.
+`scripts/check_links.py` (docstring lines 1-11): it reads tracked Markdown files, checks every relative Markdown link (text in square brackets followed by a path in round brackets) (the file must exist, matched case-sensitively) and every `#anchor` against GitHub-style heading slugs of the target file. It skips external schemes and anything inside fenced code blocks or inline code. No network. Result on 2026-12-06: PASS, 563 files.
 
 ### Limits
 
