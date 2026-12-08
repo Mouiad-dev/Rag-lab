@@ -119,8 +119,12 @@ function job(status: string, error_code: string | null = null) {
 
 test("/ redirects to /flow", async () => {
   const { history } = setup("/", () => json(docsBody));
-  expect(await screen.findByRole("heading", { name: "Pipeline flow" })).toBeInTheDocument();
-  expect(history.location.pathname).toBe("/flow");
+  // The flow page (React Flow canvas) is lazy-loaded and slow under CPU load: check the
+  // redirect first, then allow a longer wait for the heading.
+  await waitFor(() => expect(history.location.pathname).toBe("/flow"));
+  expect(
+    await screen.findByRole("heading", { name: "Pipeline flow" }, { timeout: 10000 }),
+  ).toBeInTheDocument();
 });
 
 test("list renders two stubbed documents", async () => {

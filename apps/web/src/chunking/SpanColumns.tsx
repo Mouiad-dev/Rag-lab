@@ -1,8 +1,10 @@
 import { Fragment, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { InfoIcon } from "lucide-react";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
 import type { components } from "../api/schema";
 import { cpSlice, makeCpIndex } from "../text/codepoints.ts";
-import "./chunking.css";
 
 export type StrategyResult = components["schemas"]["StrategyResult"];
 type PreviewChunk = components["schemas"]["PreviewChunk"];
@@ -64,15 +66,21 @@ function Column({
   const detail = selected === null ? undefined : chunks[selected - 1];
 
   return (
-    <section className="span-column" aria-label={result.label}>
-      <h3>{t("chunking.column.title", { label: result.label, id: result.technique_id })}</h3>
+    <section
+      className="flex max-h-[36rem] min-w-72 flex-1 basis-80 flex-col gap-2 rounded-lg border p-3"
+      aria-label={result.label}
+    >
+      <h3 className="text-sm font-semibold break-words">
+        {t("chunking.column.title", { label: result.label, id: result.technique_id })}
+      </h3>
       {result.status !== "ok" ? (
-        <p role="status" className="span-status">
-          {t(`chunking.status.${result.status}`)}
-        </p>
+        <Alert role="status">
+          <InfoIcon aria-hidden="true" />
+          <AlertDescription>{t(`chunking.status.${result.status}`)}</AlertDescription>
+        </Alert>
       ) : (
         <>
-          <p className="span-summary">
+          <p className="text-xs text-muted-foreground">
             {t("chunking.summary", {
               count: chunks.length,
               mean: mean.toFixed(1),
@@ -80,24 +88,29 @@ function Column({
               overlap: result.overlap_chars,
             })}
           </p>
-          <div className="span-text" dir="auto">
+          <div
+            className="min-h-0 overflow-auto text-sm leading-8 break-words whitespace-pre-wrap"
+            dir="auto"
+          >
             {segments.map((seg) => {
               const overlap = seg.chunks.length > 1;
               const first = seg.chunks[0];
               const cls = overlap
-                ? "span-overlap"
+                ? "span-overlap bg-destructive/20 underline decoration-double decoration-destructive decoration-2"
                 : first === undefined
-                  ? "span-gap"
+                  ? "span-gap text-muted-foreground"
                   : first % 2 === 1
-                    ? "span-odd"
-                    : "span-even";
+                    ? "span-odd bg-primary/15 underline decoration-solid decoration-primary"
+                    : "span-even bg-muted-foreground/20 underline decoration-dashed decoration-muted-foreground";
               return (
                 <Fragment key={seg.start}>
                   {seg.starts.map((n) => (
-                    <button
+                    <Button
                       key={n}
                       type="button"
-                      className="span-marker"
+                      variant={selected === n ? "default" : "outline"}
+                      size="xs"
+                      className="span-marker me-0.5 h-5 px-1 align-baseline"
                       aria-label={t("chunking.chunk.details", { n })}
                       aria-pressed={selected === n}
                       onClick={() => {
@@ -105,7 +118,7 @@ function Column({
                       }}
                     >
                       {`[${String(n)}]`}
-                    </button>
+                    </Button>
                   ))}
                   <span
                     className={cls}
@@ -124,8 +137,11 @@ function Column({
             })}
           </div>
           {detail && selected !== null && (
-            <dl className="span-detail" aria-label={t("chunking.chunk.details", { n: selected })}>
-              <dt>{t("chunking.chunk.marker", { n: selected })}</dt>
+            <dl
+              className="grid gap-0.5 rounded-md bg-muted p-2 text-xs"
+              aria-label={t("chunking.chunk.details", { n: selected })}
+            >
+              <dt className="font-medium">{t("chunking.chunk.marker", { n: selected })}</dt>
               <dd>{t("chunking.detail.range", { start: detail.start, end: detail.end })}</dd>
               <dd>{t("chunking.detail.tokens", { n: detail.token_count })}</dd>
               <dd>
@@ -160,9 +176,13 @@ export default function SpanColumns({
   const index = useMemo(() => makeCpIndex(text), [text]);
   const length = index.length - 1;
   return (
-    <div>
-      <p className="span-legend">{t("chunking.legend")}</p>
-      <div className="span-grid" role="group" aria-label={t("chunking.results.label")}>
+    <div className="flex flex-col gap-2">
+      <p className="max-w-prose text-sm text-muted-foreground">{t("chunking.legend")}</p>
+      <div
+        className="flex flex-nowrap gap-3 overflow-x-auto pb-2 sm:flex-wrap sm:overflow-visible"
+        role="group"
+        aria-label={t("chunking.results.label")}
+      >
         {results.map((result, i) => (
           <Column
             key={`${String(i)}-${result.technique_id}`}

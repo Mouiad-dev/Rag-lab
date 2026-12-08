@@ -144,7 +144,7 @@ test("null cost reads not recorded", async () => {
 test("latency label names its source", async () => {
   renderPage({ latency: { ms: 1234, source: "browser_round_trip" } });
   const d = await drawer();
-  expect(d.getByText("1,234 ms (browser round trip)")).toBeInTheDocument();
+  expect(d.getByText("1,234 ms (measured in the browser)")).toBeInTheDocument();
 });
 
 const LOCAL_MODEL = {
