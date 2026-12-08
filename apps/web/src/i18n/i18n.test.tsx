@@ -30,13 +30,13 @@ test("starts in English, left-to-right", async () => {
   renderApp();
   expect(document.documentElement.lang).toBe("en");
   expect(document.documentElement.dir).toBe("ltr");
-  expect(await screen.findByRole("heading", { level: 1 })).toHaveTextContent(en["app.title"]);
+  expect(await screen.findByText(en["app.title"])).toBeInTheDocument();
 });
 
 test("switching to Arabic sets rtl and the Arabic title", async () => {
   renderApp();
   fireEvent.click(await screen.findByRole("button", { name: new RegExp(`^${en["lang.switch"]}`) }));
-  expect(await screen.findByRole("heading", { name: ar["app.title"] })).toBeInTheDocument();
+  expect(await screen.findByText(ar["app.title"])).toBeInTheDocument();
   expect(document.documentElement.lang).toBe("ar");
   expect(document.documentElement.dir).toBe("rtl");
   expect(window.localStorage.getItem("ragf.lang")).toBe("ar");
@@ -46,7 +46,7 @@ test("switching back to English restores ltr", async () => {
   renderApp();
   fireEvent.click(await screen.findByRole("button", { name: new RegExp(`^${en["lang.switch"]}`) }));
   fireEvent.click(await screen.findByRole("button", { name: new RegExp(`^${ar["lang.switch"]}`) }));
-  expect(await screen.findByRole("heading", { name: en["app.title"] })).toBeInTheDocument();
+  expect(await screen.findByText(en["app.title"])).toBeInTheDocument();
   expect(document.documentElement.lang).toBe("en");
   expect(document.documentElement.dir).toBe("ltr");
 });

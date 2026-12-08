@@ -368,7 +368,7 @@ export default function PipelinesPage({
 
   return (
     <section>
-      <h2>{t("pipelines.title")}</h2>
+      <h1>{t("pipelines.title")}</h1>
       <p>{t("pipelines.intro")}</p>
       <h3>{t("pipelines.list.title")}</h3>
       {list.isError && <p role="alert">{t("pipelines.error.load")}</p>}

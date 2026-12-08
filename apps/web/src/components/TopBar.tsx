@@ -32,7 +32,7 @@ export default function TopBar({
     <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b bg-background px-4 py-2">
       <div className="flex items-center gap-3">
         {menu}
-        <h1 className="text-xl font-semibold">{t("app.title")}</h1>
+        <span className="text-xl font-semibold">{t("app.title")}</span>
         <span className="text-xs text-muted-foreground">
           {t("shell.project")}: <code dir="ltr">{PROJECT_ID}</code>
         </span>

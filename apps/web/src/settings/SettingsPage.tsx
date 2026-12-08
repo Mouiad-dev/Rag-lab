@@ -82,7 +82,7 @@ export default function SettingsPage({ client }: { client: ApiClient }) {
   const file = data?.providers_file;
   return (
     <section>
-      <h2>{t("settings.title")}</h2>
+      <h1>{t("settings.title")}</h1>
       <p>{t("settings.keys.note")}</p>
       {query.isPending && <p role="status">{t("settings.loading")}</p>}
       {query.isError && <p role="alert">{t("error.load")}</p>}

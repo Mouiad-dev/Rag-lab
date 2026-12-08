@@ -174,7 +174,7 @@ export default function ChunkingPage({
 
   return (
     <section>
-      <h2>{t("chunking.title")}</h2>
+      <h1>{t("chunking.title")}</h1>
       <p>{t("chunking.intro")}</p>
       <form
         className="chunk-form"

@@ -1,6 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { ErrorState, LoadingState } from "@/components/states";
 import type { ApiClient } from "../api/client.ts";
 import type { components } from "../api/schema";
 import { PROJECT_ID } from "../config.ts";
@@ -275,85 +280,126 @@ export default function SourceInspector({ client, viewId, initialTarget }: Props
     }
   }, [effective, target]);
   return (
-    <div>
-      <h4>{t("inspector.title")}</h4>
-      {view.isPending && <p role="status">{t("inspector.loading")}</p>}
-      {view.error instanceof ViewTooLargeError && <p role="alert">{t("inspector.too_large")}</p>}
-      {view.isError && !(view.error instanceof ViewTooLargeError) && (
-        <p role="alert">{t("error.load")}</p>
-      )}
-      {target && !target.ok && <p role="alert">{t("inspector.reason.range_out_of_bounds")}</p>}
-      {data && (
-        <div aria-label={t("inspector.blocks.label")} role="group">
-          {data.blocks.map((b) => {
-            const chars = points.slice(b.start, b.end);
-            const h = effective?.blockId === b.block_id ? effective : null;
-            const outlined = target?.ok === true && !effective && target.blockId === b.block_id;
-            return (
-              <p
-                key={b.block_id}
-                dir="auto"
-                ref={outlined ? outlineRef : undefined}
-                data-outlined={outlined ? "true" : undefined}
-                style={{
-                  whiteSpace: "pre-wrap",
-                  ...(outlined ? { outline: "2px solid currentColor" } : {}),
-                }}
-              >
-                {h ? (
-                  <>
-                    {chars.slice(0, h.start).join("")}
-                    <mark ref={markRef}>{chars.slice(h.start, h.end).join("")}</mark>
-                    {chars.slice(h.end).join("")}
-                  </>
-                ) : (
-                  chars.join("")
-                )}
-              </p>
-            );
-          })}
-        </div>
-      )}
-      <label htmlFor="anchor-json">{t("inspector.anchor.label")}</label>
-      <textarea
-        id="anchor-json"
-        dir="ltr"
-        rows={6}
-        value={raw}
-        onChange={(e) => {
-          setRaw(e.target.value);
-        }}
-      />
-      <button type="button" disabled={resolve.isPending} onClick={submit}>
-        {t("inspector.anchor.submit")}
-      </button>
-      {(invalid || resolve.error instanceof InvalidAnchorError) && (
-        <p role="alert">{t("inspector.anchor.invalid")}</p>
-      )}
-      {resolve.isError && !(resolve.error instanceof InvalidAnchorError) && (
-        <p role="alert">{t("inspector.anchor.failed")}</p>
-      )}
-      {regionsFailed && <p role="alert">{t("pdf.regions_failed")}</p>}
-      {regionResult !== null && (
-        <PdfPagePanel
-          key={`${viewId}|${regionResult.anchor_id}|${String(regionResult.page_index)}`}
-          client={client}
-          viewId={viewId}
-          result={regionResult}
+    <Card>
+      <CardHeader>
+        <CardTitle>{t("inspector.title")}</CardTitle>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-3">
+        {view.isPending && <LoadingState label={t("inspector.loading")} />}
+        {view.error instanceof ViewTooLargeError && (
+          <Alert variant="destructive">
+            <AlertTitle>{t("inspector.too_large")}</AlertTitle>
+            <AlertDescription>{t("inspector.too_large.next")}</AlertDescription>
+          </Alert>
+        )}
+        {view.isError && !(view.error instanceof ViewTooLargeError) && (
+          <ErrorState title={t("error.load")} code="view_request_failed" />
+        )}
+        {target && !target.ok && (
+          <Alert>
+            <AlertTitle>{t("inspector.reason.range_out_of_bounds")}</AlertTitle>
+            <AlertDescription>{t("inspector.deeplink.next")}</AlertDescription>
+          </Alert>
+        )}
+        {data && (
+          <div
+            aria-label={t("inspector.blocks.label")}
+            role="group"
+            className="flex flex-col gap-2 rounded-lg border p-3 text-sm"
+          >
+            {data.blocks.map((b) => {
+              const chars = points.slice(b.start, b.end);
+              const h = effective?.blockId === b.block_id ? effective : null;
+              const outlined = target?.ok === true && !effective && target.blockId === b.block_id;
+              return (
+                <p
+                  key={b.block_id}
+                  dir="auto"
+                  ref={outlined ? outlineRef : undefined}
+                  data-outlined={outlined ? "true" : undefined}
+                  className={`whitespace-pre-wrap${outlined ? " outline-2 outline-ring" : ""}`}
+                >
+                  {h ? (
+                    <>
+                      {chars.slice(0, h.start).join("")}
+                      <mark
+                        ref={markRef}
+                        className="rounded-sm bg-accent px-0.5 text-accent-foreground"
+                      >
+                        {chars.slice(h.start, h.end).join("")}
+                      </mark>
+                      {chars.slice(h.end).join("")}
+                    </>
+                  ) : (
+                    chars.join("")
+                  )}
+                </p>
+              );
+            })}
+          </div>
+        )}
+        <label htmlFor="anchor-json" className="text-sm font-medium">
+          {t("inspector.anchor.label")}
+        </label>
+        <textarea
+          id="anchor-json"
+          dir="ltr"
+          rows={6}
+          className="w-full rounded-lg border bg-background p-2 font-mono text-sm"
+          value={raw}
+          onChange={(e) => {
+            setRaw(e.target.value);
+          }}
         />
-      )}
-      {results.length > 0 && (
-        <ul aria-label={t("inspector.results.label")} aria-live="polite">
-          {results.map((r, i) => (
-            <li key={`${r.status}-${String(i)}`}>
-              {t(`inspector.status.${r.status}`)}
-              {r.reason &&
-                `: ${t(KNOWN_REASONS.has(r.reason) ? `inspector.reason.${r.reason}` : "inspector.reason.unknown")}`}
-              {highlight?.index === i && ` (${t("inspector.highlighted")})`}
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
+        <div>
+          <Button type="button" disabled={resolve.isPending} onClick={submit}>
+            {t("inspector.anchor.submit")}
+          </Button>
+        </div>
+        {(invalid || resolve.error instanceof InvalidAnchorError) && (
+          <Alert variant="destructive">{t("inspector.anchor.invalid")}</Alert>
+        )}
+        {resolve.isError && !(resolve.error instanceof InvalidAnchorError) && (
+          <Alert variant="destructive">{t("inspector.anchor.failed")}</Alert>
+        )}
+        {regionsFailed && <Alert variant="destructive">{t("pdf.regions_failed")}</Alert>}
+        {regionResult !== null && (
+          <PdfPagePanel
+            key={`${viewId}|${regionResult.anchor_id}|${String(regionResult.page_index)}`}
+            client={client}
+            viewId={viewId}
+            result={regionResult}
+          />
+        )}
+        {results.length > 0 && (
+          <ul
+            aria-label={t("inspector.results.label")}
+            aria-live="polite"
+            className="flex flex-col gap-1"
+          >
+            {results.map((r, i) => (
+              <li
+                key={`${r.status}-${String(i)}`}
+                className="flex flex-wrap items-center gap-2 text-sm"
+              >
+                <Badge variant={r.status === "exact" ? "default" : "secondary"}>
+                  {t(`inspector.status.${r.status}`)}
+                  {highlight?.index === i && ` (${t("inspector.highlighted")})`}
+                </Badge>
+                {r.reason && (
+                  <span>
+                    {t(
+                      KNOWN_REASONS.has(r.reason)
+                        ? `inspector.reason.${r.reason}`
+                        : "inspector.reason.unknown",
+                    )}
+                  </span>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+      </CardContent>
+    </Card>
   );
 }

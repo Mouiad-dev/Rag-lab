@@ -499,7 +499,7 @@ export default function TasksPage({ client }: { client: ApiClient }) {
   const { t } = useTranslation();
   return (
     <section>
-      <h2>{t("tasks.title")}</h2>
+      <h1>{t("tasks.title")}</h1>
       <JobsSection client={client} />
       <ApprovalsSection client={client} />
     </section>

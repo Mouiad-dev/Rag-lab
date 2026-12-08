@@ -42,6 +42,7 @@ function setup(path: string, handler: Handler) {
     if (url.pathname === "/health") {
       return Promise.resolve(json({ status: "ok", version: "1.0.0" }));
     }
+    if (url.pathname.includes("/catalogue/")) return Promise.resolve(json({ entries: [] }));
     return Promise.resolve(handler(req));
   };
   const client = createApiClient({ baseUrl: "http://localhost", fetch: stub });

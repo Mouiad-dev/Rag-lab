@@ -215,7 +215,7 @@ export default function AssistantPage({ client }: { client: ApiClient }) {
 
   return (
     <section>
-      <h2>{t("assistant.title")}</h2>
+      <h1>{t("assistant.title")}</h1>
       <p>{t("assistant.intro")}</p>
       <label>
         {t("assistant.index.label")}

@@ -159,7 +159,7 @@ export default function RetrievalPage({
 
   return (
     <section>
-      <h2>{t("retrieval.title")}</h2>
+      <h1>{t("retrieval.title")}</h1>
       <p>{t("retrieval.intro")}</p>
       <label>
         {t("retrieval.pipeline.label")}
