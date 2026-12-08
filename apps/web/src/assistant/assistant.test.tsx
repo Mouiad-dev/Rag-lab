@@ -376,8 +376,8 @@ test("untrusted text renders as text and an uncited marker stays plain", async (
   expect(item).toHaveTextContent(IMG);
   expect(item).toHaveTextContent("Rank 1 | Score 0.5000 | used");
   expect(container.querySelectorAll("a")).toHaveLength(
-    // nav links plus the single cited marker
-    container.querySelectorAll("nav a").length + 1,
+    // nav links, the skip link, and the single cited marker
+    container.querySelectorAll("nav a").length + 2,
   );
 });
 

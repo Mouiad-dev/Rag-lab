@@ -1,27 +1,54 @@
-import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { onAuthEvent } from "../api/authEvents.ts";
 import { apiClient, type ApiClient } from "../api/client.ts";
 import { clearToken, getToken, subscribe } from "../api/token.ts";
 import { PROJECT_ID } from "../config.ts";
-import ApiStatus from "./ApiStatus.tsx";
-import LanguageSwitch from "./LanguageSwitch.tsx";
-import PlannedNav from "./PlannedNav.tsx";
+import { Menu } from "lucide-react";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetTitle,
+  SheetTrigger,
+} from "@/components/ui/sheet";
+import { Toaster } from "@/components/ui/sonner";
+import { TooltipProvider } from "@/components/ui/tooltip";
+import { UiPrefsProvider } from "../prefs/UiPrefs.tsx";
+import AppSidebar from "./AppSidebar.tsx";
+import DirectionSync from "./DirectionSync.tsx";
 import SignInDialog from "./SignInDialog.tsx";
+import TopBar from "./TopBar.tsx";
 import { useMe } from "./useMe.ts";
-import "./Shell.css";
 
 type Notice = { kind: "not-configured" } | { kind: "rate-limited"; seconds: number | null };
 
-export default function Shell({
+export default function Shell(props: { client?: ApiClient; children?: ReactNode }) {
+  return (
+    <UiPrefsProvider>
+      <DirectionSync>
+        <TooltipProvider>
+          <ShellLayout {...props} />
+        </TooltipProvider>
+      </DirectionSync>
+    </UiPrefsProvider>
+  );
+}
+
+function ShellLayout({
   client = apiClient,
   children,
 }: {
   client?: ApiClient;
   children?: ReactNode;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const dir = i18n.dir(i18n.resolvedLanguage);
+  const mainRef = useRef<HTMLElement>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
   const queryClient = useQueryClient();
   const hasToken = useSyncExternalStore(subscribe, () => getToken() !== null);
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -74,52 +101,81 @@ export default function Shell({
   }
 
   let body: ReactNode;
-  if (mismatch) body = <p role="alert">{t("auth.project_mismatch")}</p>;
-  else body = children ?? <p>{t("shell.main.empty")}</p>;
+  if (mismatch) {
+    body = (
+      <Alert variant="destructive">
+        <AlertDescription>{t("auth.project_mismatch")}</AlertDescription>
+      </Alert>
+    );
+  } else body = children ?? <p>{t("shell.main.empty")}</p>;
 
   return (
-    <div className="shell">
-      <header className="shell-header">
-        <h1>{t("app.title")}</h1>
-        <div className="shell-header-actions">
-          <ApiStatus client={client} />
-          {hasToken ? (
-            <button
-              type="button"
-              onClick={() => {
-                clearToken();
-                queryClient.clear();
-              }}
+    <div className="min-h-screen bg-background text-foreground">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:absolute focus:start-2 focus:top-2 focus:z-100 focus:rounded-md focus:bg-primary focus:px-3 focus:py-2 focus:text-primary-foreground"
+        onClick={(e) => {
+          e.preventDefault();
+          mainRef.current?.focus();
+        }}
+      >
+        {t("shell.skip")}
+      </a>
+      <TopBar
+        client={client}
+        hasToken={hasToken}
+        devMode={meData?.mode === "dev"}
+        onSignIn={() => {
+          setDialogOpen(true);
+        }}
+        onSignOut={() => {
+          clearToken();
+          queryClient.clear();
+        }}
+        menu={
+          <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
+            <SheetTrigger asChild>
+              <Button
+                type="button"
+                variant="outline"
+                size="icon"
+                className="md:hidden"
+                aria-label={t("shell.menu")}
+              >
+                <Menu aria-hidden="true" />
+              </Button>
+            </SheetTrigger>
+            <SheetContent
+              side={dir === "rtl" ? "right" : "left"}
+              className="overflow-y-auto motion-reduce:animate-none! motion-reduce:transition-none!"
             >
-              {t("auth.signout")}
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={() => {
-                setDialogOpen(true);
-              }}
-            >
-              {t("auth.signin.open")}
-            </button>
-          )}
-          <LanguageSwitch />
-        </div>
-      </header>
-      <PlannedNav />
-      <main className="shell-main" tabIndex={-1}>
-        {meData?.mode === "dev" && (
-          <div role="status" className="auth-dev-banner">
-            {t("auth.dev_banner")}
+              <SheetTitle className="px-4 pt-4">{t("shell.menu")}</SheetTitle>
+              <SheetDescription className="sr-only">{t("nav.label")}</SheetDescription>
+              <AppSidebar
+                onNavigate={() => {
+                  setMenuOpen(false);
+                }}
+              />
+            </SheetContent>
+          </Sheet>
+        }
+      />
+      <div className="grid md:grid-cols-[16rem_minmax(0,1fr)]">
+        <aside className="hidden border-e md:block">
+          <AppSidebar />
+        </aside>
+        <main id="main-content" ref={mainRef} tabIndex={-1} className="min-w-0 p-4 outline-none">
+          <div className="flex flex-col gap-4">
+            {meData?.mode === "dev" && <Alert role="status">{t("auth.dev_banner")}</Alert>}
+            {noticeText !== null && (
+              <Alert variant="destructive">
+                <AlertDescription>{noticeText}</AlertDescription>
+              </Alert>
+            )}
+            {body}
           </div>
-        )}
-        {noticeText !== null && (
-          <p role="alert" className="auth-notice">
-            {noticeText}
-          </p>
-        )}
-        {body}
-      </main>
+        </main>
+      </div>
       {dialogOpen && (
         <SignInDialog
           invalid={invalid}
@@ -131,6 +187,7 @@ export default function Shell({
           }}
         />
       )}
+      <Toaster dir={dir} />
     </div>
   );
 }

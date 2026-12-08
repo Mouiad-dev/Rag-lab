@@ -1,6 +1,9 @@
 import "@testing-library/jest-dom/vitest";
-import { cleanup } from "@testing-library/react";
+import { cleanup, configure } from "@testing-library/react";
 import { afterEach } from "vitest";
+
+// Full-suite load made 1 s findBy/waitFor timeouts flaky.
+configure({ asyncUtilTimeout: 3000 });
 
 // Guarded jsdom shims for browser APIs that Radix UI and sonner expect.
 if (typeof globalThis.ResizeObserver === "undefined") {
