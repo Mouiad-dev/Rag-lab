@@ -231,7 +231,11 @@ function DrawerSections({
         ) : (
           <>
             <p className="text-muted-foreground">
-              {used ? t("inspector.techniques.used") : t("inspector.techniques.available")}
+              {used
+                ? facts.techniquesSource === "config"
+                  ? t("inspector.techniques.config")
+                  : t("inspector.techniques.used")
+                : t("inspector.techniques.available")}
             </p>
             <ul className="flex flex-wrap gap-1.5">
               {techniqueIds.map((id) => {

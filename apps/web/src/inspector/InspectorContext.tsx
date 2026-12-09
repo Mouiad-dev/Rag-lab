@@ -18,6 +18,8 @@ export interface InspectorModelUse {
 
 export interface InspectorFacts {
   techniques?: { id: string; version?: string; fidelity?: string }[];
+  /** Where `techniques` come from: a finished run (default) or the current unsaved/saved config. */
+  techniquesSource?: "run" | "config";
   settings?: Record<string, unknown>;
   modelUse?: "none" | "unknown" | InspectorModelUse[];
   usage?: {

@@ -35,7 +35,7 @@ function body(status = "loaded", extra: Record<string, unknown> = {}) {
         capabilities: caps,
         origin: "http://localhost:11434",
         key_status: "not_required",
-        used_by: [],
+        used_by: [] as string[],
         ...extra,
       },
     ],
@@ -80,9 +80,12 @@ function body(status = "loaded", extra: Record<string, unknown> = {}) {
 function setup(handler: () => Response) {
   const stub: typeof globalThis.fetch = (input, init) => {
     const req = input instanceof Request ? input : new Request(input, init);
-    if (new URL(req.url).pathname === "/health") {
+    const path = new URL(req.url).pathname;
+    if (path === "/health") {
       return Promise.resolve(json({ status: "ok", version: "1.0.0" }));
     }
+    // The inspector drawer also asks for catalogue names; this page does not depend on them.
+    if (path.endsWith("/catalogue/techniques")) return Promise.resolve(json({ entries: [] }));
     return Promise.resolve(handler());
   };
   const client = createApiClient({ baseUrl: "http://localhost", fetch: stub });
@@ -95,6 +98,7 @@ function setup(handler: () => Response) {
 }
 
 test("renders models and endpoints with all three key statuses", async () => {
+  window.localStorage.setItem("ragf.mode", "expert");
   setup(() => json(body()));
   const models = await screen.findByRole("table", { name: en["settings.models.caption"] });
   expect(within(models).getByText("chat-local")).toBeInTheDocument();
@@ -155,4 +159,61 @@ test("Arabic flips dir and shows Arabic labels", async () => {
   expect(await screen.findByRole("heading", { name: ar["settings.title"] })).toBeInTheDocument();
   expect(screen.getByText(ar["settings.scope.api_process"])).toBeInTheDocument();
   expect(screen.getByText(ar["settings.key.missing"])).toBeInTheDocument();
+});
+
+function remoteBody() {
+  const b = body();
+  b.api_models.push({
+    id: "chat-remote",
+    kind: "chat",
+    provider: "cloud",
+    model: "big-9",
+    local: false,
+    capabilities: { ...caps, local: false },
+    origin: "https://example.test",
+    key_status: "not_required",
+    used_by: ["runs"],
+  });
+  return b;
+}
+
+test("model rows show the local and remote badges from the local flag", async () => {
+  setup(() => json(remoteBody()));
+  const models = await screen.findByRole("table", { name: en["settings.models.caption"] });
+  const local = within(models).getByText("chat-local").closest("tr");
+  const remote = within(models).getByText("chat-remote").closest("tr");
+  expect(local).not.toBeNull();
+  expect(remote).not.toBeNull();
+  expect(within(local as HTMLElement).getByText("Local, no API cost")).toBeInTheDocument();
+  expect(
+    within(local as HTMLElement).queryByText("Remote provider, may cost money"),
+  ).not.toBeInTheDocument();
+  expect(
+    within(remote as HTMLElement).getByText("Remote provider, may cost money"),
+  ).toBeInTheDocument();
+  expect(within(remote as HTMLElement).getByText(en["settings.usedBy.runs"])).toBeInTheDocument();
+});
+
+test("a missing key is shown as text with the next step, never a value", async () => {
+  setup(() => json(body("loaded", { api_key: "sk-SENTINEL" })));
+  const endpoints = await screen.findByRole("table", { name: en["settings.endpoints.caption"] });
+  expect(within(endpoints).getByText(en["settings.key.missing"])).toBeInTheDocument();
+  expect(within(endpoints).getByText(en["settings.key.missing.next"])).toBeInTheDocument();
+  expect(document.body.textContent).not.toContain("sk-SENTINEL");
+});
+
+test("the key variable name is expert only", async () => {
+  setup(() => json(body()));
+  const endpoints = await screen.findByRole("table", { name: en["settings.endpoints.caption"] });
+  expect(within(endpoints).queryByText("EP_A_KEY")).not.toBeInTheDocument();
+  expect(
+    within(endpoints).queryByRole("columnheader", { name: en["settings.col.api_key_env"] }),
+  ).not.toBeInTheDocument();
+});
+
+test("an unset providers file names the variable to set", async () => {
+  setup(() => json(body("unset")));
+  expect(await screen.findByText(en["settings.file.status.unset"])).toBeInTheDocument();
+  expect(screen.getByText("RAG_FOUNDRY_PROVIDERS_CONFIG_PATH")).toBeInTheDocument();
+  expect(screen.queryByRole("table", { name: en["settings.endpoints.caption"] })).toBeNull();
 });

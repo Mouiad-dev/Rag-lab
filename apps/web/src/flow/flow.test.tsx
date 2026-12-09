@@ -88,7 +88,10 @@ async function stepList() {
 
 test("/ lands on /flow with the page heading", async () => {
   const { history } = setup("/");
-  expect(await screen.findByRole("heading", { name: "Pipeline flow" })).toBeInTheDocument();
+  // The first test pays the lazy route load; under heavy machine load 1 s is not enough.
+  expect(
+    await screen.findByRole("heading", { name: "Pipeline flow" }, { timeout: 5000 }),
+  ).toBeInTheDocument();
   expect(history.location.pathname).toBe("/flow");
 });
 

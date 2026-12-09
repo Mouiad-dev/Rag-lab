@@ -21,7 +21,6 @@ import {
   type RetrievalPipelineSpec,
 } from "../pipelines/techniques.ts";
 import HitList from "./HitList.tsx";
-import "../pipelines/pipelines.css";
 
 type Preview = components["schemas"]["RetrievalPreviewResponse"];
 
