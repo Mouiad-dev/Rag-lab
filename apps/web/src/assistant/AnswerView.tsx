@@ -1,6 +1,12 @@
 import type { ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
+import { AlertCircleIcon, ChevronDownIcon, InfoIcon, WifiOffIcon } from "lucide-react";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { sourceLink } from "../documents/sourceLink.ts";
 import {
   ABSTENTION_REASONS,
@@ -37,7 +43,7 @@ export function renderAnswer(response: RunResponse): ReactNode[] {
           to={target.to}
           params={target.params}
           search={target.search}
-          className="citation-link"
+          className="font-medium text-primary underline underline-offset-4"
         >
           {`[${marker}]`}
         </Link>,
@@ -55,31 +61,92 @@ function EvidencePanel({ evidence }: { evidence: Evidence[] }) {
   const { t } = useTranslation();
   if (evidence.length === 0) return null;
   return (
-    <section aria-label={t("assistant.evidence.title")}>
-      <h3>{t("assistant.evidence.title")}</h3>
-      <ol>
-        {evidence.map((e) => (
-          <li key={e.marker} data-testid="evidence-item">
-            <p>
-              {t("assistant.evidence.rank", { rank: e.rank })} |{" "}
-              {t("assistant.evidence.score", { score: e.score.toFixed(4) })} |{" "}
-              {e.used ? t("assistant.evidence.used") : t("assistant.evidence.unused")}
-            </p>
-            {e.anchors.map((a) =>
-              a.exact ? (
-                <p key={a.anchor_id} dir="auto">
-                  <q>{a.exact}</q>
+    <Collapsible defaultOpen className="rounded-lg border">
+      <CollapsibleTrigger asChild>
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          className="group/evidence w-full justify-between"
+        >
+          <span>{t("assistant.evidence.toggle", { count: evidence.length })}</span>
+          <ChevronDownIcon
+            aria-hidden="true"
+            className="group-data-[state=open]/evidence:rotate-180"
+          />
+        </Button>
+      </CollapsibleTrigger>
+      <CollapsibleContent>
+        <section aria-label={t("assistant.evidence.title")} className="px-3 pb-3">
+          <ol className="flex flex-col gap-2">
+            {evidence.map((e) => (
+              <li
+                key={e.marker}
+                data-testid="evidence-item"
+                className="flex flex-col gap-1 rounded-md bg-muted/50 p-2 text-sm"
+              >
+                <p className="text-xs text-muted-foreground">
+                  {t("assistant.evidence.rank", { rank: e.rank })} |{" "}
+                  {t("assistant.evidence.score", { score: e.score.toFixed(4) })} |{" "}
+                  {e.used ? t("assistant.evidence.used") : t("assistant.evidence.unused")}
                 </p>
-              ) : null,
-            )}
-          </li>
-        ))}
-      </ol>
-    </section>
+                {e.anchors.map((a) =>
+                  a.exact ? (
+                    <p key={a.anchor_id} dir="auto" className="break-words">
+                      <q>{a.exact}</q>
+                    </p>
+                  ) : null,
+                )}
+              </li>
+            ))}
+          </ol>
+        </section>
+      </CollapsibleContent>
+    </Collapsible>
   );
 }
 
-export default function AnswerView({ run }: { run: RunView }) {
+function CitationChips({ response }: { response: RunResponse }) {
+  const { t } = useTranslation();
+  if (response.citations.length === 0) return null;
+  return (
+    <ul aria-label={t("assistant.citations.title")} className="flex flex-wrap gap-2">
+      {response.citations.map((c) => {
+        const anchor = c.anchors[0];
+        if (anchor === undefined) {
+          return (
+            <li key={c.marker}>
+              <Badge variant="outline">{c.marker}</Badge>
+            </li>
+          );
+        }
+        const target = sourceLink(anchor);
+        return (
+          <li key={c.marker}>
+            <Badge asChild variant="secondary">
+              <Link
+                to={target.to}
+                params={target.params}
+                search={target.search}
+                aria-label={t("assistant.citations.open", { marker: c.marker })}
+              >
+                {c.marker}
+              </Link>
+            </Badge>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+export default function AnswerView({
+  run,
+  onReconnect,
+}: {
+  run: RunView;
+  onReconnect?: (() => void) | undefined;
+}) {
   const { t } = useTranslation();
   const errorText = (code: string) =>
     (KNOWN_ERRORS as readonly string[]).includes(code)
@@ -87,72 +154,145 @@ export default function AnswerView({ run }: { run: RunView }) {
       : t("assistant.error.generic");
   const response = run.response;
   const abstained = response !== null && response.status === "abstained";
+  const ungrounded = response !== null && response.status === "ungrounded";
   const reason = response?.abstention_reason;
+  const statusLabel = abstained
+    ? t("assistant.status.abstained")
+    : ungrounded
+      ? t("assistant.status.ungrounded")
+      : t("assistant.status.answered");
   return (
-    <div aria-live="polite">
-      {run.conn !== null && <p data-testid="conn-status">{t(`assistant.conn.${run.conn}`)}</p>}
+    <div className="flex flex-col gap-3">
+      {run.conn === "reconnecting" && (
+        <Alert role="status" data-testid="conn-status">
+          <WifiOffIcon aria-hidden="true" />
+          <AlertTitle>{t("assistant.conn.reconnecting")}</AlertTitle>
+        </Alert>
+      )}
+      {run.conn === "failed" && (
+        <Alert variant="destructive" data-testid="conn-status">
+          <AlertCircleIcon aria-hidden="true" />
+          <AlertTitle>{t("assistant.conn.failed")}</AlertTitle>
+          <AlertDescription>
+            <p>{t("assistant.conn.failed.next")}</p>
+            {run.phase === "running" && run.runId !== null && onReconnect !== undefined && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="mt-2"
+                onClick={onReconnect}
+              >
+                {t("assistant.reconnect")}
+              </Button>
+            )}
+          </AlertDescription>
+        </Alert>
+      )}
       {run.stages.length > 0 && (
-        <ul aria-label={t("assistant.stages.title")}>
-          {run.stages.map((s) => (
-            <li key={s}>{STAGE_NAMES.has(s) ? t(`assistant.stage.${s}`) : s}</li>
+        <ol
+          aria-label={t("assistant.stages.title")}
+          aria-live="polite"
+          className="flex flex-wrap gap-1.5"
+        >
+          {run.stages.map((s, i) => (
+            <li key={s}>
+              <Badge
+                variant={
+                  i === run.stages.length - 1 && run.phase === "running" ? "default" : "secondary"
+                }
+              >
+                {STAGE_NAMES.has(s) ? t(`assistant.stage.${s}`) : s}
+              </Badge>
+            </li>
           ))}
-        </ul>
+        </ol>
       )}
       {run.draft !== "" && (
-        <section aria-label={t("assistant.draft.label")} data-testid="draft">
-          <p>
-            <strong>{t("assistant.draft.checking")}</strong>
-          </p>
-          <p dir="auto" style={{ whiteSpace: "pre-wrap" }}>
-            {run.draft}
-          </p>
-        </section>
+        <Card
+          role="region"
+          aria-label={t("assistant.draft.label")}
+          data-testid="draft"
+          className="border border-dashed bg-muted/40 ring-0"
+        >
+          <CardHeader>
+            <CardTitle className="flex flex-wrap items-center gap-2">
+              <Badge variant="outline">{t("assistant.draft.badge")}</Badge>
+            </CardTitle>
+            <p className="text-sm text-muted-foreground">{t("assistant.draft.checking")}</p>
+          </CardHeader>
+          <CardContent>
+            <p dir="auto" className="whitespace-pre-wrap text-muted-foreground italic">
+              {run.draft}
+            </p>
+          </CardContent>
+        </Card>
       )}
       {run.approval !== null && run.phase === "running" && (
-        <p role="status">
-          {t("assistant.approval.waiting")} <Link to="/tasks">{t("assistant.approval.link")}</Link>
-        </p>
+        <Alert role="status">
+          <InfoIcon aria-hidden="true" />
+          <AlertTitle>{t("assistant.approval.waiting")}</AlertTitle>
+          <AlertDescription>
+            <p>{t("assistant.approval.hint")}</p>
+            <Link to="/tasks" className="underline underline-offset-4">
+              {t("assistant.approval.link")}
+            </Link>
+          </AlertDescription>
+        </Alert>
       )}
-      {run.phase === "cancelled" && <p role="status">{t("assistant.cancelled")}</p>}
-      {run.phase === "failed" && <p role="alert">{errorText(run.failCode ?? "generic")}</p>}
+      {run.phase === "cancelled" && (
+        <Alert role="status">
+          <InfoIcon aria-hidden="true" />
+          <AlertTitle>{t("assistant.cancelled")}</AlertTitle>
+        </Alert>
+      )}
+      {run.phase === "failed" && (
+        <Alert variant="destructive">
+          <AlertCircleIcon aria-hidden="true" />
+          <AlertTitle>{errorText(run.failCode ?? "generic")}</AlertTitle>
+        </Alert>
+      )}
+      {/* Always mounted, so screen readers announce the result when the run completes. */}
+      <p role="status" className="sr-only" data-testid="answer-status-live">
+        {run.phase === "completed" && response !== null ? statusLabel : ""}
+      </p>
       {run.phase === "completed" && response !== null && (
-        <section aria-label={t("assistant.answer.label")} data-testid="answer">
-          {abstained ? (
-            <p role="status">
-              {t("assistant.abstained")}{" "}
-              {reason !== null && reason !== undefined && ABSTENTION_REASONS.includes(reason)
-                ? t(`assistant.abstain.${reason}`)
-                : t("assistant.abstain.generic")}
-            </p>
-          ) : (
-            <>
-              {response.status === "ungrounded" && (
-                <p role="status">
-                  <strong>{t("assistant.ungrounded")}</strong>
-                </p>
-              )}
-              <p dir="auto" style={{ whiteSpace: "pre-wrap" }}>
-                {renderAnswer(response)}
+        <Card
+          role="region"
+          aria-label={t("assistant.answer.label")}
+          data-testid="answer"
+          className="border"
+        >
+          <CardHeader>
+            <CardTitle className="flex flex-wrap items-center gap-2">
+              <Badge variant={abstained || ungrounded ? "destructive" : "default"}>
+                {statusLabel}
+              </Badge>
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="flex flex-col gap-3">
+            {abstained ? (
+              <p role="status">
+                {t("assistant.abstained")}{" "}
+                {reason !== null && reason !== undefined && ABSTENTION_REASONS.includes(reason)
+                  ? t(`assistant.abstain.${reason}`)
+                  : t("assistant.abstain.generic")}
               </p>
-              {response.citations.length > 0 && (
-                <ul aria-label={t("assistant.citations.title")}>
-                  {response.citations.map((c) => (
-                    <li key={c.marker}>
-                      <span>{`[${c.marker}]`}</span>{" "}
-                      {c.anchors.map((a) =>
-                        a.exact ? (
-                          <q key={a.anchor_id} dir="auto">
-                            {a.exact}
-                          </q>
-                        ) : null,
-                      )}
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </>
-          )}
-        </section>
+            ) : (
+              <>
+                {ungrounded && (
+                  <p role="status" className="font-medium">
+                    {t("assistant.ungrounded")}
+                  </p>
+                )}
+                <p dir="auto" className="whitespace-pre-wrap">
+                  {renderAnswer(response)}
+                </p>
+                <CitationChips response={response} />
+              </>
+            )}
+          </CardContent>
+        </Card>
       )}
       <EvidencePanel evidence={run.evidence} />
     </div>

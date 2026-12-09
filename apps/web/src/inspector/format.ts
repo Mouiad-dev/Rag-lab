@@ -24,12 +24,21 @@ export function formatLatency(
   locale: string,
   t: TFunction,
 ): string {
-  if (latency === undefined || !Number.isFinite(latency.ms)) return t("inspector.not_recorded");
+  if (latency === undefined) return t("inspector.not_recorded");
   const nf = new Intl.NumberFormat(locale);
+  // A non-finite ttftMs (NaN, or null after a JSON round trip) means "measured, but not recorded".
+  const ttft =
+    latency.ttftMs === undefined
+      ? null
+      : Number.isFinite(latency.ttftMs)
+        ? t("inspector.ttft_value", { ms: nf.format(latency.ttftMs) })
+        : t("inspector.ttft_missing");
+  if (!Number.isFinite(latency.ms)) {
+    return ttft === null ? t("inspector.not_recorded") : `${t("inspector.not_recorded")}; ${ttft}`;
+  }
   const base = t("inspector.latency_value", {
     ms: nf.format(latency.ms),
     source: t(`inspector.latency_source.${latency.source}`),
   });
-  if (latency.ttftMs === undefined || !Number.isFinite(latency.ttftMs)) return base;
-  return `${base}; ${t("inspector.ttft_value", { ms: nf.format(latency.ttftMs) })}`;
+  return ttft === null ? base : `${base}; ${ttft}`;
 }

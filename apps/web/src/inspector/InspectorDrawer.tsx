@@ -259,6 +259,7 @@ function DrawerSections({
         {modelBody}
       </Section>
       <Section id={`${uid}-usage`} title={t("inspector.last_run")}>
+        {facts.note !== undefined && <p className="text-muted-foreground">{facts.note}</p>}
         <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
           <dt>{t("inspector.usage.calls")}</dt>
           <dd>{formatCount(usage?.modelCalls, locale, t)}</dd>

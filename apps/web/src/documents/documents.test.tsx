@@ -121,11 +121,11 @@ test("/ redirects to /flow", async () => {
   const { history } = setup("/", () => json(docsBody));
   // The flow page (React Flow canvas) is lazy-loaded and slow under CPU load: check the
   // redirect first, then allow a longer wait for the heading.
-  await waitFor(() => expect(history.location.pathname).toBe("/flow"));
+  await waitFor(() => expect(history.location.pathname).toBe("/flow"), { timeout: 10000 });
   expect(
     await screen.findByRole("heading", { name: "Pipeline flow" }, { timeout: 10000 }),
   ).toBeInTheDocument();
-});
+}, 25000); // above vitest's 5 s default so the two waits above can run their full time
 
 test("list renders two stubbed documents", async () => {
   setup("/documents", () => json(docsBody));

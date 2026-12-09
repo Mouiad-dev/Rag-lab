@@ -32,6 +32,8 @@ export interface InspectorFacts {
   };
   latency?: { ms: number; source: "browser_round_trip" | "event_timestamps"; ttftMs?: number };
   raw?: unknown;
+  /** A plain statement shown above the run numbers, e.g. before any run exists. */
+  note?: string;
 }
 
 interface Published {

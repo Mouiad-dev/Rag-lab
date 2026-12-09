@@ -241,7 +241,7 @@ test("the expired tab has no approve or reject buttons", async () => {
       (status) => (status === "expired" ? [approval("ap9", "expired")] : []),
     ),
   );
-  fireEvent.click(await screen.findByRole("button", { name: en["tasks.approvals.tab.expired"] }));
+  fireEvent.mouseDown(await screen.findByRole("tab", { name: en["tasks.approvals.tab.expired"] }));
   await screen.findByText("web.fetch");
   expect(screen.queryByRole("button", { name: en["tasks.approvals.approve"] })).toBeNull();
   expect(screen.queryByRole("button", { name: en["tasks.approvals.reject"] })).toBeNull();
@@ -304,4 +304,50 @@ test("job polling continues after one failed refetch while jobs are active", asy
   await act(() => vi.advanceTimersByTimeAsync(2100));
   expect(await screen.findByText(en["tasks.jobs.status.succeeded"])).toBeInTheDocument();
   expect(calls.filter((c) => c.path === JOBS).length).toBeGreaterThanOrEqual(3);
+});
+
+test("the dialog keeps focus inside on a backdrop press, makes the page inert and closes on Escape", async () => {
+  setup(listHandler(() => [job("j1", "queued", "2026-02-01T00:00:00Z")]));
+  const opener = await screen.findByRole("button", { name: en["tasks.jobs.cancel"] });
+  const heading = screen.getByRole("heading", { name: en["tasks.title"] });
+  const root = heading.closest("div.grid")?.parentElement ?? null;
+  expect(root).not.toBeNull();
+  expect(root).not.toHaveAttribute("inert");
+  opener.focus();
+  fireEvent.click(opener);
+  const dialog = screen.getByRole("dialog");
+  const keep = within(dialog).getByRole("button", { name: en["tasks.jobs.cancel.no"] });
+  expect(keep).toHaveFocus();
+  expect(root).toHaveAttribute("inert");
+  expect(root?.contains(dialog)).toBe(false);
+
+  // A press on the backdrop is cancelled, so the browser cannot move focus out of the dialog.
+  const notCancelled = fireEvent.mouseDown(screen.getByTestId("dialog-backdrop"));
+  expect(notCancelled).toBe(false);
+  expect(keep).toHaveFocus();
+
+  fireEvent.keyDown(keep, { key: "Escape" });
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(root).not.toHaveAttribute("inert");
+  expect(opener).toHaveFocus();
+});
+
+test("approvals show the self-decided and expired badges and the inspector names no model", async () => {
+  setup(
+    listHandler(
+      () => [],
+      (status) =>
+        status === "pending"
+          ? [approval("ap1", "pending", { self_decided: true })]
+          : status === "expired"
+            ? [approval("ap2", "expired")]
+            : [],
+    ),
+  );
+  expect(await screen.findByText(`[${en["tasks.approvals.self_decided"]}]`)).toBeInTheDocument();
+  fireEvent.mouseDown(screen.getByRole("tab", { name: en["tasks.approvals.tab.expired"] }));
+  const list = await screen.findByRole("list", { name: en["tasks.approvals.title"] });
+  await within(list).findByText(en["tasks.approvals.tab.expired"]);
+  const aside = screen.getByRole("complementary", { name: en["inspector.drawer.title"] });
+  expect(aside).toHaveTextContent(en["inspector.model.none"]);
 });

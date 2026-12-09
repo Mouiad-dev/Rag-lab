@@ -813,5 +813,20 @@
   "settings.stages.title": "Stage bindings",
   "settings.stages.hint": "Which profile each pipeline stage uses.",
   "settings.stages.empty": "No stage bindings in the providers file",
-  "settings.stages.empty.text": "Bind a stage to a profile in the file, then restart the API."
+  "settings.stages.empty.text": "Bind a stage to a profile in the file, then restart the API.",
+  "assistant.composer.title": "Your question",
+  "assistant.composer.hint": "Press Enter to send, or Shift+Enter for a new line.",
+  "assistant.draft.badge": "Draft, not checked",
+  "assistant.status.answered": "Checked answer",
+  "assistant.status.abstained": "No answer given",
+  "assistant.status.ungrounded": "Not supported by the sources",
+  "assistant.citations.open": "Open source for {{marker}}",
+  "assistant.evidence.toggle": "Evidence ({{count}})",
+  "assistant.approval.hint": "A person must approve the action on the Tasks page before the run can go on.",
+  "assistant.conn.failed.next": "Press Reconnect to try again, or cancel the run.",
+  "assistant.inspector.none": "No run yet",
+  "inspector.ttft_missing": "first token not recorded",
+  "tasks.approvals.args_changed": "arguments changed",
+  "tasks.policy.switch": "Let people approve their own requests",
+  "tasks.inspector.binds": "action, argument hash, actor and expiry"
 }

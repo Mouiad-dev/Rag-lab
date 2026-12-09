@@ -3,6 +3,13 @@
 
 @custom-variant dark (&:is(.dark *));
 
+/* The generated shadcn/ui files use Base UI attribute variants (data-horizontal, data-active);
+   this app uses Radix, which sets data-orientation and data-state. Map them so Tabs,
+   Separator and ScrollArea get their orientation and active styles. */
+@custom-variant data-horizontal (&[data-orientation="horizontal"]);
+@custom-variant data-vertical (&[data-orientation="vertical"]);
+@custom-variant data-active (&[data-state="active"]);
+
 :root {
   --background: oklch(1 0 0);
   --foreground: oklch(0.145 0 0);

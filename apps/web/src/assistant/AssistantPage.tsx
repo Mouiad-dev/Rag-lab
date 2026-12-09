@@ -1,11 +1,25 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
+import { AlertCircleIcon } from "lucide-react";
+import { Alert, AlertTitle } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { labelClass, selectClass, textareaClass } from "@/components/fields";
 import type { ApiClient } from "../api/client.ts";
 import { subscribeEvents } from "../api/sse.ts";
 import { PROJECT_ID } from "../config.ts";
+import StepPage from "../flow/StepPage.tsx";
+import { usePublishInspector, type InspectorFacts } from "../inspector/InspectorContext.tsx";
 import AnswerView from "./AnswerView.tsx";
-import { KNOWN_ERRORS, initialRun, isTerminalType, parseRunEvent, runReducer } from "./runState.ts";
+import {
+  KNOWN_ERRORS,
+  initialRun,
+  isTerminalType,
+  parseRunEvent,
+  runReducer,
+  type RunView,
+} from "./runState.ts";
 
 export const MAX_QUESTION_CODE_POINTS = 2000;
 
@@ -64,6 +78,72 @@ function clearStored(projectId: string): void {
   } catch {
     // ignore
   }
+}
+
+/** Milliseconds between two server timestamps; NaN when either is missing, unparsable or negative. */
+function elapsedMs(from: string | null, to: string | null): number {
+  if (from === null || to === null) return Number.NaN;
+  const ms = Date.parse(to) - Date.parse(from);
+  return Number.isFinite(ms) && ms >= 0 ? ms : Number.NaN;
+}
+
+/** Only the final RunResponse and the server event times; nothing is estimated here. */
+export function assistantFacts(run: RunView, noRunNote: string): InspectorFacts {
+  const response = run.response;
+  if (response === null) return run.phase === "idle" ? { note: noRunNote } : {};
+  const pins = response.pins;
+  const usage = response.usage;
+  const settings: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries({
+    index_version_id: pins.index_version_id,
+    embedding_key: pins.embedding_key,
+    k: pins.k,
+    min_score: pins.min_score,
+    prompt_template: pins.prompt_template,
+    prompt_sha256: pins.prompt_sha256,
+    settings_sha256: pins.settings_sha256,
+  })) {
+    if (value !== undefined && value !== null) settings[key] = value;
+  }
+  const hasChat = typeof pins.chat_model === "string" && pins.chat_model !== "";
+  return {
+    techniques:
+      typeof pins.technique_id === "string"
+        ? [
+            {
+              id: pins.technique_id,
+              ...(typeof pins.technique_version === "string"
+                ? { version: pins.technique_version }
+                : {}),
+            },
+          ]
+        : [],
+    settings,
+    modelUse: hasChat
+      ? [
+          {
+            role: "chat",
+            model: pins.chat_model,
+            ...(typeof pins.chat_provider === "string" ? { provider: pins.chat_provider } : {}),
+            ...(typeof pins.chat_profile_id === "string"
+              ? { profileId: pins.chat_profile_id }
+              : {}),
+          },
+        ]
+      : "unknown",
+    usage: {
+      modelCalls: usage.model_calls,
+      inputTokens: usage.input_tokens,
+      outputTokens: usage.output_tokens,
+      costUsd: usage.estimated_cost_usd,
+    },
+    latency: {
+      ms: elapsedMs(run.startedAt, run.endedAt),
+      source: "event_timestamps",
+      ttftMs: elapsedMs(run.startedAt, run.firstDeltaAt),
+    },
+    raw: response,
+  };
 }
 
 export default function AssistantPage({ client }: { client: ApiClient }) {
@@ -140,6 +220,8 @@ export default function AssistantPage({ client }: { client: ApiClient }) {
     };
   }, [projectId, attach]);
 
+  usePublishInspector("generate", assistantFacts(run, t("assistant.inspector.none")));
+
   const length = Array.from(question).length;
   const tooLong = length > MAX_QUESTION_CODE_POINTS;
   const busy = run.phase === "starting" || (run.phase === "running" && run.conn !== "failed");
@@ -214,83 +296,114 @@ export default function AssistantPage({ client }: { client: ApiClient }) {
   }
 
   return (
-    <section>
-      <h1>{t("assistant.title")}</h1>
-      <p>{t("assistant.intro")}</p>
-      <label>
-        {t("assistant.index.label")}
-        <select
-          value={selected}
-          disabled={busy}
-          onChange={(event) => {
-            setChoice(event.target.value);
+    <StepPage topic="generate" title={t("assistant.title")}>
+      <div className="flex flex-col gap-4">
+        <Card>
+          <CardHeader>
+            <CardTitle>
+              <h2 className="text-lg font-semibold">{t("assistant.composer.title")}</h2>
+            </CardTitle>
+            <p className="text-sm text-muted-foreground">{t("assistant.intro")}</p>
+          </CardHeader>
+          <CardContent className="flex flex-col gap-3">
+            <label className={labelClass}>
+              {t("assistant.index.label")}
+              <select
+                className={selectClass}
+                value={selected}
+                disabled={busy}
+                onChange={(event) => {
+                  setChoice(event.target.value);
+                }}
+              >
+                <option value="">{t("assistant.index.none")}</option>
+                {ready.map((v) => (
+                  <option key={v.id} value={v.id}>
+                    {t("assistant.index.option", {
+                      chunker: v.chunker_id,
+                      model: v.embedding_model,
+                      count: v.chunk_count,
+                    })}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {versions.isError && (
+              <Alert variant="destructive">
+                <AlertCircleIcon aria-hidden="true" />
+                <AlertTitle>{t("assistant.index.error")}</AlertTitle>
+              </Alert>
+            )}
+            <label className={labelClass}>
+              {t("assistant.question.label")}
+              <textarea
+                className={textareaClass}
+                dir="auto"
+                rows={4}
+                value={question}
+                disabled={busy}
+                onChange={(event) => {
+                  setQuestion(event.target.value);
+                }}
+                onKeyDown={(event) => {
+                  if (event.key !== "Enter" || event.shiftKey) return;
+                  // Enter confirms an IME candidate; it must not send.
+                  if (event.nativeEvent.isComposing) return;
+                  event.preventDefault();
+                  if (canAsk) void ask();
+                }}
+              />
+            </label>
+            <p className="text-xs text-muted-foreground">{t("assistant.composer.hint")}</p>
+            <p className="text-xs text-muted-foreground">
+              {t("assistant.question.count", { count: length, max: MAX_QUESTION_CODE_POINTS })}
+            </p>
+            {tooLong && (
+              <Alert variant="destructive">
+                <AlertCircleIcon aria-hidden="true" />
+                <AlertTitle>
+                  {t("assistant.question.tooLong", { max: MAX_QUESTION_CODE_POINTS })}
+                </AlertTitle>
+              </Alert>
+            )}
+            <div className="flex flex-wrap items-center gap-2 border-t pt-3">
+              <Button
+                type="button"
+                disabled={!canAsk}
+                onClick={() => {
+                  void ask();
+                }}
+              >
+                {run.phase === "starting" ? t("assistant.starting") : t("assistant.ask")}
+              </Button>
+              {run.phase === "running" && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={cancelling}
+                  onClick={() => {
+                    void cancel();
+                  }}
+                >
+                  {t("assistant.cancel")}
+                </Button>
+              )}
+            </div>
+            {cancelFailed && (
+              <Alert variant="destructive">
+                <AlertCircleIcon aria-hidden="true" />
+                <AlertTitle>{t("assistant.cancel.error")}</AlertTitle>
+              </Alert>
+            )}
+          </CardContent>
+        </Card>
+        <AnswerView
+          run={run}
+          onReconnect={() => {
+            if (run.runId !== null) attach(run.runId, seqRef.current);
           }}
-        >
-          <option value="">{t("assistant.index.none")}</option>
-          {ready.map((v) => (
-            <option key={v.id} value={v.id}>
-              {t("assistant.index.option", {
-                chunker: v.chunker_id,
-                model: v.embedding_model,
-                count: v.chunk_count,
-              })}
-            </option>
-          ))}
-        </select>
-      </label>
-      {versions.isError && <p role="alert">{t("assistant.index.error")}</p>}
-      <p>
-        <label>
-          {t("assistant.question.label")}
-          <textarea
-            dir="auto"
-            rows={4}
-            value={question}
-            disabled={busy}
-            onChange={(event) => {
-              setQuestion(event.target.value);
-            }}
-          />
-        </label>
-      </p>
-      <p>{t("assistant.question.count", { count: length, max: MAX_QUESTION_CODE_POINTS })}</p>
-      {tooLong && (
-        <p role="alert">{t("assistant.question.tooLong", { max: MAX_QUESTION_CODE_POINTS })}</p>
-      )}
-      <p>
-        <button
-          type="button"
-          disabled={!canAsk}
-          onClick={() => {
-            void ask();
-          }}
-        >
-          {run.phase === "starting" ? t("assistant.starting") : t("assistant.ask")}
-        </button>{" "}
-        {run.phase === "running" && (
-          <button
-            type="button"
-            disabled={cancelling}
-            onClick={() => {
-              void cancel();
-            }}
-          >
-            {t("assistant.cancel")}
-          </button>
-        )}{" "}
-        {run.phase === "running" && run.conn === "failed" && run.runId !== null && (
-          <button
-            type="button"
-            onClick={() => {
-              if (run.runId !== null) attach(run.runId, seqRef.current);
-            }}
-          >
-            {t("assistant.reconnect")}
-          </button>
-        )}
-      </p>
-      {cancelFailed && <p role="alert">{t("assistant.cancel.error")}</p>}
-      <AnswerView run={run} />
-    </section>
+        />
+      </div>
+    </StepPage>
   );
 }
