@@ -424,7 +424,7 @@ function PolicyToggle({ client }: { client: ApiClient }) {
           role="switch"
           checked={allowed}
           disabled={save.isPending}
-          className="relative h-5 w-9 shrink-0 cursor-pointer appearance-none rounded-full border border-input bg-input transition-colors outline-none before:absolute before:start-0.5 before:top-0.5 before:size-3.5 before:rounded-full before:bg-background before:transition-transform checked:bg-primary checked:before:translate-x-4 focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 rtl:checked:before:-translate-x-4"
+          className="relative h-5 w-9 shrink-0 cursor-pointer appearance-none rounded-full border border-field-border bg-input transition-colors outline-none before:absolute before:start-0.5 before:top-0.5 before:size-3.5 before:rounded-full before:bg-background before:transition-transform checked:border-primary checked:bg-primary checked:before:translate-x-4 focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 rtl:checked:before:-translate-x-4"
           onChange={() => {
             setConfirming(true);
           }}

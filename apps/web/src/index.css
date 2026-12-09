@@ -28,6 +28,7 @@
   --destructive: oklch(0.5 0.22 27);
   --border: oklch(0.88 0 0);
   --input: oklch(0.88 0 0);
+  --field-border: oklch(0.62 0 0);
   --ring: oklch(0.55 0 0);
   --radius: 0.625rem;
 }
@@ -50,6 +51,7 @@
   --destructive: oklch(0.72 0.19 22);
   --border: oklch(1 0 0 / 15%);
   --input: oklch(1 0 0 / 20%);
+  --field-border: oklch(1 0 0 / 40%);
   --ring: oklch(0.65 0 0);
 }
 
@@ -72,6 +74,7 @@
   --color-destructive: var(--destructive);
   --color-border: var(--border);
   --color-input: var(--input);
+  --color-field-border: var(--field-border);
   --color-ring: var(--ring);
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
