@@ -1,7 +1,7 @@
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { fileURLToPath } from "node:url";
-import { defineConfig } from "vitest/config";
+import { configDefaults, defineConfig } from "vitest/config";
 
 const apiTarget = "http://127.0.0.1:8000";
 
@@ -20,5 +20,7 @@ export default defineConfig({
   test: {
     environment: "jsdom",
     setupFiles: ["./src/test/setup.ts"],
+    // Playwright specs (e2e/*.e2e.ts) are not vitest tests.
+    exclude: [...configDefaults.exclude, "e2e/**"],
   },
 });

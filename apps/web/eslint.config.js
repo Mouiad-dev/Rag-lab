@@ -4,7 +4,16 @@ import globals from "globals";
 import tseslint from "typescript-eslint";
 
 export default tseslint.config(
-  { ignores: ["dist", "node_modules", "coverage", "src/api/schema.d.ts"] },
+  {
+    ignores: [
+      "dist",
+      "node_modules",
+      "coverage",
+      "src/api/schema.d.ts",
+      "test-results",
+      "playwright-report",
+    ],
+  },
   js.configs.recommended,
   tseslint.configs.recommended,
   {
@@ -14,7 +23,7 @@ export default tseslint.config(
     rules: reactHooks.configs.recommended.rules,
   },
   {
-    files: ["scripts/**/*.{js,mjs,ts}", "*.config.{js,ts}"],
+    files: ["scripts/**/*.{js,mjs,ts}", "*.config.{js,ts}", "e2e/**/*.ts"],
     languageOptions: { globals: globals.node },
   },
 );
