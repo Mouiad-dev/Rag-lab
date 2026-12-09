@@ -101,7 +101,6 @@ This extends the code-execution sandbox in [PROJECT_ARCH.md §12](../architectur
 | P9.3 | Retrieval and settings | Retrieval playground, pipeline builder, provider/model settings (key status only, never values) | Incompatible pipeline shows validation error before run | Sonnet |
 | P9.4 | Assistant and tasks | Streaming chat with citations (SSE), task view with approvals and cancel | SSE replay after reconnect; citation click opens source | Sonnet |
 | P9.5 | Experiments, catalogue, Scout | Experiment dashboard, technique catalogue browser, Scout review/approve screen | Approving a proposal changes its status and records the reviewer | Sonnet |
-| P9.6 | UI redesign | Design system (Tailwind v4 + shadcn/ui, ADR-0032), pipeline-grouped shell, flow overview, step Inspector drawer, Beginner/Expert mode, light/dark theme, restyled pages | Every page uses the shell and inspector; inspector numbers come only from API data or read "not recorded"; Arabic RTL and keyboard tests pass | Sonnet |
 
 ## Phase 10: Release hardening (source-available, old M9)
 
@@ -124,6 +123,7 @@ Extra steps added after a phase closed. They are not part of the 5 steps per pha
 | P3.7 (follow-up) | Layering: engine lifecycle, DI, Unit of Work, session-bound repositories (ADR-0015) | See PROGRESS |
 | P8.6 (follow-up) | Phase 8 follow-up fixes: Scout off_topic, provider tool-call fields, Ollama tool calling (R36 local), SearXNG/Temporal/sandbox fixes, workspace ACL, live re-runs | See PROGRESS |
 | P9.2b (follow-up) | PDF page regions (deferred from P9.2): ADR-0031, character geometry, page sets (migration 0023), worker job, `anchors:regions` API, web page view | See PROGRESS |
+| P9.6 (follow-up) | UI redesign: design system (Tailwind v4 + shadcn/ui, ADR-0032), pipeline-grouped shell, flow overview, step Inspector drawer (API data only, otherwise "not recorded"), Beginner/Expert mode, light/dark theme, restyled pages, Playwright e2e for the flow and step pages | See PROGRESS |
 | P10.6 (follow-up) | Open-item fixes after Phase 10: run actor wiring (F3), stable Temporal schedule id, Scout cap survives a crash, Scout run-now endpoint, LICENSE in member wheels, migration 0022 unique job schedule | See PROGRESS |
 | P10.7 (follow-up) | Audit fixes 2026-12-08: worker sandbox wiring, settings-only config, ML import guard, docs drift | See PROGRESS |
 

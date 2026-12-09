@@ -82,7 +82,11 @@ function useCatalogueNames(client: ApiClient) {
         "/api/v1/projects/{project_id}/catalogue/techniques",
         { params: { path: { project_id: PROJECT_ID } } },
       );
-      if (error || !data) throw new Error("catalogue_request_failed");
+      if (error || !data) {
+        // Same key as the catalogue page, so keep the API error code in the message for it.
+        const code = (error as { error?: { code?: unknown } } | undefined)?.error?.code;
+        throw new Error(typeof code === "string" ? code : "catalogue_request_failed");
+      }
       return data;
     },
   });
@@ -234,7 +238,9 @@ function DrawerSections({
               {used
                 ? facts.techniquesSource === "config"
                   ? t("inspector.techniques.config")
-                  : t("inspector.techniques.used")
+                  : facts.techniquesSource === "selected_run"
+                    ? t("inspector.techniques.selected_run")
+                    : t("inspector.techniques.used")
                 : t("inspector.techniques.available")}
             </p>
             <ul className="flex flex-wrap gap-1.5">

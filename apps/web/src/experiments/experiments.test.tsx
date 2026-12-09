@@ -194,7 +194,14 @@ test("detail shows stored values unchanged and null as n/a", async () => {
   expect(screen.getByText("fp-1")).toBeInTheDocument();
   expect(screen.getByText("1.2.3")).toBeInTheDocument();
   expect(screen.getByText("RuntimeError:boom")).toBeInTheDocument();
-  expect(screen.getByText(en["experiments.not_recorded"])).toBeInTheDocument();
+  // The inspector also says "not recorded", so look inside the usage card only.
+  const usageCard = screen
+    .getByRole("heading", { name: en["experiments.usage"] })
+    .closest<HTMLElement>("[data-slot=card]");
+  expect(usageCard).not.toBeNull();
+  expect(
+    within(usageCard as HTMLElement).getByText(en["experiments.not_recorded"]),
+  ).toBeInTheDocument();
 });
 
 test("wide tables scroll inside a focusable region, not the page", async () => {
@@ -205,7 +212,7 @@ test("wide tables scroll inside a focusable region, not the page", async () => {
   });
   const list = await screen.findByRole("table", { name: en["experiments.list"] });
   const listBox = screen.getByRole("region", { name: en["experiments.list"] });
-  expect(listBox).toHaveClass("table-scroll");
+  expect(listBox).toHaveClass("overflow-x-auto");
   expect(listBox).toHaveAttribute("tabindex", "0");
   expect(listBox).toContainElement(list);
   fireEvent.click(screen.getByRole("button", { name: en["experiments.view"] }));
@@ -275,4 +282,26 @@ test("storage_unavailable and experiment_record_corrupt are localized", async ()
 test("list storage_unavailable is localized", async () => {
   setup((c) => (c.path === BASE ? errorBody("storage_unavailable", 503) : undefined));
   expect(await screen.findByText(en["experiments.error.storage_unavailable"])).toBeInTheDocument();
+});
+
+test("the inspector shows usage as not recorded because the stored run has no totals", async () => {
+  setup((c) => {
+    if (c.path === BASE) return listWith(summary("e1", "2026-02-02T00:00:00Z"));
+    if (c.path === `${BASE}/e1`) return json(detail());
+    return undefined;
+  });
+  const aside = await screen.findByRole("complementary", { name: en["inspector.drawer.title"] });
+  expect(aside).toHaveTextContent(en["experiments.inspector.none"]);
+  fireEvent.click(await screen.findByRole("button", { name: en["experiments.view"] }));
+  await screen.findByRole("table", { name: `${en["experiments.summaries"]}: bm25-a` });
+  await within(aside).findByText(en["experiments.inspector.note"]);
+  const tokens = within(aside).getByText(en["inspector.usage.tokens"]).nextElementSibling;
+  expect(tokens?.textContent).toBe(en["inspector.not_recorded"]);
+  const cost = within(aside).getByText(en["inspector.usage.cost"]).nextElementSibling;
+  expect(cost?.textContent).toBe(en["inspector.not_recorded"]);
+  // The run's technique is shown as a selection from the run, with a catalogue link.
+  expect(within(aside).getByRole("link", { name: /T-01/ })).toHaveAttribute(
+    "href",
+    "/catalogue?id=T-01",
+  );
 });

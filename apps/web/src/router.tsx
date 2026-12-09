@@ -212,7 +212,10 @@ export function createAppRouter({
       const id = parseId(search.id);
       return id === undefined ? {} : { id };
     },
-    component: () => <CataloguePage client={client} />,
+    component: function CatalogueRoute() {
+      const search = catalogueRoute.useSearch();
+      return <CataloguePage client={client} selectedId={search.id} />;
+    },
   });
   const scoutRoute = createRoute({
     getParentRoute: () => rootRoute,
