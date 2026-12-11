@@ -7,7 +7,8 @@ ROOT = Path(__file__).resolve().parents[2]
 WORKFLOWS = ROOT / ".github" / "workflows"
 TEXT = (WORKFLOWS / "ci.yml").read_text(encoding="utf-8")
 RELEASE = (WORKFLOWS / "release.yml").read_text(encoding="utf-8")
-USES = re.compile(r"^\s*(-\s+)?uses:\s+[\w.-]+/[\w.-]+@[0-9a-f]{40}\s+#\s+v\d+\.\d+\.\d+\s*$")
+# owner/repo or owner/repo/path (e.g. github/codeql-action/init), always a full SHA plus a version comment
+USES = re.compile(r"^\s*(-\s+)?uses:\s+[\w.-]+/[\w.-]+(?:/[\w.-]+)*@[0-9a-f]{40}\s+#\s+v\d+\.\d+\.\d+\s*$")
 
 
 def test_every_action_in_every_workflow_is_pinned_to_a_sha_with_version_comment():
