@@ -1,4 +1,33 @@
 {
   "version": 1,
-  "ignore": []
+  "ignore": [
+    {
+      "id": "PYSEC-2026-4403",
+      "ecosystem": "pypi",
+      "package": "orjson",
+      "reason": "CVE-2026-111182 / GHSA-8w9h-qcf8-jg86 (hash collisions in loads). No fixed release: 3.13.0 is the latest (checked 2026-12-11). Transitive via langgraph-sdk, langgraph-checkpoint-postgres and langsmith; not imported by RAG Foundry code. Owner approved a 30-day allowlist on 2026-12-11; upgrade when a fix ships.",
+      "expires": "2027-01-10"
+    },
+    {
+      "id": "PYSEC-2026-4404",
+      "ecosystem": "pypi",
+      "package": "orjson",
+      "reason": "CVE-2026-111186 / GHSA-gxwc-9pfr-x84p (heap buffer overflow in dumps). No fixed release: 3.13.0 is the latest (checked 2026-12-11). Transitive via langgraph-sdk, langgraph-checkpoint-postgres and langsmith; not imported by RAG Foundry code. Owner approved a 30-day allowlist on 2026-12-11; upgrade when a fix ships.",
+      "expires": "2027-01-10"
+    },
+    {
+      "id": "PYSEC-2026-4405",
+      "ecosystem": "pypi",
+      "package": "orjson",
+      "reason": "CVE-2026-111189 / GHSA-xx49-6mph-j9xm (use-after-free in loads on a released memoryview). No fixed release: 3.13.0 is the latest (checked 2026-12-11). Transitive via langgraph-sdk, langgraph-checkpoint-postgres and langsmith; not imported by RAG Foundry code. Owner approved a 30-day allowlist on 2026-12-11; upgrade when a fix ships.",
+      "expires": "2027-01-10"
+    },
+    {
+      "id": "PYSEC-2026-4406",
+      "ecosystem": "pypi",
+      "package": "orjson",
+      "reason": "CVE-2026-120506 / GHSA-x24x-6cph-g679 (heap buffer overflow in dumps when closing nested arrays). No fixed release: 3.13.0 is the latest (checked 2026-12-11). Transitive via langgraph-sdk, langgraph-checkpoint-postgres and langsmith; not imported by RAG Foundry code. Owner approved a 30-day allowlist on 2026-12-11; upgrade when a fix ships.",
+      "expires": "2027-01-10"
+    }
+  ]
 }
