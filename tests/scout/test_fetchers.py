@@ -5,6 +5,7 @@ from pathlib import Path
 
 import httpx
 import pytest
+from pydantic import SecretStr
 from rag_foundry_scout.config import ArxivSources, FeedSources, GithubSources
 from rag_foundry_scout.fetchers._common import clean_text
 from rag_foundry_scout.fetchers.arxiv import ArxivFetcher
@@ -51,9 +52,8 @@ def test_arxiv_rejects_dtd():
     assert batch.error_codes == ("xml_dtd_refused",)
 
 
-def test_github_token_is_header_only_and_not_in_outputs(monkeypatch):
+def test_github_token_is_header_only_and_not_in_outputs():
     secret = "test-secret-token"
-    monkeypatch.setenv("GITHUB_TOKEN", secret)
     body = json.dumps(
         {
             "items": [
@@ -73,7 +73,9 @@ def test_github_token_is_header_only_and_not_in_outputs(monkeypatch):
         return httpx.Response(200, content=body)
 
     client = make_client(handler, {"api.github.com"})
-    fetcher = GithubFetcher(client, GithubSources(topics=("rag",), min_stars=10, lookback_days=8))
+    fetcher = GithubFetcher(
+        client, GithubSources(topics=("rag",), min_stars=10, lookback_days=8), token=SecretStr(secret)
+    )
     batch = run(fetcher.fetch(datetime(2026, 11, 1, tzinfo=UTC), 3))
     assert captured["auth"] == f"Bearer {secret}"
     assert secret not in repr(fetcher)
@@ -84,8 +86,22 @@ def test_github_token_is_header_only_and_not_in_outputs(monkeypatch):
     assert batch.items[0].source.retrieved_at == NOW
 
 
-def test_github_without_token_omits_auth_header(monkeypatch):
-    monkeypatch.delenv("GITHUB_TOKEN", raising=False)
+def test_github_without_token_omits_auth_header():
+    captured = {}
+
+    def handler(request):
+        captured.update(request.headers)
+        return httpx.Response(200, json={"items": []})
+
+    fetcher = GithubFetcher(
+        make_client(handler, {"api.github.com"}), GithubSources(topics=(), min_stars=0, lookback_days=2)
+    )
+    assert run(fetcher.fetch(NOW, 1)).items == ()
+    assert "authorization" not in captured
+
+
+def test_github_ignores_env_token_without_argument(monkeypatch):
+    monkeypatch.setenv("GITHUB_TOKEN", "env-token-should-not-be-used")
     captured = {}
 
     def handler(request):

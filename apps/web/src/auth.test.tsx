@@ -210,7 +210,7 @@ test("the policy toggle is shown to admins and asks for confirmation", async () 
     return undefined;
   };
   setup(handler);
-  fireEvent.click(await screen.findByRole("button", { name: en["tasks.policy.enable"] }));
+  fireEvent.click(await screen.findByRole("switch", { name: en["tasks.policy.switch"] }));
   expect(puts).toHaveLength(0);
   fireEvent.click(await screen.findByRole("button", { name: en["tasks.policy.confirm_yes"] }));
   await waitFor(() => {

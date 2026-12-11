@@ -1,9 +1,10 @@
 """Deterministic GitHub repository search fetcher."""
 
 import json
-import os
 from datetime import datetime, timedelta
 from urllib.parse import urlparse
+
+from pydantic import SecretStr
 
 from rag_foundry_scout.config import GithubSources
 from rag_foundry_scout.fetchers._common import clean_text
@@ -15,9 +16,10 @@ API_URL = "https://api.github.com/search/repositories"
 
 
 class GithubFetcher:
-    def __init__(self, client: GuardedClient, config: GithubSources) -> None:
+    def __init__(self, client: GuardedClient, config: GithubSources, *, token: SecretStr | None = None) -> None:
         self.client = client
         self.config = config
+        self._token = token
 
     async def fetch(self, since: datetime, limit: int) -> FetchBatch:
         if limit <= 0:
@@ -27,9 +29,10 @@ class GithubFetcher:
         query = [f"topic:{topic}" for topic in self.config.topics]
         query.extend((f"stars:>={self.config.min_stars}", f"pushed:>={cutoff}"))
         headers = {"Accept": "application/vnd.github+json"}
-        token = os.environ.get("GITHUB_TOKEN")
-        if token:
-            headers["Authorization"] = f"Bearer {token}"
+        if self._token is not None:
+            secret = self._token.get_secret_value()
+            if secret:
+                headers["Authorization"] = f"Bearer {secret}"
         try:
             body = await self.client.get(
                 API_URL,

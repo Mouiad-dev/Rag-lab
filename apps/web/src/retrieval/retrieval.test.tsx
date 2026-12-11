@@ -127,6 +127,7 @@ interface Opts {
   validate?: unknown;
   preview?: () => Response;
   second?: boolean;
+  noPipelines?: boolean;
 }
 
 async function setup(entry: string, opts: Opts = {}) {
@@ -148,6 +149,7 @@ async function setup(entry: string, opts: Opts = {}) {
     // The second pipeline's details never arrive, so it stays loading.
     if (path.endsWith(`/pipelines/${PID2}`)) return new Promise<Response>(() => undefined);
     if (path.endsWith("/pipelines")) {
+      if (opts.noPipelines) return json([]);
       return json(opts.second ? [saved, { ...saved, id: PID2, name: "second one" }] : [saved]);
     }
     return json({}, 404);
@@ -350,4 +352,98 @@ test("R04 is labelled PostgreSQL FTS, never BM25", async () => {
   await setup(`/retrieval?pipelineId=${PID}`);
   await ready();
   expect(screen.getByRole("option", { name: "R04 PostgreSQL FTS" })).toBeInTheDocument();
+});
+
+async function inspectorPanel() {
+  return within(await screen.findByRole("complementary", { name: en["inspector.drawer.title"] }));
+}
+
+test("inspector shows embedding calls and input tokens, and cost as not recorded", async () => {
+  await setup(`/retrieval?pipelineId=${PID}`);
+  await runWith();
+  await screen.findByText(en["retrieval.hits.title"]);
+  const panel = await inspectorPanel();
+  expect(
+    (await panel.findByText(en["inspector.usage.embedding_calls"])).nextElementSibling,
+  ).toHaveTextContent("1");
+  expect(panel.getByText(en["inspector.usage.tokens"]).nextElementSibling).toHaveTextContent(
+    "in 4, out not recorded",
+  );
+  expect(panel.getByText(en["inspector.usage.cost"]).nextElementSibling).toHaveTextContent(
+    en["inspector.not_recorded"],
+  );
+  expect(panel.queryByText(/USD/)).not.toBeInTheDocument();
+});
+
+test("inspector labels latency as measured in the browser", async () => {
+  await setup(`/retrieval?pipelineId=${PID}`);
+  await runWith();
+  const panel = await inspectorPanel();
+  expect(await panel.findByText(/ms \(measured in the browser\)/)).toBeInTheDocument();
+});
+
+test("inspector lists stage techniques with version and fidelity", async () => {
+  await setup(`/retrieval?pipelineId=${PID}`);
+  await runWith();
+  const panel = await inspectorPanel();
+  expect(await panel.findByRole("link", { name: /^R04/ })).toBeInTheDocument();
+});
+
+test("no saved pipelines shows an empty state that links to /pipelines", async () => {
+  await setup("/retrieval", { noPipelines: true });
+  const link = await screen.findByRole("link", { name: en["retrieval.empty.action"] });
+  expect(link).toHaveAttribute("href", "/pipelines");
+});
+
+test("too many runs shows the wait hint", async () => {
+  await setup(`/retrieval?pipelineId=${PID}`, {
+    preview: () => json({ error: { code: "too_many_runs", message: "raw" } }, 429),
+  });
+  await runWith();
+  expect(await screen.findByText(en["retrieval.err.too_many_runs"])).toBeInTheDocument();
+  expect(en["retrieval.err.too_many_runs"]).toMatch(/Wait/);
+});
+
+test("the Reranked badge appears only when a reranker ran", async () => {
+  await setup(`/retrieval?pipelineId=${PID}`);
+  await runWith();
+  await screen.findByText(en["retrieval.hits.title"]);
+  expect(screen.queryByText(en["retrieval.reranked"])).not.toBeInTheDocument();
+});
+
+test("the Reranked badge shows when rerank calls ran", async () => {
+  await setup(`/retrieval?pipelineId=${PID}`, {
+    preview: () =>
+      json(previewBody({ usage: { embedding_calls: 0, input_tokens: 0, rerank_calls: 1 } })),
+  });
+  await runWith();
+  expect(await screen.findByText(en["retrieval.reranked"])).toBeInTheDocument();
+});
+
+test("Arabic retrieval page translates the header and keeps one h1", async () => {
+  await setup(`/retrieval?pipelineId=${PID}`);
+  fireEvent.click(screen.getByRole("button", { name: /Switch language/ }));
+  expect(await screen.findByRole("heading", { level: 1 })).toHaveTextContent(ar["retrieval.title"]);
+  expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
+  expect(document.documentElement.dir).toBe("rtl");
+});
+
+test("a pinned reranker model alone does not show the Reranked badge", async () => {
+  await setup(`/retrieval?pipelineId=${PID}`, {
+    preview: () =>
+      json(
+        previewBody({
+          pins: {
+            index_version_id: IV,
+            embedding_key: "abcdefghijklmnopqrstuvwxyz",
+            chunker_id: "C01",
+            chunker_version: "1",
+            reranker_model: "bge",
+          },
+        }),
+      ),
+  });
+  await runWith();
+  await screen.findByText(en["retrieval.hits.title"]);
+  expect(screen.queryByText(en["retrieval.reranked"])).not.toBeInTheDocument();
 });

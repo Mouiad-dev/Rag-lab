@@ -148,7 +148,7 @@ test("accept needs confirmation, posts only the decision, then shows status and 
   fireEvent.click(await screen.findByRole("button", { name: en["scout.action.accept"] }));
   expect(calls.filter((c) => c.method === "POST")).toHaveLength(0);
   const dialog = screen.getByRole("dialog");
-  fireEvent.click(within(dialog).getByRole("button", { name: en["scout.dialog.yes"] }));
+  fireEvent.click(within(dialog).getByRole("button", { name: en["scout.dialog.yes.accept"] }));
   expect(await screen.findByText(/status is now Accepted/)).toBeInTheDocument();
   expect(await screen.findByText(/Decided by local-dev/)).toBeInTheDocument();
   const posts = calls.filter((c) => c.method === "POST");
@@ -174,7 +174,7 @@ test("reject cannot be submitted without a reason and sends the reason when give
   fireEvent.click(submit);
   expect(calls.filter((c) => c.method === "POST")).toHaveLength(0);
   fireEvent.click(
-    within(screen.getByRole("dialog")).getByRole("button", { name: en["scout.dialog.yes"] }),
+    within(screen.getByRole("dialog")).getByRole("button", { name: en["scout.dialog.yes.reject"] }),
   );
   await waitFor(() => {
     expect(calls.filter((c) => c.method === "POST")).toHaveLength(1);
@@ -193,7 +193,7 @@ test("a 409 shows its message and refetches the list", async () => {
   const lists = () => calls.filter((c) => c.path === `${BASE}/proposals`).length;
   const before = lists();
   fireEvent.click(
-    within(screen.getByRole("dialog")).getByRole("button", { name: en["scout.dialog.yes"] }),
+    within(screen.getByRole("dialog")).getByRole("button", { name: en["scout.dialog.yes.defer"] }),
   );
   expect(await screen.findByText(en["scout.error.proposal_already_decided"])).toBeInTheDocument();
   await waitFor(() => {
@@ -240,7 +240,7 @@ test("accepted cards show the catalogue patch and a recorded decision; no accept
       return undefined;
     }),
   );
-  fireEvent.click(await screen.findByRole("button", { name: en["scout.tab.accepted"] }));
+  fireEvent.mouseDown(await screen.findByRole("tab", { name: en["scout.tab.accepted"] }));
   expect(await screen.findByText(/Decided by local-dev/)).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: en["scout.action.accept"] })).toBeNull();
   expect(screen.queryByRole("button", { name: en["scout.action.reject"] })).toBeNull();
@@ -261,7 +261,7 @@ test("rejected cards offer no actions and a 404 decision shows no record line", 
         : undefined,
     ),
   );
-  fireEvent.click(await screen.findByRole("button", { name: en["scout.tab.rejected"] }));
+  fireEvent.mouseDown(await screen.findByRole("tab", { name: en["scout.tab.rejected"] }));
   expect(await screen.findByText("Technique p1")).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: en["scout.action.accept"] })).toBeNull();
   expect(screen.queryByRole("button", { name: en["scout.action.reject"] })).toBeNull();
@@ -270,7 +270,7 @@ test("rejected cards offer no actions and a 404 decision shows no record line", 
 
 test("deferred cards can still be accepted or rejected but not deferred again", async () => {
   setup(server({ p1: "deferred" }));
-  fireEvent.click(await screen.findByRole("button", { name: en["scout.tab.deferred"] }));
+  fireEvent.mouseDown(await screen.findByRole("tab", { name: en["scout.tab.deferred"] }));
   expect(await screen.findByRole("button", { name: en["scout.action.accept"] })).toBeEnabled();
   expect(screen.getByRole("button", { name: en["scout.action.reject"] })).toBeEnabled();
   expect(screen.queryByRole("button", { name: en["scout.action.defer"] })).toBeNull();
@@ -310,7 +310,7 @@ test("Arabic flips dir and the dialog handles Tab and Escape", async () => {
   fireEvent.click(await screen.findByRole("button", { name: ar["scout.action.accept"] }));
   const dialog = screen.getByRole("dialog");
   const no = within(dialog).getByRole("button", { name: ar["scout.dialog.no"] });
-  const yes = within(dialog).getByRole("button", { name: ar["scout.dialog.yes"] });
+  const yes = within(dialog).getByRole("button", { name: ar["scout.dialog.yes.accept"] });
   expect(no).toHaveFocus();
   yes.focus();
   fireEvent.keyDown(yes, { key: "Tab" });
@@ -329,7 +329,7 @@ test("a proposal_decision_conflict 409 shows its own message", async () => {
   );
   fireEvent.click(await screen.findByRole("button", { name: en["scout.action.accept"] }));
   fireEvent.click(
-    within(screen.getByRole("dialog")).getByRole("button", { name: en["scout.dialog.yes"] }),
+    within(screen.getByRole("dialog")).getByRole("button", { name: en["scout.dialog.yes.accept"] }),
   );
   expect(await screen.findByText(en["scout.error.proposal_decision_conflict"])).toBeInTheDocument();
 });
@@ -342,7 +342,7 @@ test("a failing decision lookup shows a load error instead of hiding the record"
         : undefined,
     ),
   );
-  fireEvent.click(await screen.findByRole("button", { name: en["scout.tab.accepted"] }));
+  fireEvent.mouseDown(await screen.findByRole("tab", { name: en["scout.tab.accepted"] }));
   expect(await screen.findByText("Technique p1")).toBeInTheDocument();
   expect(await screen.findByText(en["error.load"])).toBeInTheDocument();
 });
@@ -357,8 +357,93 @@ test("a failed clipboard write shows a copy-failed message", async () => {
       call.path === `${BASE}/proposals/p1/catalogue-patch` ? json([]) : undefined,
     ),
   );
-  fireEvent.click(await screen.findByRole("button", { name: en["scout.tab.accepted"] }));
+  fireEvent.mouseDown(await screen.findByRole("tab", { name: en["scout.tab.accepted"] }));
   fireEvent.click(await screen.findByRole("button", { name: en["scout.patch.show"] }));
   fireEvent.click(await screen.findByRole("button", { name: en["scout.patch.copy"] }));
   expect(await screen.findByText(en["scout.patch.copyFailed"])).toBeInTheDocument();
+});
+
+function me(mode: string) {
+  return json({
+    actor_id: "a",
+    mode,
+    project_ids: ["2d9e8f7a-6b5c-4a3d-8e2f-0c1b2a3d4e5f"],
+    roles: [],
+    tenant_id: "t",
+  });
+}
+
+test("signed-in reviewers see the account note only, with no stale phase reference", async () => {
+  const calls = setup(
+    server({ p1: "proposed" }, (_req, call) =>
+      call.path === "/api/v1/auth/me" ? me("token") : undefined,
+    ),
+  );
+  expect(await screen.findByText(en["scout.reviewerNote"])).toBeInTheDocument();
+  expect(en["scout.reviewerNote"]).toBe(
+    "Your decision is recorded under the account you are signed in with.",
+  );
+  await waitFor(() => {
+    expect(calls.some((c) => c.path === "/api/v1/auth/me")).toBe(true);
+  });
+  expect(screen.queryByText(en["scout.reviewerNote.dev"])).toBeNull();
+  expect(document.body.textContent).not.toMatch(/P10[.]1/);
+});
+
+test("dev mode adds the local dev user note", async () => {
+  setup(
+    server({ p1: "proposed" }, (_req, call) =>
+      call.path === "/api/v1/auth/me" ? me("dev") : undefined,
+    ),
+  );
+  expect(await screen.findByText(en["scout.reviewerNote.dev"])).toBeInTheDocument();
+  expect(en["scout.reviewerNote.dev"]).toBe(
+    "Dev mode: decisions are recorded as the local dev user.",
+  );
+  expect(screen.getByText(en["scout.reviewerNote"])).toBeInTheDocument();
+});
+
+test("the dialog keeps focus inside on a backdrop press, makes the page inert and closes on Escape", async () => {
+  setup(server({ p1: "proposed" }));
+  const opener = await screen.findByRole("button", { name: en["scout.action.accept"] });
+  const heading = screen.getByRole("heading", { name: en["scout.title"] });
+  const root = heading.closest("div.grid")?.parentElement ?? null;
+  expect(root).not.toBeNull();
+  expect(root).not.toHaveAttribute("inert");
+  opener.focus();
+  fireEvent.click(opener);
+  const dialog = screen.getByRole("dialog");
+  const keep = within(dialog).getByRole("button", { name: en["scout.dialog.no"] });
+  expect(keep).toHaveFocus();
+  expect(root).toHaveAttribute("inert");
+  expect(root?.contains(dialog)).toBe(false);
+  const notCancelled = fireEvent.mouseDown(screen.getByTestId("dialog-backdrop"));
+  expect(notCancelled).toBe(false);
+  expect(keep).toHaveFocus();
+  fireEvent.keyDown(keep, { key: "Escape" });
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(root).not.toHaveAttribute("inert");
+  expect(opener).toHaveFocus();
+});
+
+test("the inspector shows the selected run usage as the API sent it", async () => {
+  setup((_req, call) => {
+    if (call.path === `${BASE}/proposals`) return json([]);
+    if (call.path === `${BASE}/runs`) return json([report("r1")]);
+    if (call.path === `${BASE}/runs/r1`) return json({ markdown: "ok", report: report("r1") });
+    return undefined;
+  });
+  const aside = await screen.findByRole("complementary", { name: en["inspector.drawer.title"] });
+  expect(aside).toHaveTextContent(en["scout.inspector.none"]);
+  fireEvent.click(await screen.findByRole("button", { name: en["scout.run.open"] }));
+  await within(aside).findByText(en["scout.inspector.run"]);
+  // Verbatim: the USD string as sent and both token counts from report("r1").
+  expect(within(aside).getByText(en["inspector.usage.cost"]).nextElementSibling).toHaveTextContent(
+    en["inspector.cost_value"].replace("{{cost}}", "0.01"),
+  );
+  expect(
+    within(aside).getByText(en["inspector.usage.tokens"]).nextElementSibling,
+  ).toHaveTextContent(
+    en["inspector.tokens_value"].replace("{{input}}", "10").replace("{{output}}", "5"),
+  );
 });

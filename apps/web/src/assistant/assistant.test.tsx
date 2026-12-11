@@ -375,10 +375,9 @@ test("untrusted text renders as text and an uncited marker stays plain", async (
   const item = screen.getByTestId("evidence-item");
   expect(item).toHaveTextContent(IMG);
   expect(item).toHaveTextContent("Rank 1 | Score 0.5000 | used");
-  expect(container.querySelectorAll("a")).toHaveLength(
-    // nav links plus the single cited marker
-    container.querySelectorAll("nav a").length + 1,
-  );
+  // Only the cited marker and its chip are links inside the answer; [S2] and the evidence stay text.
+  expect(within(answer).getAllByRole("link")).toHaveLength(2);
+  expect(within(item).queryByRole("link")).not.toBeInTheDocument();
 });
 
 test("Cancel calls the route once and shows cancelled", async () => {
@@ -615,4 +614,183 @@ test("the stored run holds only run_id and lastSeq", async () => {
   const stored = JSON.parse(window.sessionStorage.getItem(`rf.assistant.${PROJECT_A}`) ?? "{}");
   expect(Object.keys(stored).sort()).toEqual(["lastSeq", "run_id"]);
   expect(stored).toEqual({ run_id: RUN, lastSeq: 4 });
+});
+
+function frameAt(seq: number, type: string, data: unknown, at: string): string {
+  return `id: ${seq}\nevent: ${type}\ndata: ${JSON.stringify({ ...ev(seq, type, data), at })}\n\n`;
+}
+
+function inspectorValue(label: string): string {
+  const aside = screen.getByRole("complementary", { name: en["inspector.drawer.title"] });
+  return within(aside).getByText(label).nextElementSibling?.textContent ?? "";
+}
+
+const USAGE = {
+  model_calls: 2,
+  input_tokens: 120,
+  output_tokens: 45,
+  estimated_cost_usd: "0.001230",
+};
+
+test("the inspector says there is no run yet before the first run", async () => {
+  stubSse(() => liveStream().response);
+  setup();
+  const aside = await screen.findByRole("complementary", { name: en["inspector.drawer.title"] });
+  expect(aside).toHaveTextContent(en["assistant.inspector.none"]);
+});
+
+test("the inspector shows usage, the cost string verbatim, total time and first-word time", async () => {
+  stubSse(() =>
+    fixedStream(
+      frameAt(1, "run_started", {}, "2026-01-01T00:00:00Z") +
+        frameAt(2, "answer_delta", { text: "Par" }, "2026-01-01T00:00:01.500Z") +
+        frameAt(
+          3,
+          "run_completed",
+          {
+            response: response({
+              usage: USAGE,
+              pins: { chat_model: "chat-x", chat_provider: "ollama", technique_id: "R02" },
+            }),
+          },
+          "2026-01-01T00:00:04Z",
+        ),
+    ),
+  );
+  setup();
+  await ask();
+  await screen.findByTestId("answer");
+  await waitFor(() => {
+    expect(inspectorValue(en["inspector.usage.cost"])).toContain("0.001230");
+  });
+  expect(inspectorValue(en["inspector.usage.calls"])).toBe("2");
+  const latency = inspectorValue(en["inspector.usage.latency"]);
+  expect(latency).toContain("4,000 ms");
+  expect(latency).toContain("first token 1,500 ms");
+  expect(latency).toContain(en["inspector.latency_source.event_timestamps"]);
+  const aside = screen.getByRole("complementary", { name: en["inspector.drawer.title"] });
+  expect(aside).toHaveTextContent("chat-x");
+});
+
+test("a missing start time is shown as not recorded", async () => {
+  // No run_started event: the start is unknown, so neither value can be computed.
+  stubSse(() =>
+    fixedStream(
+      frameAt(1, "answer_delta", { text: "x" }, "2026-01-01T00:00:01Z") +
+        frameAt(
+          2,
+          "run_completed",
+          { response: response({ usage: USAGE }) },
+          "2026-01-01T00:00:04Z",
+        ),
+    ),
+  );
+  setup();
+  await ask();
+  await screen.findByTestId("answer");
+  await waitFor(() => {
+    expect(inspectorValue(en["inspector.usage.latency"])).toBe(
+      `${en["inspector.not_recorded"]}; ${en["inspector.ttft_missing"]}`,
+    );
+  });
+});
+
+test("a negative delta is shown as not recorded", async () => {
+  // The end is before the start: a negative total is not shown.
+  stubSse(() =>
+    fixedStream(
+      frameAt(1, "run_started", {}, "2026-01-01T00:00:10Z") +
+        frameAt(
+          2,
+          "run_completed",
+          { response: response({ usage: USAGE }) },
+          "2026-01-01T00:00:04Z",
+        ),
+    ),
+  );
+  setup();
+  await ask();
+  await screen.findByTestId("answer");
+  await waitFor(() => {
+    expect(inspectorValue(en["inspector.usage.calls"])).toBe("2");
+  });
+  const latency = inspectorValue(en["inspector.usage.latency"]);
+  expect(latency).toContain(en["inspector.not_recorded"]);
+  expect(latency).not.toMatch(/-\d/);
+});
+
+test("a null estimated cost is shown as not recorded", async () => {
+  stubSse(() =>
+    fixedStream(
+      frame(1, "run_completed", {
+        response: response({ usage: { ...USAGE, estimated_cost_usd: null } }),
+      }),
+    ),
+  );
+  setup();
+  await ask();
+  await screen.findByTestId("answer");
+  await waitFor(() => {
+    expect(inspectorValue(en["inspector.usage.calls"])).toBe("2");
+  });
+  expect(inspectorValue(en["inspector.usage.cost"])).toBe(en["inspector.not_recorded"]);
+});
+
+test("Enter sends, but not during IME composition, with Shift, or when asking is not allowed", async () => {
+  stubSse(() => liveStream().response);
+  const { rest } = setup();
+  await screen.findByRole("option", { name: /C01 \| embed-x/ });
+  const box = screen.getByLabelText(en["assistant.question.label"]);
+
+  // Empty question: asking is not allowed.
+  fireEvent.keyDown(box, { key: "Enter" });
+  expect(rest.starts).toHaveLength(0);
+
+  fireEvent.change(box, { target: { value: "What is new?" } });
+  fireEvent.keyDown(box, { key: "Enter", isComposing: true });
+  fireEvent.keyDown(box, { key: "Enter", shiftKey: true });
+  expect(rest.starts).toHaveLength(0);
+
+  fireEvent.keyDown(box, { key: "Enter" });
+  await waitFor(() => {
+    expect(rest.starts).toHaveLength(1);
+  });
+  expect(rest.starts[0]).toMatchObject({ question: "What is new?" });
+});
+
+test("the draft and the checked answer carry different labels", async () => {
+  const live = liveStream();
+  stubSse(() => live.response);
+  setup();
+  await ask();
+  await screen.findByRole("button", { name: en["assistant.cancel"] });
+  live.push(frame(1, "answer_delta", { text: "Draft words" }));
+  const draft = await screen.findByTestId("draft");
+  expect(draft).toHaveTextContent(en["assistant.draft.badge"]);
+  expect(draft).not.toHaveTextContent(en["assistant.status.answered"]);
+  // The always-mounted live region stays empty while the draft streams.
+  const liveStatus = screen.getByTestId("answer-status-live");
+  expect(liveStatus).toHaveAttribute("role", "status");
+  expect(liveStatus).toBeEmptyDOMElement();
+  live.push(frame(2, "run_completed", { response: response() }));
+  const answer = await screen.findByTestId("answer");
+  expect(answer).toHaveTextContent(en["assistant.status.answered"]);
+  expect(liveStatus).toHaveTextContent(en["assistant.status.answered"]);
+  expect(answer).not.toHaveTextContent(en["assistant.draft.badge"]);
+  expect(en["assistant.draft.badge"]).not.toBe(en["assistant.status.answered"]);
+});
+
+test("a citation chip links to the source route", async () => {
+  stubSse(() => fixedStream(frame(1, "run_completed", { response: response() })));
+  const { history } = setup();
+  await ask();
+  const chip = await screen.findByRole("link", {
+    name: en["assistant.citations.open"].replace("{{marker}}", "S1"),
+  });
+  expect(chip).toHaveTextContent("S1");
+  fireEvent.click(chip);
+  await waitFor(() => {
+    expect(history.location.pathname).toBe(`/documents/${DOC}/versions/${DV}`);
+  });
+  expect(new URLSearchParams(history.location.search).get("block")).toBe("blk-7");
 });

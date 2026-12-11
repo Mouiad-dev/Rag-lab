@@ -177,7 +177,7 @@ def test_temporal_without_extra_returns_engine_unavailable(monkeypatch, caplog):
     assert "secret" not in caplog.text
 
 
-def test_create_engine_selects_postgres_and_passes_no_sandbox(monkeypatch):
+def test_create_engine_selects_postgres_and_passes_no_sandbox_by_default(monkeypatch):
     from rag_foundry_worker import main as main_module
 
     calls = {}
@@ -195,6 +195,94 @@ def test_create_engine_selects_postgres_and_passes_no_sandbox(monkeypatch):
     assert isinstance(engine, FakePostgresEngine)
     assert calls["args"][1] is registry
     assert calls["kwargs"]["sandbox"] is None
+
+
+DIGEST = "sha256:" + "a" * 64
+IMAGE = f"python:3.12-slim@{DIGEST}"
+
+
+class FakeContainerSandbox:
+    instances: list = []
+
+    def __init__(self, image, *, root, broker, **kwargs):
+        self.image = image
+        self.root = root
+        self.broker = broker
+        FakeContainerSandbox.instances.append(self)
+
+
+def test_create_engine_postgres_passes_built_sandbox(monkeypatch, tmp_path):
+    from rag_foundry_worker import main as main_module
+
+    FakeContainerSandbox.instances = []
+    calls = {}
+
+    class FakePostgresEngine:
+        def __init__(self, *args, **kwargs):
+            calls["kwargs"] = kwargs
+
+    monkeypatch.setattr(main_module, "PostgresJobEngine", FakePostgresEngine)
+    monkeypatch.setattr(main_module, "SqlScopeGuard", lambda _database: object())
+    monkeypatch.setattr(main_module, "SqlJobStore", lambda _database: object())
+    monkeypatch.setattr(main_module, "ContainerSandbox", FakeContainerSandbox)
+    settings = Settings(sandbox_backend="docker", sandbox_image=IMAGE, sandbox_root=tmp_path / "sbx")
+    asyncio.run(main_module._create_engine(settings, object(), object()))
+    assert len(FakeContainerSandbox.instances) == 1
+    fake = FakeContainerSandbox.instances[0]
+    assert calls["kwargs"]["sandbox"] is fake
+    assert fake.image == IMAGE
+    assert fake.root == tmp_path / "sbx"
+
+
+def test_create_engine_temporal_passes_built_sandbox(monkeypatch, tmp_path):
+    from rag_foundry_worker import main as main_module
+    from rag_foundry_worker.jobs import temporal
+
+    FakeContainerSandbox.instances = []
+    captured = {}
+
+    async def fake_create(registry, guard, clock, **kwargs):
+        captured.update(kwargs)
+        return "engine"
+
+    monkeypatch.setattr(temporal, "create_temporal_engine", fake_create)
+    monkeypatch.setattr(main_module, "SqlScopeGuard", lambda _database: object())
+    monkeypatch.setattr(main_module, "ContainerSandbox", FakeContainerSandbox)
+    settings = Settings(
+        job_engine="temporal",
+        temporal_address="temporal.local:7233",
+        sandbox_backend="docker",
+        sandbox_image=IMAGE,
+        sandbox_root=tmp_path / "sbx",
+    )
+    assert asyncio.run(main_module._create_engine(settings, object(), object())) == "engine"
+    assert captured["sandbox"] is FakeContainerSandbox.instances[0]
+    assert captured["address"] == "temporal.local:7233"
+
+
+def test_sandbox_construction_error_maps_to_sandbox_not_configured(monkeypatch, tmp_path):
+    from rag_foundry_jobs.ports import JobError
+    from rag_foundry_sandbox.errors import SandboxError
+    from rag_foundry_worker import main as main_module
+
+    def failing(*_args, **_kwargs):
+        raise SandboxError("backend_unavailable")
+
+    monkeypatch.setattr(main_module, "ContainerSandbox", failing)
+    monkeypatch.setattr(main_module, "SqlScopeGuard", lambda _database: object())
+    settings = Settings(sandbox_backend="docker", sandbox_image=IMAGE, sandbox_root=tmp_path / "sbx")
+    with pytest.raises(JobError) as info:
+        asyncio.run(main_module._create_engine(settings, object(), object()))
+    assert info.value.code == "sandbox_not_configured"
+    assert "sha256" not in str(info.value)
+
+
+def test_startup_logs_sandbox_backend_without_image(caplog):
+    with caplog.at_level(logging.INFO, logger="rag_foundry_worker"):
+        assert main(["--once"]) == 0
+    assert "worker sandbox backend=none" in caplog.text
+    assert "sandbox_not_configured" in caplog.text
+    assert "sha256" not in caplog.text
 
 
 def test_stop_event_ends_injected_engine_loop(monkeypatch, tmp_path):

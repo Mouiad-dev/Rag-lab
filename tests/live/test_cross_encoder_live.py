@@ -14,7 +14,7 @@ pytestmark = pytest.mark.live
     reason="set RAG_LIVE_RERANK=1 and RAG_RERANK_MODEL_DIR to run the local cross-encoder",
 )
 def test_local_cross_encoder_contract_and_facts():
-    adapter = SentenceTransformersCrossEncoder()
+    adapter = SentenceTransformersCrossEncoder(os.environ["RAG_RERANK_MODEL_DIR"])
     asyncio.run(_check(adapter))
 
 

@@ -37,6 +37,17 @@ FORBIDDEN_DISTRIBUTIONS = (
     "google-generativeai",
 )
 
+LOCAL_ML_MODULES = (
+    "sentence_transformers",
+    "torch",
+    "transformers",
+    "safetensors",
+    "PIL",
+    "colpali_engine",
+    "llama_cpp",
+    "peft",
+)
+
 
 def _imported_names(source: str) -> list[str]:
     """Dotted module names imported by `source`; `from a import b` also yields `a.b`."""
@@ -56,6 +67,10 @@ def _matches(name: str, forbidden: str) -> bool:
 
 def imports_vendor_sdk(source: str) -> bool:
     return any(_matches(n, f) for n in _imported_names(source) for f in FORBIDDEN_MODULES)
+
+
+def imports_local_ml(source: str) -> bool:
+    return any(_matches(n, m) for n in _imported_names(source) for m in LOCAL_ML_MODULES)
 
 
 def imports_langchain(source: str) -> bool:
@@ -93,6 +108,15 @@ def test_vendor_sdks_only_in_adapters() -> None:
     assert offenders == [], f"vendor SDK imported outside providers adapters: {offenders}"
 
 
+def test_local_ml_libraries_only_in_providers() -> None:
+    offenders = [
+        str(p.relative_to(REPO_ROOT))
+        for p in python_sources()
+        if not p.is_relative_to(PROVIDERS_ROOT) and imports_local_ml(p.read_text(encoding="utf-8"))
+    ]
+    assert offenders == [], f"local ML library imported outside packages/providers: {offenders}"
+
+
 def test_providers_do_not_import_langchain() -> None:
     offenders = [
         str(p.relative_to(REPO_ROOT))
@@ -126,6 +150,14 @@ def test_vendor_detector_flags_imports() -> None:
     assert not imports_vendor_sdk("import os\nfrom pathlib import Path\nimport google.protobuf")
     assert not imports_vendor_sdk("from google import protobuf")
     assert not imports_vendor_sdk("import openai_compat_local")
+
+
+def test_local_ml_detector() -> None:
+    assert imports_local_ml("import torch")
+    assert imports_local_ml("from PIL import Image")
+    assert imports_local_ml("from safetensors.torch import load_file")
+    assert not imports_local_ml("import torchvision_like")
+    assert not imports_local_ml("import transformers_compat")
 
 
 def test_langchain_detector() -> None:

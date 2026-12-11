@@ -10,7 +10,7 @@ Verified 2026-11-23 (PyPI metadata, local model files, installed packages):
 - colSmol-256M is a PEFT LoRA adapter. Its ``adapter_config.json`` names
   ``vidore/ColSmolVLM-Instruct-256M-base`` (same commit as ``vidore/ColSmolVLM-Instruct-256M``). A name would
   be resolved over the network, so the adapter files are mirrored into a temporary overlay directory whose
-  ``adapter_config.json`` points at the local base directory (``RAG_VISUAL_BASE_DIR``, default: the sibling
+  ``adapter_config.json`` points at the local base directory (``base_dir`` argument, default: the sibling
   directory ``ColSmolVLM-Instruct-256M``). Files under ``var/models`` are never modified; the overlay is
   deleted after loading.
 - Weights: safetensors only (``use_safetensors=True``), ``trust_remote_code=False``, ``local_files_only=True``,
@@ -23,7 +23,6 @@ never reads or changes ``Image.MAX_IMAGE_PIXELS`` or any other Pillow global.
 
 import asyncio
 import json
-import os
 import shutil
 import struct
 import tempfile
@@ -64,9 +63,9 @@ def png_pixel_count(png: bytes) -> int:
 
 class ColPaliPageEncoder(PageImageEncoder):
     def __init__(self, model_dir: str | Path | None = None, *, base_dir: str | Path | None = None) -> None:
-        configured = model_dir or os.environ.get("RAG_VISUAL_MODEL_DIR")
+        configured = model_dir
         self._model_dir = Path(configured) if configured else None
-        base = base_dir or os.environ.get("RAG_VISUAL_BASE_DIR")
+        base = base_dir
         if base:
             self._base_dir: Path | None = Path(base)
         elif self._model_dir is not None:
@@ -103,7 +102,7 @@ class ColPaliPageEncoder(PageImageEncoder):
             or not all((adapter / name).is_file() for name in (*_OVERLAY_FILES, "modules.json"))
             or not (base / "model.safetensors").is_file()
         ):
-            raise AdapterDependencyError(_EXTRA)  # model files missing or RAG_VISUAL_MODEL_DIR unset
+            raise AdapterDependencyError(_EXTRA)  # model files missing or model_dir not given
         for directory in (adapter, base):  # safetensors only: refuse pickle-style weights and any symlink
             # rglob does not descend into symlinked folders but copytree would follow them, so refuse symlinks.
             entries = list(directory.rglob("*"))

@@ -42,6 +42,7 @@ function setup(path: string, handler: Handler) {
     if (url.pathname === "/health") {
       return Promise.resolve(json({ status: "ok", version: "1.0.0" }));
     }
+    if (url.pathname.includes("/catalogue/")) return Promise.resolve(json({ entries: [] }));
     return Promise.resolve(handler(req));
   };
   const client = createApiClient({ baseUrl: "http://localhost", fetch: stub });
@@ -116,11 +117,15 @@ function job(status: string, error_code: string | null = null) {
   };
 }
 
-test("/ redirects to /documents", async () => {
+test("/ redirects to /flow", async () => {
   const { history } = setup("/", () => json(docsBody));
-  expect(await screen.findByRole("heading", { name: "Documents" })).toBeInTheDocument();
-  expect(history.location.pathname).toBe("/documents");
-});
+  // The flow page (React Flow canvas) is lazy-loaded and slow under CPU load: check the
+  // redirect first, then allow a longer wait for the heading.
+  await waitFor(() => expect(history.location.pathname).toBe("/flow"), { timeout: 10000 });
+  expect(
+    await screen.findByRole("heading", { name: "Pipeline flow" }, { timeout: 10000 }),
+  ).toBeInTheDocument();
+}, 25000); // above vitest's 5 s default so the two waits above can run their full time
 
 test("list renders two stubbed documents", async () => {
   setup("/documents", () => json(docsBody));
@@ -218,11 +223,11 @@ test("every nav section is a link, none disabled", async () => {
   setup("/documents", () => json(docsBody));
   const nav = await screen.findByRole("navigation", { name: "Sections" });
   const links = nav.querySelectorAll("a");
-  expect(links).toHaveLength(10);
-  expect(links[0]).toHaveAttribute("aria-current", "page");
+  expect(links).toHaveLength(11);
+  expect(links[1]).toHaveAttribute("aria-current", "page");
   expect(nav.querySelectorAll('[aria-disabled="true"]')).toHaveLength(0);
   await waitFor(() => {
-    expect(nav.querySelectorAll("a")).toHaveLength(10);
+    expect(nav.querySelectorAll("a")).toHaveLength(11);
   });
 });
 

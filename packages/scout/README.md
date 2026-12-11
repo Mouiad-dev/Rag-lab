@@ -22,7 +22,7 @@ The worker registers the `scout.run` job and seeds the weekly schedule (Monday 0
 | `RAG_FOUNDRY_PROVIDERS_CONFIG` | Path to the providers config (needed when `model_profile` is set). |
 | `RAG_FOUNDRY_TECHNIQUES_CATALOGUE` | Path to `config/techniques.json` (needed in the Docker image). |
 | `RAG_FOUNDRY_SCOUT_SCHEDULE` | `0` disables the weekly schedule. On by default. |
-| `GITHUB_TOKEN` | Optional. Raises the GitHub search limit. Env only, never logged. |
+| `GITHUB_TOKEN` | Optional. Raises the GitHub search limit. Read by worker Settings (`GITHUB_TOKEN` or `RAG_FOUNDRY_GITHUB_TOKEN`) and passed to the fetcher; never logged. |
 
 Default triage profile is `local-chat` (Ollama, no keys, USD 0). The paid `anthropic-haiku` profile is opt-in through `model_profile`.
 

@@ -1,14 +1,22 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
+import { AlertCircleIcon, CheckCircle2Icon } from "lucide-react";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { EmptyState, LoadingState } from "@/components/states";
+import { inputClass, labelClass } from "@/components/fields";
 import type { ApiClient } from "../api/client.ts";
 import type { components } from "../api/schema";
 import { PROJECT_ID } from "../config.ts";
-import PipelineBuilder from "./PipelineBuilder.tsx";
+import StepPage from "../flow/StepPage.tsx";
+import { usePublishInspector, type InspectorFacts } from "../inspector/InspectorContext.tsx";
+import PipelineBuilder, { useIndexVersions } from "./PipelineBuilder.tsx";
 import { emptySpec, type PipelineIssue, type RetrievalPipelineSpec } from "./techniques.ts";
-import "./pipelines.css";
 
 type PipelineView = components["schemas"]["PipelineView"];
+type IndexVersionView = components["schemas"]["IndexVersionView"];
 
 const KNOWN_ERRORS = ["name_taken", "revision_conflict", "pipeline_too_large", "validation_error"];
 
@@ -30,6 +38,38 @@ function errorCode(error: unknown, status: number): string {
 }
 
 type Status = { kind: "valid" } | { kind: "saved" } | null;
+
+// Only what the current spec and the index-versions response state. Validate and save make no
+// model calls, so no usage is published.
+function pipelineFacts(
+  spec: RetrievalPipelineSpec,
+  chosen: IndexVersionView | undefined,
+): InspectorFacts {
+  const stages = [spec.retriever, ...spec.selectors, ...(spec.reranker ? [spec.reranker] : [])];
+  const modelUse: { role: string; model?: string; provider?: string }[] = [];
+  if (chosen) {
+    modelUse.push({
+      role: "embedding",
+      model: chosen.embedding_model,
+      provider: chosen.embedding_provider,
+    });
+  }
+  if (spec.reranker) modelUse.push({ role: "rerank" });
+  return {
+    techniques: stages.map((s) => ({ id: s.technique_id })),
+    techniquesSource: "config",
+    settings: chosen
+      ? {
+          index_version_id: chosen.id,
+          embedding_key: chosen.embedding_key,
+          chunker_id: chosen.chunker_id,
+          chunker_version: chosen.chunker_version,
+        }
+      : {},
+    ...(modelUse.length > 0 ? { modelUse } : {}),
+    raw: spec,
+  };
+}
 
 function Editor({
   client,
@@ -144,117 +184,186 @@ function Editor({
   const incomplete = spec.index_version_id === "";
   const canSend = !invalidJson && !incomplete && !busy;
 
+  const versions = useIndexVersions(client);
+  const chosen = versions.data?.find((v) => v.id === spec.index_version_id);
+  usePublishInspector("index", pipelineFacts(spec, chosen));
+
   return (
-    <div>
-      <h3>{current ? t("pipelines.editing", { name: current.name }) : t("pipelines.new")}</h3>
-      {current && (
-        <p>
-          {t("pipelines.meta", {
-            revision: current.revision,
-            created: current.created_by,
-            updated: current.updated_by,
-          })}
-        </p>
-      )}
-      <label>
-        {t("pipelines.field.name")}
-        <input
-          type="text"
-          value={name}
-          onChange={(event) => {
-            setName(event.target.value);
+    <Card>
+      <CardHeader>
+        <CardTitle>
+          <h2 className="text-lg font-semibold">
+            {current ? t("pipelines.editing", { name: current.name }) : t("pipelines.new")}
+          </h2>
+        </CardTitle>
+        {current && (
+          <p className="text-sm text-muted-foreground">
+            {t("pipelines.meta", {
+              revision: current.revision,
+              created: current.created_by,
+              updated: current.updated_by,
+            })}
+          </p>
+        )}
+      </CardHeader>
+      <CardContent className="flex flex-col gap-4">
+        <div className="grid gap-3 md:grid-cols-2">
+          <label className={labelClass}>
+            {t("pipelines.field.name")}
+            <input
+              className={inputClass}
+              type="text"
+              value={name}
+              onChange={(event) => {
+                setName(event.target.value);
+                clearResult();
+              }}
+            />
+          </label>
+          <label className={labelClass}>
+            {t("pipelines.field.description")}
+            <input
+              className={inputClass}
+              type="text"
+              value={description}
+              onChange={(event) => {
+                setDescription(event.target.value);
+                clearResult();
+              }}
+            />
+          </label>
+        </div>
+        <PipelineBuilder
+          client={client}
+          value={spec}
+          onChange={(next) => {
+            setSpec(next);
             clearResult();
           }}
+          onInvalidChange={setInvalidJson}
+          issues={issues}
         />
-      </label>{" "}
-      <label>
-        {t("pipelines.field.description")}
-        <input
-          type="text"
-          value={description}
-          onChange={(event) => {
-            setDescription(event.target.value);
-            clearResult();
-          }}
-        />
-      </label>
-      <PipelineBuilder
-        client={client}
-        value={spec}
-        onChange={(next) => {
-          setSpec(next);
-          clearResult();
-        }}
-        onInvalidChange={setInvalidJson}
-        issues={issues}
-      />
-      {invalidJson && <p role="alert">{t("pipelines.blocked")}</p>}
-      <p>
-        <button
-          type="button"
-          disabled={!canSend}
-          onClick={() => {
-            validate.mutate(spec);
-          }}
-        >
-          {validate.isPending ? t("pipelines.validating") : t("pipelines.validate")}
-        </button>{" "}
-        <button
-          type="button"
-          disabled={!canSend || name.trim() === ""}
-          onClick={() => {
-            save.mutate({ name: name.trim(), description, spec });
-          }}
-        >
-          {save.isPending ? t("pipelines.saving") : t("pipelines.save")}
-        </button>{" "}
-        {current && !confirming && (
-          <button
+        {invalidJson && (
+          <Alert variant="destructive">
+            <AlertDescription>{t("pipelines.blocked")}</AlertDescription>
+          </Alert>
+        )}
+        <div className="flex flex-wrap items-center gap-2 border-t pt-4">
+          <Button
             type="button"
-            disabled={busy}
+            variant="outline"
+            disabled={!canSend}
             onClick={() => {
-              setConfirming(true);
+              validate.mutate(spec);
             }}
           >
-            {t("pipelines.delete")}
-          </button>
+            {validate.isPending ? t("pipelines.validating") : t("pipelines.validate")}
+          </Button>
+          <Button
+            type="button"
+            disabled={!canSend || name.trim() === ""}
+            onClick={() => {
+              save.mutate({ name: name.trim(), description, spec });
+            }}
+          >
+            {save.isPending ? t("pipelines.saving") : t("pipelines.save")}
+          </Button>
+          {current && !confirming && (
+            <Button
+              type="button"
+              variant="destructive"
+              disabled={busy}
+              className="ms-auto"
+              onClick={() => {
+                setConfirming(true);
+              }}
+            >
+              {t("pipelines.delete")}
+            </Button>
+          )}
+        </div>
+        {incomplete && !invalidJson && (
+          <p className="text-sm text-muted-foreground">{t("pipelines.needIndex")}</p>
         )}
         {current && confirming && (
-          <>
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => {
-                remove.mutate(current.id);
-              }}
-            >
-              {t("pipelines.delete.confirm")}
-            </button>{" "}
-            <button
-              type="button"
-              onClick={() => {
-                setConfirming(false);
-              }}
-            >
-              {t("pipelines.delete.cancel")}
-            </button>
-          </>
+          <Alert variant="destructive">
+            <AlertCircleIcon aria-hidden="true" />
+            <AlertTitle>{t("pipelines.delete.warn", { name: current.name })}</AlertTitle>
+            <AlertDescription>
+              <div className="mt-2 flex flex-wrap gap-2">
+                <Button
+                  type="button"
+                  variant="destructive"
+                  disabled={busy}
+                  onClick={() => {
+                    remove.mutate(current.id);
+                  }}
+                >
+                  {t("pipelines.delete.confirm")}
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => {
+                    setConfirming(false);
+                  }}
+                >
+                  {t("pipelines.delete.cancel")}
+                </Button>
+              </div>
+            </AlertDescription>
+          </Alert>
         )}
-      </p>
-      {status?.kind === "valid" && <p role="status">{t("pipelines.valid")}</p>}
-      {status?.kind === "saved" && <p role="status">{t("pipelines.saved")}</p>}
-      {errorKey !== null && (
-        <p role="alert">
-          {t(`pipelines.err.${errorKey}`)}{" "}
-          {errorKey === "revision_conflict" && (
-            <button type="button" onClick={onReload}>
-              {t("pipelines.reload")}
-            </button>
-          )}
-        </p>
-      )}
-    </div>
+        {status !== null && (
+          <Alert role="status">
+            <CheckCircle2Icon
+              aria-hidden="true"
+              className="text-emerald-600 dark:text-emerald-400"
+            />
+            <AlertTitle>
+              {status.kind === "valid" ? t("pipelines.valid") : t("pipelines.saved")}
+            </AlertTitle>
+            {status.kind === "valid" && (
+              <AlertDescription>{t("pipelines.valid.next")}</AlertDescription>
+            )}
+          </Alert>
+        )}
+        {issues.length > 0 && status === null && (
+          <Alert variant="destructive">
+            <AlertCircleIcon aria-hidden="true" />
+            <AlertTitle>{t("pipelines.issues.title", { count: issues.length })}</AlertTitle>
+            <AlertDescription>{t("pipelines.issues.next")}</AlertDescription>
+          </Alert>
+        )}
+        {errorKey !== null && (
+          <Alert variant="destructive">
+            <AlertCircleIcon aria-hidden="true" />
+            <AlertTitle>{t(`pipelines.err.${errorKey}`)}</AlertTitle>
+            <AlertDescription>
+              <p>{t(`pipelines.err.${errorKey}.next`)}</p>
+              {errorKey === "revision_conflict" && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="mt-2"
+                  onClick={onReload}
+                >
+                  {t("pipelines.reload")}
+                </Button>
+              )}
+            </AlertDescription>
+          </Alert>
+        )}
+      </CardContent>
+    </Card>
   );
+}
+
+function formatUpdated(value: string, locale: string): string {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+  return new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(date);
 }
 
 export default function PipelinesPage({
@@ -266,7 +375,8 @@ export default function PipelinesPage({
   pipelineId?: string | undefined;
   onOpen: (id: string | undefined) => void;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const locale = i18n.resolvedLanguage ?? "en";
   const [nonce, setNonce] = useState(0);
   // A pipeline just created here: shown at once and carries the "saved" notice across the URL change.
   const [created, setCreated] = useState<PipelineView | null>(null);
@@ -323,6 +433,11 @@ export default function PipelinesPage({
     setNonce(nonce + 1);
   }
 
+  function startNew() {
+    setNonce(nonce + 1);
+    open(undefined);
+  }
+
   let editor;
   if (pipelineId === undefined) {
     editor = (
@@ -349,7 +464,13 @@ export default function PipelinesPage({
       />
     );
   } else if (detail.isError) {
-    editor = <p role="alert">{t("pipelines.error.load")}</p>;
+    editor = (
+      <Alert variant="destructive">
+        <AlertCircleIcon aria-hidden="true" />
+        <AlertTitle>{t("pipelines.error.load_one")}</AlertTitle>
+        <AlertDescription>{t("pipelines.error.load_one.next")}</AlertDescription>
+      </Alert>
+    );
   } else if (detail.data) {
     editor = (
       <Editor
@@ -363,83 +484,107 @@ export default function PipelinesPage({
       />
     );
   } else {
-    editor = <p>{t("pipelines.loading")}</p>;
+    editor = <LoadingState label={t("pipelines.loading")} />;
   }
 
   return (
-    <section>
-      <h2>{t("pipelines.title")}</h2>
-      <p>{t("pipelines.intro")}</p>
-      <h3>{t("pipelines.list.title")}</h3>
-      {list.isError && <p role="alert">{t("pipelines.error.load")}</p>}
-      {list.isSuccess && list.data.length === 0 && <p>{t("pipelines.list.empty")}</p>}
-      {list.isSuccess && list.data.length > 0 && (
-        <table>
-          <caption>{t("pipelines.list.title")}</caption>
-          <thead>
-            <tr>
-              <th scope="col">{t("pipelines.col.name")}</th>
-              <th scope="col">{t("pipelines.col.revision")}</th>
-              <th scope="col">{t("pipelines.col.updated")}</th>
-              <th scope="col">{t("pipelines.col.by")}</th>
-              <th scope="col">
-                <span className="visually-hidden">{t("pipelines.col.open")}</span>
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {list.data.map((p) => (
-              <tr key={p.id}>
-                <td>{p.name}</td>
-                <td>{p.revision}</td>
-                <td>{p.updated_at}</td>
-                <td>{p.updated_by}</td>
-                <td>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      open(p.id);
+    <StepPage topic="index" title={t("pipelines.title")}>
+      <div className="flex flex-col gap-4">
+        <Card>
+          <CardHeader>
+            <CardTitle>
+              <h2 className="text-lg font-semibold">{t("pipelines.list.title")}</h2>
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="flex flex-col gap-4">
+            {list.isPending && <LoadingState />}
+            {list.isError && (
+              <Alert variant="destructive">
+                <AlertCircleIcon aria-hidden="true" />
+                <AlertTitle>{t("pipelines.error.load")}</AlertTitle>
+                <AlertDescription>{t("pipelines.error.load.next")}</AlertDescription>
+              </Alert>
+            )}
+            {list.isSuccess && list.data.length === 0 && (
+              <EmptyState title={t("pipelines.list.empty")} text={t("pipelines.list.empty.text")} />
+            )}
+            {list.isSuccess && list.data.length > 0 && (
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  <caption className="sr-only">{t("pipelines.list.title")}</caption>
+                  <thead>
+                    <tr className="border-b text-start text-muted-foreground">
+                      <th scope="col" className="px-2 py-1.5 text-start font-medium">
+                        {t("pipelines.col.name")}
+                      </th>
+                      <th scope="col" className="px-2 py-1.5 text-start font-medium">
+                        {t("pipelines.col.revision")}
+                      </th>
+                      <th scope="col" className="px-2 py-1.5 text-start font-medium">
+                        {t("pipelines.col.updated")}
+                      </th>
+                      <th scope="col" className="px-2 py-1.5">
+                        <span className="sr-only">{t("pipelines.col.open")}</span>
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {list.data.map((p) => (
+                      <tr key={p.id} className="border-b last:border-b-0">
+                        <td className="px-2 py-1.5 font-medium">{p.name}</td>
+                        <td className="px-2 py-1.5">{p.revision}</td>
+                        <td className="px-2 py-1.5">{formatUpdated(p.updated_at, locale)}</td>
+                        <td className="px-2 py-1.5 text-end">
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            aria-label={t("pipelines.open", { name: p.name })}
+                            onClick={() => {
+                              open(p.id);
+                            }}
+                          >
+                            {t("pipelines.col.open")}
+                          </Button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+            <div className="flex flex-wrap items-end gap-3 border-t pt-4">
+              <Button type="button" onClick={startNew}>
+                {t("pipelines.new")}
+              </Button>
+              <div className="flex flex-wrap items-end gap-2 md:ms-auto">
+                <label className={`${labelClass} w-64`}>
+                  {t("pipelines.openById")}
+                  <input
+                    className={inputClass}
+                    type="text"
+                    value={openId}
+                    onChange={(event) => {
+                      setOpenId(event.target.value);
                     }}
-                  >
-                    {t("pipelines.open", { name: p.name })}
-                  </button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
-      <p>
-        <button
-          type="button"
-          onClick={() => {
-            setNonce(nonce + 1);
-            open(undefined);
-          }}
-        >
-          {t("pipelines.new")}
-        </button>{" "}
-        <label>
-          {t("pipelines.openById")}
-          <input
-            type="text"
-            value={openId}
-            onChange={(event) => {
-              setOpenId(event.target.value);
-            }}
-          />
-        </label>{" "}
-        <button
-          type="button"
-          disabled={openId.trim() === ""}
-          onClick={() => {
-            open(openId.trim());
-          }}
-        >
-          {t("pipelines.openById.go")}
-        </button>
-      </p>
-      {editor}
-    </section>
+                  />
+                </label>
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={openId.trim() === ""}
+                  onClick={() => {
+                    open(openId.trim());
+                  }}
+                >
+                  {t("pipelines.openById.go")}
+                </Button>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+        {editor}
+      </div>
+    </StepPage>
   );
 }

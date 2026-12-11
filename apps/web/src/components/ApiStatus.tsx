@@ -24,7 +24,7 @@ export default function ApiStatus({ client = apiClient }: { client?: ApiClient }
     text = t("status.ok", { version: query.data["version"] ?? "" });
   }
   return (
-    <p role="status" className="api-status">
+    <p role="status" className="text-sm text-muted-foreground">
       {text}
     </p>
   );

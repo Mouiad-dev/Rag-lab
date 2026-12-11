@@ -16,7 +16,6 @@ drops all special tokens, so item vectors align one to one with text offsets.
 """
 
 import asyncio
-import os
 from collections.abc import Sequence
 from pathlib import Path
 from time import monotonic
@@ -31,7 +30,7 @@ from rag_foundry_providers.usage import Operation, TokenSource, Usage
 
 class SentenceTransformersTokenEncoder(TokenEncoder):
     def __init__(self, model_dir: str | Path | None = None, *, max_tokens: int = 8192) -> None:
-        configured = model_dir or os.environ.get("RAG_TOKEN_MODEL_DIR")
+        configured = model_dir
         self._model_dir = Path(configured) if configured else None
         self.max_tokens = max_tokens
         self._model: Any = None
@@ -55,7 +54,7 @@ class SentenceTransformersTokenEncoder(TokenEncoder):
             return
         directory = self._model_dir
         if directory is None or not directory.is_dir() or not (directory / "model.safetensors").is_file():
-            raise AdapterDependencyError("tokens")  # model files missing or RAG_TOKEN_MODEL_DIR unset
+            raise AdapterDependencyError("tokens")  # model files missing or model_dir not given
         try:
             from safetensors import SafetensorError
             from sentence_transformers import SentenceTransformer

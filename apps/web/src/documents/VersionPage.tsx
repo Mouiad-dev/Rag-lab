@@ -2,6 +2,13 @@ import { useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
+import { Loader2Icon } from "lucide-react";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { ErrorState, LoadingState } from "@/components/states";
+import StepPage from "../flow/StepPage.tsx";
+import { usePublishInspector } from "../inspector/InspectorContext.tsx";
 import type { ApiClient } from "../api/client.ts";
 import { PROJECT_ID } from "../config.ts";
 import SourceInspector, { type InitialTarget } from "./SourceInspector.tsx";
@@ -136,79 +143,129 @@ export default function VersionPage({
       ? `job.error.${errorCode}`
       : "job.error.generic";
 
+  const inspected = inspectId === null ? undefined : views.data?.find((v) => v.id === inspectId);
+  usePublishInspector("extract", {
+    modelUse: "none",
+    ...(inspected
+      ? {
+          settings: {
+            extractor: inspected.extractor,
+            extractor_version: inspected.extractor_version,
+            profile_id: inspected.profile_id,
+          },
+          raw: inspected,
+        }
+      : {}),
+  });
+
+  const jobActive = jobStatus !== undefined && ACTIVE.has(jobStatus);
+  const working = extract.isPending || jobActive;
   return (
-    <section>
-      <p>
-        <Link to="/documents">{t("version.back")}</Link>
-      </p>
-      <h2>{selected?.original_filename ?? t("version.title")}</h2>
-      {versions.isError && <p role="alert">{t("error.load")}</p>}
-      {versions.isSuccess && !selected && <p role="alert">{t("version.notfound")}</p>}
-      {all.length > 0 && (
-        <ul aria-label={t("version.list.label")}>
-          {all.map((v) => (
-            <li key={v.version_id}>
-              <Link
-                to="/documents/$documentId/versions/$versionId"
-                params={{ documentId, versionId: v.version_id }}
-                aria-current={v.version_id === selectedId ? "page" : undefined}
-              >
-                {t("version.number", { n: v.version_number })}
-              </Link>
-            </li>
-          ))}
-        </ul>
-      )}
-      {selected && (
-        <button
-          type="button"
-          disabled={extract.isPending || (jobStatus !== undefined && ACTIVE.has(jobStatus))}
-          onClick={() => {
-            extract.mutate();
-          }}
-        >
-          {t("version.extract")}
-        </button>
-      )}
-      {extract.isError && <p role="alert">{t("error.extract")}</p>}
-      {job.isError && <p role="alert">{t("error.load")}</p>}
-      {jobStatus !== undefined && (
-        <p role="status">{t("job.status", { status: t(`job.state.${jobStatus}`) })}</p>
-      )}
-      {jobStatus === "failed" && <p role="alert">{t(failedKey)}</p>}
-      <h3>{t("views.title")}</h3>
-      {views.isSuccess && views.data.length === 0 && <p>{t("views.empty")}</p>}
-      {views.data && views.data.length > 0 && (
-        <ul aria-label={t("views.list.label")}>
-          {views.data.map((view) => (
-            <li key={view.id}>
-              {t("views.item", {
-                extractor: view.extractor,
-                version: view.extractor_version,
-                blocks: view.block_count,
-                chars: view.char_count,
-              })}{" "}
-              <button
-                type="button"
-                aria-pressed={inspectId === view.id}
-                onClick={() => {
-                  setInspectId(view.id);
-                }}
-              >
-                {t("inspector.select")}
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-      {inspectId !== null && (
-        <SourceInspector
-          key={`${inspectId}|${targetKey}`}
-          client={client}
-          viewId={inspectId}
-          initialTarget={target}
-        />
-      )}
-    </section>
+    <StepPage topic="extract" title={selected?.original_filename ?? t("version.title")}>
+      <div className="flex flex-col gap-4">
+        <p>
+          <Link to="/documents" className="text-sm underline-offset-4 hover:underline">
+            {t("version.back")}
+          </Link>
+        </p>
+        {versions.isPending && <LoadingState />}
+        {versions.isError && <ErrorState title={t("error.load")} code="versions_request_failed" />}
+        {versions.isSuccess && !selected && (
+          <Alert variant="destructive">
+            <AlertTitle>{t("version.notfound")}</AlertTitle>
+            <AlertDescription>{t("version.notfound.next")}</AlertDescription>
+          </Alert>
+        )}
+        {all.length > 0 && (
+          <ul aria-label={t("version.list.label")} className="flex flex-wrap gap-2">
+            {all.map((v) => (
+              <li key={v.version_id}>
+                <Link
+                  to="/documents/$documentId/versions/$versionId"
+                  params={{ documentId, versionId: v.version_id }}
+                  aria-current={v.version_id === selectedId ? "page" : undefined}
+                  className="inline-flex items-center rounded-md border px-2 py-1 text-sm aria-[current=page]:bg-primary aria-[current=page]:text-primary-foreground"
+                >
+                  {t("version.number", { n: v.version_number })}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
+        <div className="flex flex-wrap items-center gap-2">
+          {selected && (
+            <Button
+              type="button"
+              disabled={working}
+              onClick={() => {
+                extract.mutate();
+              }}
+            >
+              {working && <Loader2Icon aria-hidden="true" className="animate-spin" />}
+              {t("version.extract")}
+            </Button>
+          )}
+          {jobStatus !== undefined && (
+            <Badge role="status" variant={jobStatus === "failed" ? "destructive" : "secondary"}>
+              {t("job.status", { status: t(`job.state.${jobStatus}`) })}
+            </Badge>
+          )}
+        </div>
+        {extract.isError && (
+          <Alert variant="destructive">
+            <AlertTitle>{t("error.extract")}</AlertTitle>
+          </Alert>
+        )}
+        {job.isError && <ErrorState title={t("error.load")} code="job_request_failed" />}
+        {jobStatus === "failed" && (
+          <Alert variant="destructive">
+            <AlertTitle>{t(failedKey)}</AlertTitle>
+          </Alert>
+        )}
+        <section className="flex flex-col gap-2">
+          <h2 className="text-base font-semibold">{t("views.title")}</h2>
+          <div>
+            {views.isSuccess && views.data.length === 0 && (
+              <p className="text-sm text-muted-foreground">{t("views.empty")}</p>
+            )}
+            {views.data && views.data.length > 0 && (
+              <ul aria-label={t("views.list.label")} className="flex flex-col gap-2">
+                {views.data.map((view) => (
+                  <li key={view.id} className="flex flex-wrap items-center gap-2 text-sm">
+                    <span>
+                      {t("views.item", {
+                        extractor: view.extractor,
+                        version: view.extractor_version,
+                        blocks: view.block_count,
+                        chars: view.char_count,
+                      })}
+                    </span>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      aria-pressed={inspectId === view.id}
+                      onClick={() => {
+                        setInspectId(view.id);
+                      }}
+                    >
+                      {t("inspector.select")}
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </section>
+        {inspectId !== null && (
+          <SourceInspector
+            key={`${inspectId}|${targetKey}`}
+            client={client}
+            viewId={inspectId}
+            initialTarget={target}
+          />
+        )}
+      </div>
+    </StepPage>
   );
 }

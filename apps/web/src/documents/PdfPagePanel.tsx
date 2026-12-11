@@ -1,6 +1,11 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { LoadingState } from "@/components/states";
 import type { ApiClient } from "../api/client.ts";
 import type { components } from "../api/schema";
 import { PROJECT_ID } from "../config.ts";
@@ -177,63 +182,83 @@ export default function PdfPagePanel({ client, viewId, result, pollMs = 2000 }: 
     : [];
 
   return (
-    <section aria-label={t("pdf.panel.label")}>
-      <p role="status">{label}</p>
-      {reason && <p>{reason}</p>}
-      {pages.isPending && <p role="status">{t("pdf.loading")}</p>}
-      {pages.isError && <p role="alert">{t("pdf.error")}</p>}
-      {pages.data === "none" && (
-        <div>
-          <p>{t("pdf.not_prepared")}</p>
-          <button
-            type="button"
-            disabled={build.isPending || job.kind === "running"}
-            onClick={() => {
-              setJob({ kind: "idle" });
-              build.mutate();
-            }}
+    <Card aria-label={t("pdf.panel.label")} role="region">
+      <CardContent className="flex flex-col gap-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <Badge
+            role="status"
+            variant={result.precision === "exact_region" ? "default" : "secondary"}
           >
-            {t("pdf.prepare")}
-          </button>
-          {job.kind === "running" && <p role="status">{t("pdf.building")}</p>}
-          {job.kind === "failed" && <p role="alert">{t("pdf.build_failed", { code: job.code })}</p>}
+            {label}
+          </Badge>
+          {reason && <p className="text-sm text-muted-foreground">{reason}</p>}
         </div>
-      )}
-      {pages.data !== undefined && pages.data !== "none" && pageIndex !== null && !hasPage && (
-        <p>{t("pdf.empty")}</p>
-      )}
-      {imageWanted && imageUrl === null && !imageError && <p role="status">{t("pdf.loading")}</p>}
-      {imageError && <p role="alert">{t("pdf.error")}</p>}
-      {imageUrl !== null && (
-        <figure
-          dir="ltr"
-          data-testid="pdf-page-figure"
-          style={{ position: "relative", left: 0, margin: 0, maxWidth: "100%", width: "40rem" }}
-        >
-          <img
-            src={imageUrl}
-            alt={t("pdf.image.alt", { page: pageNo })}
-            aria-label={t("pdf.image.alt", { page: pageNo })}
-            style={{ display: "block", width: "100%", height: "auto" }}
-          />
-          {regions.map((r, i) => (
-            <span
-              key={`${String(i)}-${String(r.x0)}-${String(r.y0)}`}
-              data-testid="pdf-region"
-              style={{
-                position: "absolute",
-                left: pct(r.x0),
-                top: pct(r.y0),
-                width: pct(r.x1 - r.x0),
-                height: pct(r.y1 - r.y0),
-                outline: "2px solid currentColor",
-                background: "rgba(255, 220, 0, 0.3)",
-                pointerEvents: "none",
-              }}
+        {pages.isPending && <LoadingState label={t("pdf.loading")} rows={1} />}
+        {pages.isError && <Alert variant="destructive">{t("pdf.error")}</Alert>}
+        {pages.data === "none" && (
+          <Alert role="status">
+            <AlertTitle>{t("pdf.not_prepared")}</AlertTitle>
+            <AlertDescription className="flex flex-col items-start gap-2">
+              <Button
+                type="button"
+                size="sm"
+                disabled={build.isPending || job.kind === "running"}
+                onClick={() => {
+                  setJob({ kind: "idle" });
+                  build.mutate();
+                }}
+              >
+                {t("pdf.prepare")}
+              </Button>
+              {job.kind === "running" && <p role="status">{t("pdf.building")}</p>}
+              {job.kind === "failed" && (
+                <p role="alert" className="text-destructive">
+                  {t("pdf.build_failed", { code: job.code })}
+                </p>
+              )}
+            </AlertDescription>
+          </Alert>
+        )}
+        {pages.data !== undefined && pages.data !== "none" && pageIndex !== null && !hasPage && (
+          <Alert>
+            <AlertTitle>{t("pdf.empty")}</AlertTitle>
+          </Alert>
+        )}
+        {imageWanted && imageUrl === null && !imageError && (
+          <LoadingState label={t("pdf.loading")} rows={1} />
+        )}
+        {imageError && <Alert variant="destructive">{t("pdf.error")}</Alert>}
+        {imageUrl !== null && (
+          <figure
+            dir="ltr"
+            data-testid="pdf-page-figure"
+            style={{ position: "relative", left: 0, margin: 0, maxWidth: "100%", width: "40rem" }}
+          >
+            <img
+              src={imageUrl}
+              alt={t("pdf.image.alt", { page: pageNo })}
+              aria-label={t("pdf.image.alt", { page: pageNo })}
+              style={{ display: "block", width: "100%", height: "auto" }}
             />
-          ))}
-        </figure>
-      )}
-    </section>
+            {regions.map((r, i) => (
+              <span
+                key={`${String(i)}-${String(r.x0)}-${String(r.y0)}`}
+                data-testid="pdf-region"
+                style={{
+                  position: "absolute",
+                  left: pct(r.x0),
+                  top: pct(r.y0),
+                  width: pct(r.x1 - r.x0),
+                  height: pct(r.y1 - r.y0),
+                  outline: "2px solid currentColor",
+                  background: "rgba(255, 220, 0, 0.3)",
+                  pointerEvents: "none",
+                }}
+              />
+            ))}
+          </figure>
+        )}
+      </CardContent>
+    </Card>
   );
 }

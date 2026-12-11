@@ -1,8 +1,12 @@
-import { useRef, useState } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { labelClass, selectClass, textareaClass } from "@/components/fields";
 import type { ApiClient } from "../api/client.ts";
 import { PROJECT_ID } from "../config.ts";
+import { useUiPrefs } from "../prefs/UiPrefs.tsx";
 import {
   DEFAULT_CONFIG,
   MAX_SELECTORS,
@@ -72,6 +76,37 @@ function anyBad(draft: Draft): boolean {
   return isBad(draft.retriever) || draft.selectors.some(isBad) || isBad(draft.reranker);
 }
 
+/** Index versions of the project. One query key, shared by the builder and the page inspector. */
+export function useIndexVersions(client: ApiClient) {
+  return useQuery({
+    queryKey: ["index-versions", PROJECT_ID],
+    queryFn: async () => {
+      const { data, error } = await client.GET("/api/v1/projects/{project_id}/index-versions", {
+        params: { path: { project_id: PROJECT_ID }, query: { offset: 0, limit: 100 } },
+      });
+      if (error || !data) {
+        throw new Error("index_versions_request_failed");
+      }
+      return data;
+    },
+  });
+}
+
+function Section({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {
+  const { mode } = useUiPrefs();
+  return (
+    <section className="flex flex-col gap-2 border-t pt-4 first:border-t-0 first:pt-0">
+      <div className="flex flex-col gap-0.5">
+        <h3 className="text-base font-semibold">{title}</h3>
+        {mode === "beginner" && hint !== undefined && (
+          <p className="max-w-prose text-sm text-muted-foreground">{hint}</p>
+        )}
+      </div>
+      {children}
+    </section>
+  );
+}
+
 export interface PipelineBuilderProps {
   client: ApiClient;
   value: RetrievalPipelineSpec;
@@ -100,18 +135,7 @@ export default function PipelineBuilder({
     reranker: value.reranker ? toRow(50, value.reranker) : null,
   }));
 
-  const versions = useQuery({
-    queryKey: ["index-versions", PROJECT_ID],
-    queryFn: async () => {
-      const { data, error } = await client.GET("/api/v1/projects/{project_id}/index-versions", {
-        params: { path: { project_id: PROJECT_ID }, query: { offset: 0, limit: 100 } },
-      });
-      if (error || !data) {
-        throw new Error("index_versions_request_failed");
-      }
-      return data;
-    },
-  });
+  const versions = useIndexVersions(client);
 
   function commit(next: Draft, indexVersionId: string = value.index_version_id) {
     setDraft(next);
@@ -141,15 +165,21 @@ export default function PipelineBuilder({
       const message = known
         ? t(`pipelines.issue.${issue.code}`)
         : t("pipelines.issue.unknown", { code: issue.code });
-      const fields =
-        issue.fields.length > 0
-          ? ` ${t("pipelines.issue.fields", { fields: issue.fields.join(", ") })}`
-          : "";
       return (
-        <p role="alert" id={`${id}-issue-${String(i)}`} key={`${issue.code}-${String(i)}`}>
-          {message}
-          {fields}
-        </p>
+        <Alert
+          variant="destructive"
+          id={`${id}-issue-${String(i)}`}
+          key={`${issue.code}-${String(i)}`}
+        >
+          <AlertDescription>
+            <p>{message}</p>
+            {issue.fields.length > 0 && (
+              <p className="font-mono text-xs">
+                {t("pipelines.issue.fields", { fields: issue.fields.join(", ") })}
+              </p>
+            )}
+          </AlertDescription>
+        </Alert>
       );
     });
   }
@@ -165,22 +195,25 @@ export default function PipelineBuilder({
     const describedIds = [ref, bad ? `${id}-invalid` : undefined].filter(Boolean).join(" ");
     return (
       <>
-        <label>
+        <label className={labelClass}>
           {t("pipelines.config.label")}
           <textarea
+            className={`${textareaClass} font-mono`}
             value={row.text}
             aria-invalid={bad}
             {...(describedIds ? { "aria-describedby": describedIds } : {})}
             id={`${id}-config`}
+            spellCheck={false}
+            dir="ltr"
             onChange={(event) => {
               onText(event.target.value);
             }}
           />
         </label>
         {bad && (
-          <p role="alert" id={`${id}-invalid`}>
-            {t("pipelines.config.invalid")}
-          </p>
+          <Alert variant="destructive" id={`${id}-invalid`}>
+            <AlertDescription>{t("pipelines.config.invalid")}</AlertDescription>
+          </Alert>
         )}
       </>
     );
@@ -193,9 +226,10 @@ export default function PipelineBuilder({
     onPick: (id: string) => void,
   ) {
     return (
-      <label>
+      <label className={labelClass}>
         {label}
         <select
+          className={selectClass}
           value={row.techniqueId}
           onChange={(event) => {
             onPick(event.target.value);
@@ -214,14 +248,15 @@ export default function PipelineBuilder({
   const list = versions.data ?? [];
   const retrieverRef = describedBy("retriever", "stage-retriever");
   const rerankerRef = describedBy("reranker", "stage-reranker");
+  const rowClass = "grid gap-3 rounded-lg border p-3 md:grid-cols-2";
 
   return (
-    <div className="pipeline-builder">
-      <fieldset>
-        <legend>{t("pipelines.index.legend")}</legend>
-        <label>
+    <div className="flex flex-col gap-4">
+      <Section title={t("pipelines.index.legend")} hint={t("pipelines.index.hint")}>
+        <label className={labelClass}>
           {t("pipelines.index.label")}
           <select
+            className={selectClass}
             value={value.index_version_id}
             onChange={(event) => {
               commit(draft, event.target.value);
@@ -241,129 +276,160 @@ export default function PipelineBuilder({
             ))}
           </select>
         </label>
-        {versions.isError && <p role="alert">{t("pipelines.error.load")}</p>}
+        {versions.isError && (
+          <Alert variant="destructive">
+            <AlertDescription>{t("pipelines.index.error")}</AlertDescription>
+          </Alert>
+        )}
         {versions.isSuccess && list.length === 0 && (
-          <p>
-            {t("pipelines.index.empty")} <code>rag-foundry-index build</code>
-          </p>
+          <Alert role="status">
+            <AlertDescription>
+              <p>{t("pipelines.index.empty")}</p>
+              <code className="font-mono text-xs">rag-foundry-index build</code>
+            </AlertDescription>
+          </Alert>
         )}
-      </fieldset>
+      </Section>
 
-      <div
-        className="pipeline-row"
-        role="group"
-        aria-label={t("pipelines.retriever.label")}
-        {...(retrieverRef ? { "aria-describedby": retrieverRef } : {})}
-      >
-        {techniqueSelect(draft.retriever, RETRIEVERS, t("pipelines.retriever.label"), (id) => {
-          commit({ ...draft, retriever: newRow(draft.retriever.key, id) });
-        })}
-        {configArea(
-          draft.retriever,
-          (text) => {
-            commit({ ...draft, retriever: patchText(draft.retriever, text) });
-          },
-          "stage-retriever",
-          retrieverRef,
-        )}
-        {renderIssues("retriever", "stage-retriever")}
-      </div>
-
-      {draft.selectors.map((row, i) => {
-        const stage = `selectors[${String(i)}]`;
-        const id = `stage-selector-${String(i)}`;
-        const ref = describedBy(stage, id);
-        return (
-          <div
-            className="pipeline-row"
-            key={row.key}
-            role="group"
-            aria-label={t("pipelines.selector.row", { n: i + 1 })}
-            {...(ref ? { "aria-describedby": ref } : {})}
-          >
-            {techniqueSelect(
-              row,
-              SELECTORS,
-              t("pipelines.selector.label", { n: i + 1 }),
-              (pick) => {
-                updateSelector(row.key, newRow(row.key, pick));
-              },
-            )}
-            {configArea(
-              row,
-              (text) => {
-                updateSelector(row.key, patchText(row, text));
-              },
-              id,
-              ref,
-            )}
-            <button
-              type="button"
-              onClick={() => {
-                commit({ ...draft, selectors: draft.selectors.filter((r) => r.key !== row.key) });
-              }}
-            >
-              {t("pipelines.selector.remove", { n: i + 1 })}
-            </button>
-            {renderIssues(stage, id)}
-          </div>
-        );
-      })}
-      <p>
-        <button
-          type="button"
-          disabled={draft.selectors.length >= MAX_SELECTORS}
-          onClick={() => {
-            const key = nextKey.current;
-            nextKey.current += 1;
-            commit({
-              ...draft,
-              selectors: [...draft.selectors, newRow(key, SELECTORS[0]?.id ?? "R09")],
-            });
-          }}
+      <Section title={t("pipelines.retriever.title")} hint={t("pipelines.retriever.hint")}>
+        <div
+          className={rowClass}
+          role="group"
+          aria-label={t("pipelines.retriever.label")}
+          {...(retrieverRef ? { "aria-describedby": retrieverRef } : {})}
         >
-          {t("pipelines.selector.add")}
-        </button>{" "}
-        {draft.selectors.length >= MAX_SELECTORS && <span>{t("pipelines.selector.max")}</span>}
-      </p>
+          {techniqueSelect(draft.retriever, RETRIEVERS, t("pipelines.retriever.label"), (id) => {
+            commit({ ...draft, retriever: newRow(draft.retriever.key, id) });
+          })}
+          {configArea(
+            draft.retriever,
+            (text) => {
+              commit({ ...draft, retriever: patchText(draft.retriever, text) });
+            },
+            "stage-retriever",
+            retrieverRef,
+          )}
+          <div className="flex flex-col gap-2 md:col-span-2">
+            {renderIssues("retriever", "stage-retriever")}
+          </div>
+        </div>
+      </Section>
 
-      <div
-        className="pipeline-row"
-        role="group"
-        aria-label={t("pipelines.reranker.label")}
-        {...(rerankerRef ? { "aria-describedby": rerankerRef } : {})}
-      >
-        <label>
-          {t("pipelines.reranker.label")}
-          <select
-            value={draft.reranker?.techniqueId ?? ""}
-            onChange={(event) => {
-              const id = event.target.value;
+      <Section title={t("pipelines.selector.title")} hint={t("pipelines.selector.hint")}>
+        {draft.selectors.map((row, i) => {
+          const stage = `selectors[${String(i)}]`;
+          const id = `stage-selector-${String(i)}`;
+          const ref = describedBy(stage, id);
+          return (
+            <div
+              className={rowClass}
+              key={row.key}
+              role="group"
+              aria-label={t("pipelines.selector.row", { n: i + 1 })}
+              {...(ref ? { "aria-describedby": ref } : {})}
+            >
+              {techniqueSelect(
+                row,
+                SELECTORS,
+                t("pipelines.selector.label", { n: i + 1 }),
+                (pick) => {
+                  updateSelector(row.key, newRow(row.key, pick));
+                },
+              )}
+              {configArea(
+                row,
+                (text) => {
+                  updateSelector(row.key, patchText(row, text));
+                },
+                id,
+                ref,
+              )}
+              <div className="flex flex-col gap-2 md:col-span-2">
+                {renderIssues(stage, id)}
+                <div>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      commit({
+                        ...draft,
+                        selectors: draft.selectors.filter((r) => r.key !== row.key),
+                      });
+                    }}
+                  >
+                    {t("pipelines.selector.remove", { n: i + 1 })}
+                  </Button>
+                </div>
+              </div>
+            </div>
+          );
+        })}
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={draft.selectors.length >= MAX_SELECTORS}
+            onClick={() => {
+              const key = nextKey.current;
+              nextKey.current += 1;
               commit({
                 ...draft,
-                reranker: id === "" ? null : newRow(draft.reranker?.key ?? 50, id),
+                selectors: [...draft.selectors, newRow(key, SELECTORS[0]?.id ?? "R09")],
               });
             }}
           >
-            <option value="">{t("pipelines.reranker.none")}</option>
-            {RERANKERS.map((o) => (
-              <option key={o.id} value={o.id}>
-                {`${o.id} ${o.name}`}
-              </option>
-            ))}
-          </select>
-        </label>
-        {draft.reranker &&
-          configArea(
-            draft.reranker,
-            (text) => {
-              if (draft.reranker) commit({ ...draft, reranker: patchText(draft.reranker, text) });
-            },
-            "stage-reranker",
-            rerankerRef,
+            {t("pipelines.selector.add")}
+          </Button>
+          {draft.selectors.length >= MAX_SELECTORS && (
+            <span className="text-sm text-muted-foreground">{t("pipelines.selector.max")}</span>
           )}
-        {renderIssues("reranker", "stage-reranker")}
-      </div>
+        </div>
+      </Section>
+
+      <Section title={t("pipelines.reranker.title")} hint={t("pipelines.reranker.hint")}>
+        <div
+          className={rowClass}
+          role="group"
+          aria-label={t("pipelines.reranker.label")}
+          {...(rerankerRef ? { "aria-describedby": rerankerRef } : {})}
+        >
+          <label className={labelClass}>
+            {t("pipelines.reranker.label")}
+            <select
+              className={selectClass}
+              value={draft.reranker?.techniqueId ?? ""}
+              onChange={(event) => {
+                const id = event.target.value;
+                commit({
+                  ...draft,
+                  reranker: id === "" ? null : newRow(draft.reranker?.key ?? 50, id),
+                });
+              }}
+            >
+              <option value="">{t("pipelines.reranker.none")}</option>
+              {RERANKERS.map((o) => (
+                <option key={o.id} value={o.id}>
+                  {`${o.id} ${o.name}`}
+                </option>
+              ))}
+            </select>
+          </label>
+          {draft.reranker &&
+            configArea(
+              draft.reranker,
+              (text) => {
+                if (draft.reranker) commit({ ...draft, reranker: patchText(draft.reranker, text) });
+              },
+              "stage-reranker",
+              rerankerRef,
+            )}
+          <div className="flex flex-col gap-2 md:col-span-2">
+            {renderIssues("reranker", "stage-reranker")}
+          </div>
+        </div>
+      </Section>
     </div>
   );
 }

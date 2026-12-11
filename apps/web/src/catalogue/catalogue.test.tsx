@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory } from "@tanstack/react-router";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, expect, test } from "vitest";
 import App from "../App.tsx";
 import { createApiClient } from "../api/client.ts";
@@ -54,7 +54,7 @@ function json(body: unknown, status = 200) {
   });
 }
 
-function setup(handler: () => Promise<Response> | Response) {
+function setup(handler: () => Promise<Response> | Response, path = "/catalogue") {
   const stub: typeof globalThis.fetch = (input, init) => {
     const req = input instanceof Request ? input : new Request(input, init);
     if (new URL(req.url).pathname === "/health") {
@@ -66,7 +66,7 @@ function setup(handler: () => Promise<Response> | Response) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={queryClient}>
-      <App client={client} history={createMemoryHistory({ initialEntries: ["/catalogue"] })} />
+      <App client={client} history={createMemoryHistory({ initialEntries: [path] })} />
     </QueryClientProvider>,
   );
 }
@@ -187,4 +187,49 @@ test("Arabic flips dir and translates headers", async () => {
     await screen.findByRole("columnheader", { name: ar["catalogue.col.status"] }),
   ).toBeInTheDocument();
   expect(screen.getByText(ar["catalogue.honesty"])).toBeInTheDocument();
+});
+
+test("/catalogue?id=R19 opens the R19 detail and moves focus to its heading", async () => {
+  const entries = realEntries();
+  const r19 = entries.find((e) => e.id === "R19") as Entry;
+  setup(() => json(viewOf(entries)), "/catalogue?id=R19");
+  const panel = await screen.findByRole("region", { name: en["catalogue.detail.title"] });
+  const heading = within(panel).getByRole("heading");
+  expect(heading).toHaveTextContent("R19");
+  expect(heading).toHaveTextContent(r19.name);
+  await waitFor(() => {
+    expect(heading).toHaveFocus();
+  });
+  expect(within(panel).getByText(r19.mechanism)).toBeInTheDocument();
+  // All rows stay in the table.
+  expect(bodyRows()).toHaveLength(entries.length);
+  const aside = screen.getByRole("complementary", { name: en["inspector.drawer.title"] });
+  expect(within(aside).getByRole("link", { name: /R19/ })).toHaveAttribute(
+    "href",
+    "/catalogue?id=R19",
+  );
+});
+
+test("an unknown id shows a not-found note, not an error page", async () => {
+  const entries = realEntries();
+  setup(() => json(viewOf(entries)), "/catalogue?id=ZZ99");
+  expect(
+    await screen.findByText(
+      '"ZZ99" is not found in the catalogue. Choose an entry from the table.',
+    ),
+  ).toBeInTheDocument();
+  expect(screen.queryByRole("region", { name: en["catalogue.detail.title"] })).toBeNull();
+  expect(screen.queryByText(/could not be loaded/)).toBeNull();
+  expect(bodyRows()).toHaveLength(entries.length);
+});
+
+test("Arabic flips dir on the selected-entry view", async () => {
+  setup(() => json(viewOf(realEntries())), "/catalogue?id=R19");
+  await screen.findByRole("region", { name: en["catalogue.detail.title"] });
+  fireEvent.click(screen.getByRole("button", { name: /Switch language/ }));
+  expect(document.documentElement.dir).toBe("rtl");
+  expect(
+    await screen.findByRole("region", { name: ar["catalogue.detail.title"] }),
+  ).toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: ar["catalogue.title"] })).toBeInTheDocument();
 });

@@ -38,7 +38,7 @@ MAX_SEARCHES_PER_RUN = 1  # web_fallback.py: the single "web" node calls WebGate
 
 class RecordingWeb:
     def __init__(self):
-        self._inner = SearxngWebSearch()
+        self._inner = SearxngWebSearch(os.environ.get("RAG_SEARXNG_URL") or None)
         self.provider_id = self._inner.provider_id  # required by the WebSearch port
         self.calls = 0
         self.received = []

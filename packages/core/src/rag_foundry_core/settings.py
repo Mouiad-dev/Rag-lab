@@ -68,6 +68,12 @@ class Settings(BaseSettings):
     # ADR-0009 D2. A secret: never logged or echoed. Only the psycopg 3 SQLAlchemy dialect is accepted.
     database_url: SecretStr | None = None
 
+    # Secret, never logged. Optional: raises the GitHub search rate limit for Tech Scout.
+    github_token: SecretStr | None = Field(
+        None,
+        validation_alias=AliasChoices("GITHUB_TOKEN", "RAG_FOUNDRY_GITHUB_TOKEN", "github_token"),
+    )
+
     # ADR-0030 D4. Tokens by default. "dev" must be explicit and is refused with environment=prod.
     auth_mode: Literal["dev", "tokens"] = "tokens"
 
@@ -82,6 +88,12 @@ class Settings(BaseSettings):
     job_engine: Literal["postgres", "temporal"] = "postgres"
     temporal_address: str | None = None
 
+    # ADR-0025. "none": no sandbox, jobs that need one fail closed. "docker": per-run ContainerSandbox.
+    sandbox_backend: Literal["none", "docker"] = "none"
+    # Container image pinned by digest (name@sha256:<64 hex>). Not a secret, but never logged.
+    sandbox_image: str | None = None
+    sandbox_root: Path = Path("var/sandbox")
+
     @model_validator(mode="after")
     def _validate_auth_mode(self) -> Settings:
         if self.environment == "prod" and self.auth_mode == "dev":
@@ -94,6 +106,23 @@ class Settings(BaseSettings):
         if any(v is not None for v in values) and any(v is None for v in values):
             raise ValueError("oidc_issuer, oidc_audience, oidc_jwks_url and oidc_mapping_file must be set together")
         return self
+
+    @model_validator(mode="after")
+    def _validate_sandbox_backend(self) -> Settings:
+        if self.sandbox_backend == "docker" and self.sandbox_image is None:
+            raise ValueError("sandbox_backend docker requires sandbox_image")
+        return self
+
+    @field_validator("sandbox_image")
+    @classmethod
+    def _validate_sandbox_image(cls, value: str | None) -> str | None:
+        if value is None:
+            return value
+        if any(c.isspace() or ord(c) < 0x20 or ord(c) == 0x7F for c in value) or (
+            re.fullmatch(r".+@sha256:[0-9a-f]{64}", value) is None
+        ):
+            raise ValueError("sandbox_image must be pinned by digest (name@sha256:<64 hex>)")
+        return value
 
     @field_validator("oidc_issuer", "oidc_audience")
     @classmethod

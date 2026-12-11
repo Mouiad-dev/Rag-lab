@@ -111,6 +111,7 @@ function setup(handler: Handler) {
     if (path === "/health") return Promise.resolve(json({ status: "ok", version: "1.0.0" }));
     if (path.endsWith("/versions")) return Promise.resolve(json(versionBody));
     if (path.endsWith(`/versions/${VER}/views`)) return Promise.resolve(json([summary]));
+    if (path.includes("/catalogue/")) return Promise.resolve(json({ entries: [] }));
     return Promise.resolve(handler(req));
   };
   const client = createApiClient({ baseUrl: "http://localhost", fetch: stub });
@@ -315,6 +316,7 @@ function setupAt(search: string, handler: Handler = viewHandler) {
     if (path === "/health") return Promise.resolve(json({ status: "ok", version: "1.0.0" }));
     if (path.endsWith("/versions")) return Promise.resolve(json(versionBody));
     if (path.endsWith(`/versions/${VER}/views`)) return Promise.resolve(json([summary]));
+    if (path.includes("/catalogue/")) return Promise.resolve(json({ entries: [] }));
     return Promise.resolve(handler(req));
   };
   const client = createApiClient({ baseUrl: "http://localhost", fetch: stub });

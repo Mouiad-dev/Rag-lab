@@ -24,5 +24,6 @@
 | [ADR-0026](ADR-0026-tools-and-data.md) | Tools and data access (constrained SQL, MCP, tool framework, web source) | proposed |
 | [ADR-0028](ADR-0028-saved-retrieval-pipelines.md) | Saved retrieval pipelines | accepted |
 | [ADR-0031](ADR-0031-pdf-page-regions.md) | PDF page pictures and anchor regions | accepted |
+| [ADR-0032](ADR-0032-web-ui-design-system.md) | Web UI design system (Tailwind v4 + shadcn/ui) | accepted |
 
 New ADRs use [the template](../templates/ADR.md).

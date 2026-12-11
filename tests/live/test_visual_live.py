@@ -47,7 +47,7 @@ def test_r41_vs_r02_on_chart_report_live(monkeypatch):
         print("R02 arm SKIPPED: RAG_LIVE_OLLAMA=1 is not set (text index uses a test embedder and is not queried)")
 
     async def run():
-        encoder = ColPaliPageEncoder(model_dir=model_dir)
+        encoder = ColPaliPageEncoder(model_dir=model_dir, base_dir=os.environ.get("RAG_VISUAL_BASE_DIR"))
         setup = await build_text_index(embedder)
         started = time.perf_counter()
         built = await build_pages(setup, encoder)

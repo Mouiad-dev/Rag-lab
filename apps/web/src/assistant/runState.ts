@@ -19,6 +19,10 @@ export interface RunView {
   failCode: string | null;
   approval: ApprovalData | null;
   conn: SseStatus | null;
+  /** Server `at` of `run_started`, the first `answer_delta` and the terminal event. */
+  startedAt: string | null;
+  firstDeltaAt: string | null;
+  endedAt: string | null;
 }
 
 export const KNOWN_ERRORS = [
@@ -51,6 +55,9 @@ export const initialRun: RunView = {
   failCode: null,
   approval: null,
   conn: null,
+  startedAt: null,
+  firstDeltaAt: null,
+  endedAt: null,
 };
 
 export type RunAction =
@@ -115,7 +122,7 @@ export function runReducer(state: RunView, action: RunAction): RunView {
       const event = action.event;
       switch (event.type) {
         case "run_started":
-          return { ...state, phase: "running" };
+          return { ...state, phase: "running", startedAt: event.at };
         case "stage": {
           const name = event.data.name;
           if (state.stages.includes(name)) return state;
@@ -127,7 +134,11 @@ export function runReducer(state: RunView, action: RunAction): RunView {
           return { ...state, evidence: [...rest, item].sort((a, b) => a.rank - b.rank) };
         }
         case "answer_delta":
-          return { ...state, draft: state.draft + event.data.text };
+          return {
+            ...state,
+            draft: state.draft + event.data.text,
+            firstDeltaAt: state.firstDeltaAt ?? event.at,
+          };
         case "approval_required":
           return { ...state, approval: event.data };
         case "run_completed": {
@@ -135,15 +146,22 @@ export function runReducer(state: RunView, action: RunAction): RunView {
           return {
             ...state,
             phase: "completed",
+            endedAt: event.at,
             draft: "",
             response,
             evidence: response.evidence.length > 0 ? response.evidence : state.evidence,
           };
         }
         case "run_failed":
-          return { ...state, phase: "failed", draft: "", failCode: event.data.code };
+          return {
+            ...state,
+            phase: "failed",
+            draft: "",
+            failCode: event.data.code,
+            endedAt: event.at,
+          };
         case "run_cancelled":
-          return { ...state, phase: "cancelled", draft: "" };
+          return { ...state, phase: "cancelled", draft: "", endedAt: event.at };
       }
     }
   }

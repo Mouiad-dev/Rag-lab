@@ -150,3 +150,47 @@ def test_database_url_rejects_bad_values_without_echo(url):
     with pytest.raises(ValidationError) as exc:
         Settings(database_url=url)
     assert "pw-secret" not in str(exc.value) and "pw secret" not in str(exc.value)
+
+
+SANDBOX_DIGEST = "sha256:" + "b" * 64
+
+
+def test_sandbox_defaults_to_none():
+    s = load_settings()
+    assert s.sandbox_backend == "none"
+    assert s.sandbox_image is None
+
+
+def test_sandbox_docker_requires_image():
+    with pytest.raises(ValidationError):
+        Settings(sandbox_backend="docker")
+
+
+def test_sandbox_image_without_digest_rejected():
+    for image in ("python:3.12-slim", f"@{SANDBOX_DIGEST}", "img@sha256:abc", f"img @{SANDBOX_DIGEST}"):
+        with pytest.raises(ValidationError) as info:
+            Settings(sandbox_image=image)
+        assert image not in str(info.value)
+
+
+def test_sandbox_valid_digest_accepted():
+    image = f"python:3.12-slim@{SANDBOX_DIGEST}"
+    s = Settings(sandbox_backend="docker", sandbox_image=image)
+    assert s.sandbox_image == image
+
+
+def test_github_token_read_as_secret(monkeypatch):
+    monkeypatch.setenv("GITHUB_TOKEN", "canary-gh-token")
+    s = load_settings()
+    assert s.github_token is not None
+    assert s.github_token.get_secret_value() == "canary-gh-token"
+    assert "canary-gh-token" not in repr(s)
+
+
+def test_github_token_prefixed_env_accepted(monkeypatch):
+    monkeypatch.delenv("GITHUB_TOKEN", raising=False)
+    monkeypatch.setenv("RAG_FOUNDRY_GITHUB_TOKEN", "canary-gh-token-2")
+    s = load_settings()
+    assert s.github_token is not None
+    assert s.github_token.get_secret_value() == "canary-gh-token-2"
+    assert "canary-gh-token-2" not in repr(s)

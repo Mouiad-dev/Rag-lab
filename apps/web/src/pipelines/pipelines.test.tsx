@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory } from "@tanstack/react-router";
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import App from "../App.tsx";
 import { createApiClient } from "../api/client.ts";
@@ -298,6 +298,55 @@ test("409 revision_conflict shows the reload message", async () => {
   click(en["pipelines.save"]);
   expect(await screen.findByText(/changed elsewhere/)).toBeInTheDocument();
   expect(screen.getByRole("button", { name: en["pipelines.reload"] })).toBeInTheDocument();
+});
+
+test("409 revision_conflict also tells the next step", async () => {
+  await setup(`/pipelines?pipelineId=${PID}`, {
+    save: () => json({ error: { code: "revision_conflict", message: "x" } }, 409),
+  });
+  await screen.findByText(/created by alice/);
+  click(en["pipelines.save"]);
+  expect(await screen.findByText(en["pipelines.err.revision_conflict.next"])).toBeInTheDocument();
+  expect(en["pipelines.err.revision_conflict.next"]).toMatch(/Reload to get the latest revision/);
+});
+
+test("the inspector lists the chosen retriever and reranker IDs and the index version fields", async () => {
+  await setup("/pipelines");
+  await pickIndex();
+  fireEvent.change(screen.getByLabelText(en["pipelines.retriever.label"], { selector: "select" }), {
+    target: { value: "R04" },
+  });
+  fireEvent.change(screen.getByLabelText(en["pipelines.reranker.label"], { selector: "select" }), {
+    target: { value: "R19" },
+  });
+  const aside = screen.getByRole("complementary", { name: en["inspector.drawer.title"] });
+  await waitFor(() => {
+    expect(within(aside).getByRole("link", { name: /R04/ })).toBeInTheDocument();
+  });
+  expect(within(aside).getByRole("link", { name: /R19/ })).toBeInTheDocument();
+  expect(within(aside).queryByRole("link", { name: /R02/ })).not.toBeInTheDocument();
+  // The draft has not run: the inspector must not call these "used in the last run".
+  expect(aside).toHaveTextContent(en["inspector.techniques.config"]);
+  expect(aside).not.toHaveTextContent(en["inspector.techniques.used"]);
+  expect(aside).toHaveTextContent(/embedding/);
+  expect(aside).toHaveTextContent(/rerank/);
+});
+
+test("expert mode shows the raw spec JSON as text and beginner mode hides it", async () => {
+  await setup(`/pipelines?pipelineId=${PID}`);
+  await screen.findByText(/created by alice/);
+  expect(
+    screen.getByRole("complementary", { name: en["inspector.drawer.title"] }),
+  ).not.toHaveTextContent(/"schema_version"/);
+  cleanup();
+  window.localStorage.setItem("ragf.mode", "expert");
+  await setup(`/pipelines?pipelineId=${PID}`);
+  await screen.findByText(/created by alice/);
+  const aside = screen.getByRole("complementary", { name: en["inspector.drawer.title"] });
+  await waitFor(() => {
+    expect(aside).toHaveTextContent(/"technique_id": "R04"/);
+  });
+  expect(aside.querySelector("pre")?.textContent).toContain(`"index_version_id": "${IV_READY}"`);
 });
 
 test("409 name_taken and 422 pipeline_too_large show their own messages", async () => {

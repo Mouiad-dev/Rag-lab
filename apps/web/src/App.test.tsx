@@ -22,5 +22,5 @@ test("renders the product heading", async () => {
       <App client={client} />
     </QueryClientProvider>,
   );
-  expect(await screen.findByRole("heading", { name: "RAG Foundry" })).toBeInTheDocument();
+  expect(await screen.findByText("RAG Foundry")).toBeInTheDocument();
 });

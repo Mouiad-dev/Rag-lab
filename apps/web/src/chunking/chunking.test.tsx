@@ -74,7 +74,7 @@ const viewSummary = {
   created_at: "2026-01-01T00:00:00Z",
 };
 
-function setup(path: string, strategies: unknown[] = []) {
+function setup(path: string, strategies: unknown[] = [], noDocuments = false) {
   const calls: Request[] = [];
   const stub: typeof globalThis.fetch = (input, init) => {
     const req = input instanceof Request ? input : new Request(input, init);
@@ -108,14 +108,16 @@ function setup(path: string, strategies: unknown[] = []) {
     if (p === `${BASE}/documents`) {
       return Promise.resolve(
         json({
-          items: [
-            {
-              document_id: DOC,
-              display_name: "alpha.txt",
-              latest_version_number: 1,
-              created_at: "2026-01-01T00:00:00Z",
-            },
-          ],
+          items: noDocuments
+            ? []
+            : [
+                {
+                  document_id: DOC,
+                  display_name: "alpha.txt",
+                  latest_version_number: 1,
+                  created_at: "2026-01-01T00:00:00Z",
+                },
+              ],
           limit: 100,
           offset: 0,
         }),
@@ -277,4 +279,70 @@ test("/chunking?viewId= preselects document, version and view", async () => {
   });
   expect(screen.getByLabelText(en["chunking.pick.document"])).toHaveValue(DOC);
   expect(screen.getByLabelText(en["chunking.pick.version"])).toHaveValue(VER);
+});
+
+async function inspectorPanel() {
+  return within(await screen.findByRole("complementary", { name: en["inspector.drawer.title"] }));
+}
+
+test("inspector lists the chosen strategy IDs and says no model for listed ones", async () => {
+  setup(`/chunking?viewId=${VIEW}`, [
+    result({ label: "C01", chunks: [chunk(0, 5)] }),
+    result({ label: "C05", technique_id: "C05", chunks: [chunk(0, 5)] }),
+  ]);
+  fireEvent.click(await compareReady());
+  await screen.findByRole("region", { name: "C01" });
+  const panel = await inspectorPanel();
+  expect(await panel.findByRole("link", { name: /^C01/ })).toBeInTheDocument();
+  expect(panel.getByRole("link", { name: /^C05/ })).toBeInTheDocument();
+  expect(panel.getByText(en["inspector.model.none"])).toBeInTheDocument();
+});
+
+test("a model-based strategy shows unknown model use, never none", async () => {
+  setup(`/chunking?viewId=${VIEW}`, [
+    result({ label: "fine", chunks: [chunk(0, 5)] }),
+    result({ label: "needs", technique_id: "C15", status: "requires_models" }),
+  ]);
+  const button = await compareReady();
+  const strategySelects = screen.getAllByLabelText(en["chunking.row.strategy"]);
+  fireEvent.change(strategySelects[1] as HTMLElement, { target: { value: "C15" } });
+  fireEvent.click(button);
+  await screen.findByRole("region", { name: "needs" });
+  const panel = await inspectorPanel();
+  expect(await panel.findByText(en["inspector.model.unknown_all"])).toBeInTheDocument();
+  expect(panel.queryByText(en["inspector.model.none"])).not.toBeInTheDocument();
+});
+
+test("inspector labels latency as measured in the browser", async () => {
+  setup(`/chunking?viewId=${VIEW}`, [result({ label: "a", chunks: [chunk(0, 5)] })]);
+  fireEvent.click(await compareReady());
+  await screen.findByRole("region", { name: "a" });
+  const panel = await inspectorPanel();
+  expect(await panel.findByText(/ms \(measured in the browser\)/)).toBeInTheDocument();
+});
+
+test("no documents shows an empty state that links to /documents", async () => {
+  setup("/chunking", [], true);
+  const link = await screen.findByRole("link", { name: en["chunking.empty.action"] });
+  expect(link).toHaveAttribute("href", "/documents");
+  expect(screen.queryByRole("button", { name: en["chunking.compare"] })).not.toBeInTheDocument();
+});
+
+test("status notices are Alerts with a next step", async () => {
+  setup(`/chunking?viewId=${VIEW}`, [
+    result({ label: "na", technique_id: "C10", status: "not_applicable" }),
+  ]);
+  fireEvent.click(await compareReady());
+  const col = await screen.findByRole("region", { name: "na" });
+  expect(within(col).getByRole("status")).toBeInTheDocument();
+  expect(col).toHaveTextContent(/Pick another/);
+});
+
+test("Arabic chunking page translates the header and the step text and flips to rtl", async () => {
+  await i18n.changeLanguage("ar");
+  setup("/chunking");
+  expect(await screen.findByRole("heading", { level: 1 })).toHaveTextContent(ar["chunking.title"]);
+  expect((await screen.findAllByText(ar["flow.step.chunk.what"])).length).toBeGreaterThan(0);
+  expect(document.documentElement.dir).toBe("rtl");
+  expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
 });
