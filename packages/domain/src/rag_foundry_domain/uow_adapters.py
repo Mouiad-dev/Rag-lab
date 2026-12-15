@@ -19,6 +19,7 @@ from rag_foundry_domain.ports import (
 )
 from rag_foundry_domain.prompts import PromptTemplateStore
 from rag_foundry_domain.run_events import RunEventRepository
+from rag_foundry_domain.run_usage import RunUsageRepository
 from rag_foundry_domain.settings_store import SettingsOverrideRepository
 from rag_foundry_domain.uow import WRITE_METHODS, UnitOfWorkFactory
 from rag_foundry_domain.users import RefreshTokenRepository, UserRepository
@@ -33,6 +34,7 @@ _PORTS = {
     "run_events": RunEventRepository,
     "approvals": ApprovalRequestRepository,
     "experiments": ExperimentRunRepository,
+    "run_usage": RunUsageRepository,
     "tokens": ApiTokenRepository,
     "auth_audit": AuthAuditRepository,
     "auth_policies": ProjectAuthPolicyRepository,
@@ -105,6 +107,10 @@ def per_call_pipelines(factory: UnitOfWorkFactory) -> PerCall:
 
 def per_call_experiments(factory: UnitOfWorkFactory) -> PerCall:
     return PerCall(factory, "experiments")
+
+
+def per_call_run_usage(factory: UnitOfWorkFactory) -> PerCall:
+    return PerCall(factory, "run_usage")
 
 
 def per_call_users(factory: UnitOfWorkFactory) -> PerCall:

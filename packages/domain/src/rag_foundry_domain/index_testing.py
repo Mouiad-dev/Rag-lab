@@ -192,6 +192,10 @@ class InMemoryIndexRepository:
     async def get_index_version(self, scope: Scope, index_version_id: str) -> IndexVersion:
         return self._get(scope, index_version_id)
 
+    async def max_chunk_chars(self, scope: Scope, index_version_id: str) -> int:
+        self._get(scope, index_version_id)
+        return max((len(chunk.text) for chunk in self._chunks[index_version_id]), default=0)
+
     async def list_index_versions(self, scope: Scope, *, offset: int = 0, limit: int = 50) -> list[IndexVersion]:
         if offset < 0 or not 1 <= limit <= 100:
             raise ValueError("invalid page")

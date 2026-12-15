@@ -38,6 +38,33 @@
       "gap": null
     },
     {
+      "method": "POST",
+      "path": "/api/v1/auth/login",
+      "check": "own_test",
+      "evidence": [
+        "tests/security/test_login.py::test_csrf_fails_before_any_uow_is_opened"
+      ],
+      "gap": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/auth/refresh",
+      "check": "own_test",
+      "evidence": [
+        "tests/security/test_login.py::test_refresh_rotates_and_reuse_revokes_the_family"
+      ],
+      "gap": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/auth/logout",
+      "check": "own_test",
+      "evidence": [
+        "tests/security/test_login.py::test_logout_clears_cookie_and_revokes_access_and_refresh"
+      ],
+      "gap": null
+    },
+    {
       "method": "GET",
       "path": "/api/v1/documents/{document_id}/versions/{version_id}",
       "check": "own_test",

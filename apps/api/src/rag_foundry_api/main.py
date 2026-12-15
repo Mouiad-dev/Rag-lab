@@ -25,9 +25,11 @@ from rag_foundry_api.documents import register_document_routes
 from rag_foundry_api.errors import register_error_handlers
 from rag_foundry_api.experiments import register_experiment_routes
 from rag_foundry_api.limits import UploadSizeLimitMiddleware
+from rag_foundry_api.login import register_login_routes
 from rag_foundry_api.me import register_me_routes
 from rag_foundry_api.oidc import build_oidc_authenticator, oidc_configured
 from rag_foundry_api.page_sets import register_page_set_routes
+from rag_foundry_api.passwords import PasswordService
 from rag_foundry_api.pipelines import register_pipeline_routes
 from rag_foundry_api.retrieval import register_retrieval_routes
 from rag_foundry_api.run_stream import SseDisconnectGuard, register_run_stream_routes, warn_if_multi_process
@@ -78,6 +80,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.jwt_secret = resolved.jwt_secret
     app.state.authenticators = ()
     app.state.auth_limiter = FailedAuthLimiter()
+    app.state.login_limiter = FailedAuthLimiter()
+    app.state.password_service = PasswordService()
     if resolved.auth_mode == "dev" and resolved.api_host not in _LOOPBACK_HOSTS:
         _log.warning("auth dev_mode non_loopback_host")
     register_error_handlers(app)
@@ -99,6 +103,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     register_retrieval_routes(app)
     register_catalogue_routes(app)
     register_me_routes(app)
+    register_login_routes(app)
     register_admin_token_routes(app)
 
     @app.get("/health")

@@ -16,6 +16,7 @@ from rag_foundry_domain.page_sets import InMemoryPageSetRepository
 from rag_foundry_domain.pipeline_testing import InMemoryPipelineRepository
 from rag_foundry_domain.prompts import InMemoryPromptTemplateStore
 from rag_foundry_domain.run_event_testing import InMemoryRunEventRepository
+from rag_foundry_domain.run_usage_testing import InMemoryRunUsageRepository
 from rag_foundry_domain.settings_store import InMemorySettingsOverrideRepository
 from rag_foundry_domain.testing import InMemoryDocumentRepository, InMemoryExtractionRepository
 from rag_foundry_domain.uow import WRITE_METHODS
@@ -127,6 +128,7 @@ class InMemoryUnitOfWorkFactory:
         run_events=None,
         approvals=None,
         experiments=None,
+        run_usage=None,
         tokens=None,
         auth_audit=None,
         auth_policies=None,
@@ -143,6 +145,7 @@ class InMemoryUnitOfWorkFactory:
         self.run_events = run_events or InMemoryRunEventRepository()
         self.approvals = approvals or InMemoryApprovalRequestRepository()
         self.experiments = experiments or InMemoryExperimentRunRepository()
+        self.run_usage = run_usage or InMemoryRunUsageRepository()
         self.tokens = tokens or InMemoryApiTokenRepository()
         self.auth_audit = auth_audit or InMemoryAuthAuditRepository()
         self.auth_policies = auth_policies or InMemoryProjectAuthPolicyRepository()

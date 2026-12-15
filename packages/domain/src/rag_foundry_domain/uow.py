@@ -15,6 +15,7 @@ from rag_foundry_domain.pipelines import PipelineRepository
 from rag_foundry_domain.ports import DocumentRepository, ExtractionRepository, IndexRepository
 from rag_foundry_domain.prompts import PromptTemplateStore
 from rag_foundry_domain.run_events import RunEventRepository
+from rag_foundry_domain.run_usage import RunUsageRepository
 from rag_foundry_domain.settings_store import SettingsOverrideRepository
 from rag_foundry_domain.users import RefreshTokenRepository, UserRepository
 
@@ -41,6 +42,7 @@ WRITE_METHODS: Mapping[str, frozenset[str]] = {
     "run_events": frozenset({"append"}),
     "approvals": frozenset({"create", "decide"}),
     "experiments": frozenset({"record"}),
+    "run_usage": frozenset({"record", "purge_before"}),
     "tokens": frozenset({"create", "revoke"}),
     "auth_audit": frozenset({"append"}),
     "auth_policies": frozenset({"set"}),
@@ -60,6 +62,7 @@ class UnitOfWork(Protocol):
     run_events: RunEventRepository
     approvals: ApprovalRequestRepository
     experiments: ExperimentRunRepository
+    run_usage: RunUsageRepository
     tokens: ApiTokenRepository
     auth_audit: AuthAuditRepository
     auth_policies: ProjectAuthPolicyRepository

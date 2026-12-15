@@ -19,6 +19,7 @@ from rag_foundry_domain.pipeline_testing import (
 )
 from rag_foundry_domain.prompt_testing import PROMPT_STORE_CHECKS
 from rag_foundry_domain.prompts import InMemoryPromptTemplateStore, PromptTemplate, prompt_sha256
+from rag_foundry_domain.run_usage_testing import RUN_USAGE_REPOSITORY_CHECKS, InMemoryRunUsageRepository
 from rag_foundry_domain.settings_store import InMemorySettingsOverrideRepository, NewSettingOverride
 from rag_foundry_domain.settings_testing import SETTINGS_REPOSITORY_CHECKS
 from rag_foundry_domain.testing import (
@@ -37,6 +38,7 @@ from rag_foundry_domain.uow_adapters import (
     per_call_indexes,
     per_call_pipelines,
     per_call_prompts,
+    per_call_run_usage,
     per_call_settings,
 )
 from rag_foundry_domain.uow_testing import InMemoryUnitOfWorkFactory
@@ -241,6 +243,14 @@ async def test_per_call_adapters_pass_shared_suites():
             return per_call_pipelines(InMemoryUnitOfWorkFactory(pipelines=InMemoryPipelineRepository()))
 
         await check(pipeline_factory)
+
+    for check in RUN_USAGE_REPOSITORY_CHECKS:
+
+        async def run_usage_factory():
+            local = InMemoryUnitOfWorkFactory(run_usage=InMemoryRunUsageRepository())
+            return per_call_run_usage(local)
+
+        await check(run_usage_factory)
 
 
 @run_async

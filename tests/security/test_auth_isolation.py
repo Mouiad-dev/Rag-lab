@@ -29,6 +29,11 @@ from tests.security.test_tenant_routes import OPENAPI, TRAPPED, _strip, _Trap
 TENANT, OTHER_TENANT = str(uuid.uuid4()), str(uuid.uuid4())
 PROJ_A, PROJ_B, PROJ_C = (str(uuid.uuid4()) for _ in range(3))
 ADMIN_BASE = "/api/v1/admin/tokens"
+PUBLIC_AUTH_ROUTES = {
+    ("POST", "/api/v1/auth/login"),
+    ("POST", "/api/v1/auth/refresh"),
+    ("POST", "/api/v1/auth/logout"),
+}
 
 
 class World:
@@ -171,12 +176,28 @@ def test_no_or_bad_token_is_401_on_every_route():
             continue
         url = re.sub(r"\{[^}]+\}", str(uuid.uuid4()), path)
         for method in operations:
+            if (method.upper(), path) in PUBLIC_AUTH_ROUTES:
+                continue
             for headers in variants:
                 response = client.request(method.upper(), url, headers=headers)
                 assert response.status_code == 401, (method, path, headers, response.status_code)
                 assert response.headers.get("www-authenticate") == "Bearer", (method, path)
                 checked += 1
     assert checked >= 4 * 40
+
+
+def test_public_auth_routes_need_csrf_header():
+    world = World()
+    client = TestClient(world.app())
+    calls = (
+        ("POST", "/api/v1/auth/login", {"username": "alice", "password": "correct horse battery"}),
+        ("POST", "/api/v1/auth/refresh", None),
+        ("POST", "/api/v1/auth/logout", None),
+    )
+    for method, path, body in calls:
+        response = client.request(method, path, json=body)
+        assert response.status_code == 403
+        assert response.json()["error"]["code"] == "csrf_required"
 
 
 def test_admins_on_different_projects_cannot_see_or_revoke_each_other():
