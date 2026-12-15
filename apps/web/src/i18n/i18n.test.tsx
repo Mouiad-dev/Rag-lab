@@ -55,6 +55,12 @@ test("English and Arabic catalogues have identical keys", () => {
   expect(Object.keys(ar).sort()).toEqual(Object.keys(en).sort());
 });
 
+test("Arabic catalogue has no mojibake and signout text contains Arabic", () => {
+  const mojibakeLead = new RegExp(`[${String.fromCharCode(0xc3, 0xd8, 0xd9)}][\\u0080-\\u00bf]`);
+  expect(Object.values(ar).some((value) => mojibakeLead.test(value))).toBe(false);
+  expect(ar["auth.signout"]).toMatch(/[\u0600-\u06ff]/);
+});
+
 test("startup reads a stored supported language", async () => {
   window.localStorage.setItem("ragf.lang", "ar");
   vi.resetModules();
