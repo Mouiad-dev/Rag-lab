@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Sign in</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap">
+<style>
+body{margin:0}
+a{color:#1D4ED8}a:hover{color:#1E3A8A}
+input:focus{outline: 2px solid #2563EB; outline-offset: 1px}
+</style>
+</helmet>
+<div style="min-height: 800px; box-sizing: border-box; padding: 48px 24px; background: #F3F4F6; font-family: Inter, sans-serif; color: #111827; display: flex; align-items: center; justify-content: center">
+<form style="width: 100%; max-width: 400px; background: #FFFFFF; border: 1px solid #E5E7EB; border-radius: 18px; padding: 36px; box-sizing: border-box; display: flex; flex-direction: column; gap: 18px">
+<div style="display: flex; align-items: center; gap: 10px">
+<svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#111827"></rect><path d="M9 21V11h7a4 4 0 0 1 0 8h-3l5 2" stroke="#FFFFFF" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"></path></svg>
+<span style="font-size: 18px; font-weight: 700">Rag-lab</span>
+</div>
+<div>
+<h1 style="margin: 0; font-size: 26px; font-weight: 700">Sign in</h1>
+<p style="margin: 6px 0 0; font-size: 14px; color: #4B5563">Ask questions about your files.</p>
+</div>
+<div style="display: flex; flex-direction: column; gap: 6px">
+<label for="u" style="font-size: 14px; font-weight: 600">Username</label>
+<input id="u" name="username" autocomplete="username" value="moom" style="height: 46px; border: 1px solid #D1D5DB; border-radius: 10px; padding: 0 14px; font-size: 15px; font-family: inherit">
+</div>
+<div style="display: flex; flex-direction: column; gap: 6px">
+<label for="p" style="font-size: 14px; font-weight: 600">Password</label>
+<div style="display: flex; gap: 8px">
+<input id="p" name="password" type="{{passType}}" autocomplete="current-password" value="secret-pass" style="flex: 1; min-width: 0; height: 46px; border: 1px solid #D1D5DB; border-radius: 10px; padding: 0 14px; font-size: 15px; font-family: inherit">
+<button type="button" onClick="{{toggle}}" aria-label="{{toggleAria}}" style="height: 46px; min-width: 72px; border: 1px solid #D1D5DB; background: #FFFFFF; border-radius: 10px; font-size: 14px; font-family: inherit; color: #111827; cursor: pointer">{{toggleLabel}}</button>
+</div>
+</div>
+<label style="display: flex; align-items: center; gap: 10px; font-size: 14px; color: #374151; min-height: 44px">
+<input type="checkbox" checked style="width: 18px; height: 18px">
+Stay signed in for 7 days
+</label>
+<button type="button" style="height: 48px; border: 0; border-radius: 10px; background: #111827; color: #FFFFFF; font-size: 16px; font-weight: 600; font-family: inherit; cursor: pointer">Sign in</button>
+<p style="margin: 0; font-size: 13px; color: #4B5563; text-align: center">Forgot your password? Ask your admin.</p>
+</form>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":800}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { show: false }; }
+  renderVals() {
+    const s = this.state.show;
+    return {
+      passType: s ? 'text' : 'password',
+      toggleLabel: s ? 'Hide' : 'Show',
+      toggleAria: s ? 'Hide password' : 'Show password as plain text. Others near you may see it.',
+      toggle: () => this.setState({ show: !s })
+    };
+  }
+}
+</script>
+</body>
+</html>

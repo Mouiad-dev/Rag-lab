@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Accuracy</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&amp;display=swap">
+<style>
+body{margin:0}
+a{color:#065F46;text-decoration:none}a:hover{color:#064E3B}
+.t{border-collapse:separate;border-spacing:0;overflow:clip}
+.t tbody tr:last-child td,.t tbody tr:last-child th{border-bottom:0}
+</style>
+</helmet>
+<div style="position: relative; min-height: 800px; background: #F3F6F4; font-family: Manrope, sans-serif; color: #0B1F17; display: flex; flex-direction: column">
+<header style="min-height: 64px; padding: 0 28px; display: flex; align-items: center; gap: 14px; flex-wrap: wrap">
+<span style="font-weight: 800; font-size: 18px">Rag-lab</span>
+<nav aria-label="Pages" style="flex: 1; display: flex; justify-content: center; gap: 4px; font-size: 14px; font-weight: 700; flex-wrap: wrap">
+<a href="02-ask-live-flow-top.dc.html" style="padding: 8px 14px; border-radius: 999px; color: #24392F">Ask</a>
+<a href="#" style="padding: 8px 14px; border-radius: 999px; color: #24392F">Files</a>
+<a href="04-cost.dc.html" style="padding: 8px 14px; border-radius: 999px; color: #24392F">Cost</a>
+<a href="05-cost-history.dc.html" style="padding: 8px 14px; border-radius: 999px; color: #24392F">History</a>
+<a href="06-accuracy.dc.html" style="padding: 8px 14px; border-radius: 999px; background: #065F46; color: #FFFFFF">Accuracy</a>
+<a href="07-controls.dc.html" style="padding: 8px 14px; border-radius: 999px; color: #24392F">Controls</a>
+</nav>
+<a href="08-for-dev-keys.dc.html" style="font-size: 14px; font-weight: 600; padding: 8px 14px; border-radius: 999px; background: #0B1F17; color: #FFFFFF">For dev</a>
+</header>
+<main style="width: 100%; max-width: 1180px; margin: 0 auto; padding: 8px 28px 28px; box-sizing: border-box; display: flex; flex-direction: column; gap: 14px">
+<div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 12px">
+<div><h1 style="margin: 0; font-size: 28px; font-weight: 800">Accuracy</h1><div style="font-size: 14px; color: #3F5A4E">Last test: today 16:30 · HR set, 40 questions · speed: first word 0.6 s, full answer 2.0 s</div></div>
+<button type="button" style="height: 44px; padding: 0 20px; border: 0; border-radius: 999px; background: #065F46; color: #FFFFFF; font-size: 15px; font-weight: 700; font-family: inherit">Run a test · up to $0.18</button>
+</div>
+<div style="display: flex; flex-wrap: wrap; gap: 14px">
+<section style="flex: 3 1 520px; display: flex; flex-direction: column; gap: 8px">
+<h2 style="margin: 0; font-size: 16px">Are the answers true?</h2>
+<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px"><div style="background: #FFFFFF; border-radius: 16px; padding: 14px 16px"><div style="font-size: 13px; color: #24392F; font-weight: 700">Faithfulness</div><div style="font-size: 26px; font-weight: 800; margin-top: 2px">92%</div><div style="font-size: 12px; color: #3F5A4E">answers backed by the source</div><div style="font-size: 11px; color: #3F5A4E; margin-top: 4px">claim support</div></div><div style="background: #FFFFFF; border-radius: 16px; padding: 14px 16px"><div style="font-size: 13px; color: #24392F; font-weight: 700">Sources correct</div><div style="font-size: 26px; font-weight: 800; margin-top: 2px">96%</div><div style="font-size: 12px; color: #3F5A4E">[1] [2] point to the right text</div><div style="font-size: 11px; color: #3F5A4E; margin-top: 4px">citation accuracy</div></div><div style="background: #FFFFFF; border-radius: 16px; padding: 14px 16px"><div style="font-size: 13px; color: #24392F; font-weight: 700">Says "I don't know" right</div><div style="font-size: 26px; font-weight: 800; margin-top: 2px">88%</div><div style="font-size: 12px; color: #3F5A4E">when the files don't have it</div><div style="font-size: 11px; color: #3F5A4E; margin-top: 4px">abstention correctness</div></div></div>
+</section>
+<section aria-label="Faithfulness over time" style="flex: 2 1 360px; background: #FFFFFF; border-radius: 16px; padding: 14px 16px; display: flex; flex-direction: column; gap: 6px; align-self: stretch">
+<div style="display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap"><span style="font-size: 14px; font-weight: 800">Faithfulness, last 8 tests</span><span style="font-size: 13px; color: #24392F">{{tip}}</span></div>
+<div style="position: relative; height: 104px; margin-top: 4px; background-image: linear-gradient(#EEF2EF 1px, transparent 1px); background-size: 100% 52px; border-bottom: 1px solid #DCE5E0">
+<svg width="100%" height="104" viewBox="0 0 100 104" preserveAspectRatio="none" aria-hidden="true" style="position: absolute; inset: 0"><polyline points="{{pts}}" fill="none" stroke="#047857" stroke-width="2" vector-effect="non-scaling-stroke"></polyline></svg>
+<sc-for list="{{dots}}" as="d" hint-placeholder-count="8">
+<span onMouseEnter="{{d.hover}}" style="{{d.style}}"></span>
+</sc-for>
+</div>
+<div style="display: flex; justify-content: space-between; font-size: 11px; color: #3F5A4E"><span>Nov 20 · 80%</span><span>Today</span></div>
+</section>
+</div>
+<section style="display: flex; flex-direction: column; gap: 8px">
+<h2 style="margin: 0; font-size: 16px">Does search find the right text?</h2>
+<div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px"><div style="background: #FFFFFF; border-radius: 16px; padding: 14px 16px"><div style="font-size: 13px; color: #24392F; font-weight: 700">Found in top 5</div><div style="font-size: 26px; font-weight: 800; margin-top: 2px">94%</div><div style="font-size: 12px; color: #3F5A4E">the right piece was found</div><div style="font-size: 11px; color: #3F5A4E; margin-top: 4px">hit rate @5</div></div><div style="background: #FFFFFF; border-radius: 16px; padding: 14px 16px"><div style="font-size: 13px; color: #24392F; font-weight: 700">Found all parts</div><div style="font-size: 26px; font-weight: 800; margin-top: 2px">89%</div><div style="font-size: 12px; color: #3F5A4E">of the needed text</div><div style="font-size: 11px; color: #3F5A4E; margin-top: 4px">recall @5</div></div><div style="background: #FFFFFF; border-radius: 16px; padding: 14px 16px"><div style="font-size: 13px; color: #24392F; font-weight: 700">Good order</div><div style="font-size: 26px; font-weight: 800; margin-top: 2px">0.81</div><div style="font-size: 12px; color: #3F5A4E">best pieces first</div><div style="font-size: 11px; color: #3F5A4E; margin-top: 4px">nDCG @5</div></div><div style="background: #FFFFFF; border-radius: 16px; padding: 14px 16px"><div style="font-size: 13px; color: #24392F; font-weight: 700">First good result</div><div style="font-size: 26px; font-weight: 800; margin-top: 2px">0.78</div><div style="font-size: 12px; color: #3F5A4E">1.0 = always first</div><div style="font-size: 11px; color: #3F5A4E; margin-top: 4px">MRR</div></div></div>
+</section>
+<section style="background: #FFFFFF; border-radius: 16px; overflow-x: auto">
+<div style="padding: 12px 14px 0; font-size: 16px; font-weight: 800">3 answers to look at</div>
+<table class="t" style="width: 100%; min-width: 720px; font-size: 14px">
+<thead><tr><th scope="col" style="width: 34%; text-align: left; padding: 10px 14px; border-bottom: 1px solid #DCE5E0; color: #3F5A4E; font-weight: 700; font-size: 13px">Question</th><th scope="col" style="width: 16%; text-align: left; padding: 10px 14px; border-bottom: 1px solid #DCE5E0; color: #3F5A4E; font-weight: 700; font-size: 13px">Judge says</th><th scope="col" style="width: 50%; text-align: left; padding: 10px 14px; border-bottom: 1px solid #DCE5E0; color: #3F5A4E; font-weight: 700; font-size: 13px">Why</th></tr></thead>
+<tbody><tr><th scope="row" style="text-align: left; font-weight: 600; padding: 10px 14px; border-bottom: 1px solid #EEF2EF; vertical-align: top">Can I carry over unused days?</th><td style="padding: 10px 14px; border-bottom: 1px solid #EEF2EF; vertical-align: top"><span style="padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; background: #FEF3C7; color: #78350F">Partly true</span></td><td style="padding: 10px 14px; border-bottom: 1px solid #EEF2EF; vertical-align: top; color: #24392F">Says up to 5 days. The file says 3 days.</td></tr><tr><th scope="row" style="text-align: left; font-weight: 600; padding: 10px 14px; border-bottom: 1px solid #EEF2EF; vertical-align: top">What is the taxi limit at night?</th><td style="padding: 10px 14px; border-bottom: 1px solid #EEF2EF; vertical-align: top"><span style="padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; background: #FEE2E2; color: #7F1D1D">Not true</span></td><td style="padding: 10px 14px; border-bottom: 1px solid #EEF2EF; vertical-align: top; color: #24392F">No source had this. It should have said "I don't know".</td></tr><tr><th scope="row" style="text-align: left; font-weight: 600; padding: 10px 14px; border-bottom: 1px solid #EEF2EF; vertical-align: top">Who signs the travel form?</th><td style="padding: 10px 14px; border-bottom: 1px solid #EEF2EF; vertical-align: top"><span style="padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; background: #FEF3C7; color: #78350F">Wrong source</span></td><td style="padding: 10px 14px; border-bottom: 1px solid #EEF2EF; vertical-align: top; color: #24392F">Answer is right, but source [2] points to the wrong page.</td></tr></tbody>
+</table>
+</section>
+<div style="font-size: 12px; color: #3F5A4E">Faithfulness is checked by a second model (the judge). It can be wrong, so check a few answers by hand.</div>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":800}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { hv: 7 }; }
+  renderVals() {
+    const v = [80, 83, 82, 86, 88, 87, 90, 92];
+    const lab = ['Nov 20', 'Nov 23', 'Nov 26', 'Nov 29', 'Dec 2', 'Dec 6', 'Dec 10', 'Today'];
+    const y = (x) => 104 - (x - 70) / 30 * 104;
+    const pts = v.map((x, i) => (i / 7 * 100).toFixed(2) + ',' + y(x).toFixed(1)).join(' ');
+    const hv = this.state.hv;
+    const dots = v.map((x, i) => ({
+      style: 'position: absolute; left: calc(' + (i / 7 * 100) + '% - 6px); top: ' + (y(x) - 6) + 'px; width: 12px; height: 12px; border-radius: 50%; box-sizing: border-box; border: 2px solid #FFFFFF; background: ' + (i === hv ? '#064E3B' : '#047857') + '; cursor: pointer',
+      hover: () => this.setState({ hv: i })
+    }));
+    return { pts, dots, tip: lab[hv] + ': ' + v[hv] + '%' };
+  }
+}
+</script>
+</body>
+</html>

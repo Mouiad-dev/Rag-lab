@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Calm J: live flow on the side</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&amp;display=swap">
+<style>
+body{margin:0}
+a{color:#065F46;text-decoration:none}a:hover{color:#064E3B}
+mark{background:#A7F3D0;color:#022C22;padding:1px 3px;border-radius:3px}
+</style>
+</helmet>
+<div style="min-height: 800px; background: #F3F6F4; font-family: Manrope, sans-serif; color: #0B1F17; display: flex; flex-direction: column">
+<header style="height: 64px; padding: 0 28px; display: flex; align-items: center; gap: 14px; flex-wrap: wrap">
+<span style="font-weight: 800; font-size: 18px">Rag-lab</span>
+<nav aria-label="Where we are" style="flex: 1; display: flex; justify-content: center; gap: 6px; font-size: 13px; font-weight: 600; flex-wrap: wrap">
+<span style="padding: 6px 12px; border-radius: 999px; background: #D1FAE5; color: #064E3B">✓ Add</span>
+<span style="padding: 6px 12px; border-radius: 999px; background: #D1FAE5; color: #064E3B">✓ Prepare</span>
+<span style="padding: 6px 12px; border-radius: 999px; background: #065F46; color: #FFFFFF">Ask</span>
+<span style="padding: 6px 12px; border-radius: 999px; background: #FFFFFF; color: #3F5A4E">Check</span>
+</nav>
+<a href="03-rag-flow.dc.html" style="font-size: 14px; font-weight: 600">Full flow</a>
+<a href="08-for-dev-keys.dc.html" style="font-size: 14px; font-weight: 600; padding: 8px 14px; border-radius: 999px; background: #0B1F17; color: #FFFFFF">For dev</a>
+</header>
+<div style="flex: 1; display: flex; flex-wrap: wrap; gap: 20px; padding: 8px 28px 24px; box-sizing: border-box; align-items: flex-start">
+<main style="flex: 999 1 480px; min-width: 0; display: flex; flex-direction: column; gap: 16px; padding-top: 12px">
+<div style="font-size: 30px; font-weight: 800; line-height: 1.25">How many leave days do I get?</div>
+<div style="background: #FFFFFF; border-radius: 20px; padding: 24px; min-height: 120px; box-sizing: border-box">
+<sc-if value="{{answered}}" hint-placeholder-val="{{ true }}">
+<div style="font-size: 18px; line-height: 1.7">
+You get <strong>25 days</strong> of paid leave each year
+<button type="button" onClick="{{open1}}" aria-label="Show source 1" style="{{chip1}}">1</button>.
+After 5 years, you get 3 more days
+<button type="button" onClick="{{open2}}" aria-label="Show source 2" style="{{chip2}}">2</button>.
+</div>
+</sc-if>
+<sc-if value="{{working}}" hint-placeholder-val="{{ false }}">
+<div style="font-size: 16px; color: #3F5A4E">Working on it… now: <strong style="color: #0B1F17">{{nowName}}</strong></div>
+</sc-if>
+</div>
+<div style="display: flex; gap: 10px; background: #FFFFFF; border-radius: 999px; padding: 8px 8px 8px 20px; align-items: center">
+<label for="q" style="position: absolute; left: -9999px">Your question</label>
+<input id="q" placeholder="Ask something else" style="flex: 1; min-width: 0; height: 44px; border: 0; font-size: 16px; font-family: inherit; background: transparent">
+<span style="font-size: 13px; color: #3F5A4E">up to $0.004</span>
+<button type="button" onClick="{{run}}" style="height: 44px; padding: 0 22px; border: 0; border-radius: 999px; background: #065F46; color: #FFFFFF; font-size: 15px; font-weight: 700; font-family: inherit; cursor: pointer">Ask again</button>
+</div>
+</main>
+<aside aria-label="Live flow and source" style="flex: 1 1 360px; max-width: 420px; position: sticky; top: 16px; background: #FFFFFF; border-radius: 20px; padding: 18px; box-sizing: border-box; display: flex; flex-direction: column; gap: 14px">
+<div role="tablist" style="display: flex; gap: 6px; background: #F3F6F4; border-radius: 999px; padding: 4px">
+<button type="button" role="tab" onClick="{{showFlow}}" style="{{tabFlow}}">Live flow</button>
+<button type="button" role="tab" onClick="{{showSrc}}" style="{{tabSrc}}">Source</button>
+</div>
+<sc-if value="{{flowTab}}" hint-placeholder-val="{{ true }}">
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px">
+<div style="background: #F3F6F4; border-radius: 12px; padding: 10px 12px"><div style="font-size: 11px; color: #3F5A4E">Before</div><div style="font-size: 16px; font-weight: 800">up to $0.0040</div></div>
+<div style="background: #ECFDF5; border-radius: 12px; padding: 10px 12px; box-shadow: inset 0 0 0 2px #6EE7B7"><div style="font-size: 11px; color: #3F5A4E">After</div><div style="font-size: 16px; font-weight: 800; color: #065F46">{{after}}</div></div>
+</div>
+<div style="display: flex; flex-direction: column">
+<sc-for list="{{steps}}" as="s" hint-placeholder-count="5">
+<div style="display: flex; gap: 12px">
+<div style="display: flex; flex-direction: column; align-items: center; width: 24px">
+<span style="{{s.dot}}">{{s.mark}}</span>
+<span style="flex: 1; width: 2px; min-height: 14px; background: {{s.line}}"></span>
+</div>
+<div style="flex: 1; min-width: 0; padding-bottom: 12px">
+<div style="display: flex; justify-content: space-between; gap: 8px">
+<span style="font-size: 15px; font-weight: 800; color: {{s.color}}">{{s.name}}</span>
+<span style="font-size: 12px; color: #3F5A4E; white-space: nowrap">{{s.meta}}</span>
+</div>
+<div style="font-size: 13px; color: #065F46; font-weight: 700">{{s.tech}}</div>
+<div style="font-size: 13px; color: #3F5A4E; line-height: 1.4">{{s.did}}</div>
+</div>
+</div>
+</sc-for>
+</div>
+<div style="font-size: 13px; color: #3F5A4E; border-top: 1px solid #DCE5E0; padding-top: 10px">{{total}}</div>
+</sc-if>
+<sc-if value="{{srcTab}}" hint-placeholder-val="{{ false }}">
+<div style="font-size: 13px; color: #065F46; font-weight: 700">Source {{srcNum}} of 2</div>
+<div style="font-size: 18px; font-weight: 800">HR policy.pdf · {{where}}</div>
+<div style="background: #F3F6F4; border-radius: 14px; padding: 16px; font-size: 15px; line-height: 1.7; color: #24392F"><div style="font-weight: 800; color: #0B1F17; margin-bottom: 6px">{{heading}}</div>{{before}}<mark>{{hit}}</mark>{{after2}}</div>
+<div style="font-size: 13px; color: #3F5A4E">Found by Search · match {{score}}</div>
+<a href="#" style="font-size: 14px; font-weight: 700">Open the full page</a>
+</sc-if>
+</aside>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":800}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { step: 0, src: 0, tab: 'flow' }; }
+  componentDidMount() { this.start(); }
+  componentWillUnmount() { clearInterval(this.t); }
+  start() {
+    clearInterval(this.t);
+    this.setState({ step: 0, src: 0, tab: 'flow' });
+    this.t = setInterval(() => {
+      const n = Math.min(this.state.step + 1, 5);
+      if (n >= 5) clearInterval(this.t);
+      this.setState({ step: n });
+    }, 900);
+  }
+  renderVals() {
+    const st = this.state.step, s = this.state.src, tab = this.state.tab;
+    const raw = [
+      ['Understand', 'bge-m3 · local', 'Your question became numbers.', 'Free', '0.1 s'],
+      ['Search', 'Dense search', 'Found 20 pieces. Best: HR policy p.4 and p.6.', 'Free', '0.2 s'],
+      ['Pick', 'Best 5', 'Kept 5 pieces, 2,140 tokens. No reranker.', 'Free', '0.0 s'],
+      ['Answer', 'Anthropic API', 'Wrote 38 words with 2 sources.', '$0.0021', '1.6 s'],
+      ['Check', 'Sources required', 'Both sources match the answer.', 'Free', '0.1 s']
+    ];
+    const dot = 'flex: none; width: 24px; height: 24px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 800; box-sizing: border-box; ';
+    const steps = raw.map((r, i) => {
+      const done = i < st, now = i === st && st < 5;
+      return {
+        name: r[0], tech: r[1], did: done ? r[2] : (now ? 'Running…' : 'Waiting'),
+        meta: done ? r[3] + ' · ' + r[4] : '',
+        mark: done ? '✓' : '',
+        dot: dot + (done ? 'background: #065F46; color: #FFFFFF' : (now ? 'border: 3px solid #D97706; background: #FFFBEB' : 'border: 2px solid #C9D6CF; background: #FFFFFF')),
+        line: i === 4 ? 'transparent' : (done ? '#065F46' : '#DCE5E0'),
+        color: done || now ? '#0B1F17' : '#3F5A4E'
+      };
+    });
+    const srcs = {
+      1: { where: 'page 4', score: '0.82', heading: '3.1 Annual leave', before: 'Each full-time employee gets ', hit: '25 days of paid leave per year', after2: '. Leave must be asked for two weeks before.' },
+      2: { where: 'page 6', score: '0.77', heading: '3.4 Long service', before: 'After 5 years of service, ', hit: 'add 3 days of leave each year', after2: '. This starts on the next January.' }
+    };
+    const d = srcs[s] || srcs[1];
+    const tabBase = 'flex: 1; height: 40px; border: 0; border-radius: 999px; font-family: inherit; font-size: 14px; font-weight: 700; cursor: pointer; ';
+    const on = tabBase + 'background: #FFFFFF; color: #0B1F17; box-shadow: 0 1px 2px rgba(11,31,23,0.15)';
+    const off = tabBase + 'background: transparent; color: #3F5A4E';
+    const cb = 'min-width: 30px; height: 30px; border-radius: 999px; font-size: 13px; font-weight: 800; font-family: inherit; cursor: pointer; vertical-align: middle; ';
+    const con = cb + 'border: 0; background: #065F46; color: #FFFFFF';
+    const coff = cb + 'border: 2px solid #065F46; background: #FFFFFF; color: #065F46';
+    const isSrc = tab === 'src';
+    return {
+      steps, answered: st >= 4, working: st < 4, nowName: raw[Math.min(st, 4)][0],
+      after: st >= 5 ? '$0.0021' : 'counting…', total: st >= 5 ? 'Done in 2.0 s · today $0.031 for 14 questions' : 'Running…',
+      flowTab: !isSrc, srcTab: isSrc, tabFlow: isSrc ? off : on, tabSrc: isSrc ? on : off,
+      showFlow: () => this.setState({ tab: 'flow' }), showSrc: () => this.setState({ tab: 'src', src: s || 1 }),
+      run: () => this.start(),
+      srcNum: s || 1, where: d.where, score: d.score, heading: d.heading, before: d.before, hit: d.hit, after2: d.after2,
+      chip1: isSrc && s === 1 ? con : coff, chip2: isSrc && s === 2 ? con : coff,
+      open1: () => this.setState({ src: 1, tab: 'src' }), open2: () => this.setState({ src: 2, tab: 'src' })
+    };
+  }
+}
+</script>
+</body>
+</html>

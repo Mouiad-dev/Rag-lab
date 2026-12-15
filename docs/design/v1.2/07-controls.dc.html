@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Controls</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&amp;display=swap">
+<style>
+body{margin:0}
+a{color:#065F46;text-decoration:none}a:hover{color:#064E3B}
+.t{border-collapse:separate;border-spacing:0;overflow:clip}
+.t tbody tr:last-child td,.t tbody tr:last-child th{border-bottom:0}
+</style>
+</helmet>
+<div style="position: relative; min-height: 980px; background: #F3F6F4; font-family: Manrope, sans-serif; color: #0B1F17; display: flex; flex-direction: column">
+<header style="min-height: 64px; padding: 0 28px; display: flex; align-items: center; gap: 14px; flex-wrap: wrap">
+<span style="font-weight: 800; font-size: 18px">Rag-lab</span>
+<nav aria-label="Pages" style="flex: 1; display: flex; justify-content: center; gap: 4px; font-size: 14px; font-weight: 700; flex-wrap: wrap">
+<a href="02-ask-live-flow-top.dc.html" style="padding: 8px 14px; border-radius: 999px; color: #24392F">Ask</a>
+<a href="#" style="padding: 8px 14px; border-radius: 999px; color: #24392F">Files</a>
+<a href="04-cost.dc.html" style="padding: 8px 14px; border-radius: 999px; color: #24392F">Cost</a>
+<a href="05-cost-history.dc.html" style="padding: 8px 14px; border-radius: 999px; color: #24392F">History</a>
+<a href="06-accuracy.dc.html" style="padding: 8px 14px; border-radius: 999px; color: #24392F">Accuracy</a>
+<a href="07-controls.dc.html" style="padding: 8px 14px; border-radius: 999px; background: #065F46; color: #FFFFFF">Controls</a>
+</nav>
+<a href="08-for-dev-keys.dc.html" style="font-size: 14px; font-weight: 600; padding: 8px 14px; border-radius: 999px; background: #0B1F17; color: #FFFFFF">For dev</a>
+</header>
+<main style="width: 100%; max-width: 1180px; margin: 0 auto; padding: 8px 28px 28px; box-sizing: border-box; display: flex; flex-direction: column; gap: 14px">
+<div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 12px">
+<div><h1 style="margin: 0; font-size: 28px; font-weight: 800">Your controls</h1><div style="font-size: 14px; color: #3F5A4E">Simple switches. The tech names are in For dev.</div></div>
+<div style="display: flex; gap: 10px; align-items: center; background: #FFFFFF; border-radius: 999px; padding: 8px 16px; font-size: 14px">Next question: <b>{{est}}</b> · {{where}}</div>
+</div>
+<div style="columns: 2 440px; column-gap: 14px"><section style="background: #FFFFFF; border-radius: 16px; padding: 12px 16px 4px; break-inside: avoid; margin-bottom: 14px"><h2 style="margin: 0 0 4px; font-size: 16px">Money</h2><div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-top: 1px solid #EEF2EF">
+<div style="min-width: 0"><div style="font-size: 14px; font-weight: 700">Use paid online models</div><div style="font-size: 12px; color: #3F5A4E">Off = only free local models. <b style="color: #24392F">Cost ↑ · Quality ↑</b></div></div>
+<button type="button" role="switch" aria-checked="{{v.paid.on}}" aria-label="Use paid online models" onClick="{{v.paid.flip}}" style="{{v.paid.track}}"><span style="{{v.paid.knob}}"></span></button>
+</div><div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-top: 1px solid #EEF2EF; flex-wrap: wrap">
+<div style="min-width: 0"><div style="font-size: 14px; font-weight: 700">Max cost per question</div><div style="font-size: 12px; color: #3F5A4E">Stops a question before it costs more</div></div>
+<div role="group" aria-label="Max cost per question" style="display: flex; gap: 4px; background: #EEF2EF; padding: 3px; border-radius: 999px"><button type="button" onClick="{{v.qmax.p0}}" style="{{v.qmax.s0}}">$0.005</button><button type="button" onClick="{{v.qmax.p1}}" style="{{v.qmax.s1}}">$0.01</button><button type="button" onClick="{{v.qmax.p2}}" style="{{v.qmax.s2}}">$0.05</button></div>
+</div><div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-top: 1px solid #EEF2EF; flex-wrap: wrap">
+<div style="min-width: 0"><div style="font-size: 14px; font-weight: 700">Max cost per month</div><div style="font-size: 12px; color: #3F5A4E">We stop paid steps at this cap</div></div>
+<div role="group" aria-label="Max cost per month" style="display: flex; gap: 4px; background: #EEF2EF; padding: 3px; border-radius: 999px"><button type="button" onClick="{{v.mmax.p0}}" style="{{v.mmax.s0}}">$5</button><button type="button" onClick="{{v.mmax.p1}}" style="{{v.mmax.s1}}">$10</button><button type="button" onClick="{{v.mmax.p2}}" style="{{v.mmax.s2}}">$50</button></div>
+</div></section><section style="background: #FFFFFF; border-radius: 16px; padding: 12px 16px 4px; break-inside: avoid; margin-bottom: 14px"><h2 style="margin: 0 0 4px; font-size: 16px">Privacy</h2><div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-top: 1px solid #EEF2EF">
+<div style="min-width: 0"><div style="font-size: 14px; font-weight: 700">Send file text to online models</div><div style="font-size: 12px; color: #3F5A4E">Off = your file text stays on this computer. <b style="color: #24392F">Privacy ↓ when on</b></div></div>
+<button type="button" role="switch" aria-checked="{{v.send.on}}" aria-label="Send file text to online models" onClick="{{v.send.flip}}" style="{{v.send.track}}"><span style="{{v.send.knob}}"></span></button>
+</div><div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-top: 1px solid #EEF2EF">
+<div style="min-width: 0"><div style="font-size: 14px; font-weight: 700">Search the web if files have no answer</div><div style="font-size: 12px; color: #3F5A4E">Off = answers come only from your files. <b style="color: #24392F">Privacy ↓ · Cost ↑</b></div></div>
+<button type="button" role="switch" aria-checked="{{v.web.on}}" aria-label="Search the web if files have no answer" onClick="{{v.web.flip}}" style="{{v.web.track}}"><span style="{{v.web.knob}}"></span></button>
+</div><div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-top: 1px solid #EEF2EF">
+<div style="min-width: 0"><div style="font-size: 14px; font-weight: 700">Keep full file text in logs</div><div style="font-size: 12px; color: #3F5A4E">Off = logs keep only short pointers. <b style="color: #24392F">Privacy ↓ when on</b></div></div>
+<button type="button" role="switch" aria-checked="{{v.raw.on}}" aria-label="Keep full file text in logs" onClick="{{v.raw.flip}}" style="{{v.raw.track}}"><span style="{{v.raw.knob}}"></span></button>
+</div></section><section style="background: #FFFFFF; border-radius: 16px; padding: 12px 16px 4px; break-inside: avoid; margin-bottom: 14px"><h2 style="margin: 0 0 4px; font-size: 16px">Answers</h2><div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-top: 1px solid #EEF2EF">
+<div style="min-width: 0"><div style="font-size: 14px; font-weight: 700">Always show sources</div><div style="font-size: 12px; color: #3F5A4E">Every answer must point to [1] [2]. <b style="color: #24392F">Trust ↑</b></div></div>
+<button type="button" role="switch" aria-checked="{{v.cite.on}}" aria-label="Always show sources" onClick="{{v.cite.flip}}" style="{{v.cite.track}}"><span style="{{v.cite.knob}}"></span></button>
+</div><div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-top: 1px solid #EEF2EF">
+<div style="min-width: 0"><div style="font-size: 14px; font-weight: 700">Allow "I don't know"</div><div style="font-size: 12px; color: #3F5A4E">Better than a wrong answer. <b style="color: #24392F">Accuracy ↑</b></div></div>
+<button type="button" role="switch" aria-checked="{{v.idk.on}}" aria-label="Allow "I don't know"" onClick="{{v.idk.flip}}" style="{{v.idk.track}}"><span style="{{v.idk.knob}}"></span></button>
+</div><div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-top: 1px solid #EEF2EF; flex-wrap: wrap">
+<div style="min-width: 0"><div style="font-size: 14px; font-weight: 700">How creative</div><div style="font-size: 12px; color: #3F5A4E">Exact = same answer every time</div></div>
+<div role="group" aria-label="How creative" style="display: flex; gap: 4px; background: #EEF2EF; padding: 3px; border-radius: 999px"><button type="button" onClick="{{v.temp.p0}}" style="{{v.temp.s0}}">Exact</button><button type="button" onClick="{{v.temp.p1}}" style="{{v.temp.s1}}">A little</button><button type="button" onClick="{{v.temp.p2}}" style="{{v.temp.s2}}">More</button></div>
+</div><div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-top: 1px solid #EEF2EF; flex-wrap: wrap">
+<div style="min-width: 0"><div style="font-size: 14px; font-weight: 700">How many sources to read</div><div style="font-size: 12px; color: #3F5A4E">More = slower and cost ↑, sometimes better</div></div>
+<div role="group" aria-label="How many sources to read" style="display: flex; gap: 4px; background: #EEF2EF; padding: 3px; border-radius: 999px"><button type="button" onClick="{{v.k.p0}}" style="{{v.k.s0}}">3</button><button type="button" onClick="{{v.k.p1}}" style="{{v.k.s1}}">5</button><button type="button" onClick="{{v.k.p2}}" style="{{v.k.s2}}">8</button></div>
+</div></section><section style="background: #FFFFFF; border-radius: 16px; padding: 12px 16px 4px; break-inside: avoid; margin-bottom: 14px"><h2 style="margin: 0 0 4px; font-size: 16px">Search</h2><div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-top: 1px solid #EEF2EF; flex-wrap: wrap">
+<div style="min-width: 0"><div style="font-size: 14px; font-weight: 700">Search by</div><div style="font-size: 12px; color: #3F5A4E">Both is best for names and numbers</div></div>
+<div role="group" aria-label="Search by" style="display: flex; gap: 4px; background: #EEF2EF; padding: 3px; border-radius: 999px"><button type="button" onClick="{{v.mode.p0}}" style="{{v.mode.s0}}">Meaning</button><button type="button" onClick="{{v.mode.p1}}" style="{{v.mode.s1}}">Words</button><button type="button" onClick="{{v.mode.p2}}" style="{{v.mode.s2}}">Both</button></div>
+</div><div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-top: 1px solid #EEF2EF">
+<div style="min-width: 0"><div style="font-size: 14px; font-weight: 700">Check best results again</div><div style="font-size: 12px; color: #3F5A4E">A second model sorts the top results. <b style="color: #24392F">Accuracy ↑ · Speed ↓</b></div></div>
+<button type="button" role="switch" aria-checked="{{v.rerank.on}}" aria-label="Check best results again" onClick="{{v.rerank.flip}}" style="{{v.rerank.track}}"><span style="{{v.rerank.knob}}"></span></button>
+</div><div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-top: 1px solid #EEF2EF; flex-wrap: wrap">
+<div style="min-width: 0"><div style="font-size: 14px; font-weight: 700">Look again if not found</div><div style="font-size: 12px; color: #3F5A4E">Each round adds time and cost</div></div>
+<div role="group" aria-label="Look again if not found" style="display: flex; gap: 4px; background: #EEF2EF; padding: 3px; border-radius: 999px"><button type="button" onClick="{{v.rounds.p0}}" style="{{v.rounds.s0}}">No</button><button type="button" onClick="{{v.rounds.p1}}" style="{{v.rounds.s1}}">1 more time</button><button type="button" onClick="{{v.rounds.p2}}" style="{{v.rounds.s2}}">2 more times</button></div>
+</div></section><section style="background: #FFFFFF; border-radius: 16px; padding: 12px 16px 4px; break-inside: avoid; margin-bottom: 14px"><h2 style="margin: 0 0 4px; font-size: 16px">Speed</h2><div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-top: 1px solid #EEF2EF; flex-wrap: wrap">
+<div style="min-width: 0"><div style="font-size: 14px; font-weight: 700">Max wait per question</div><div style="font-size: 12px; color: #3F5A4E">Stops slow questions</div></div>
+<div role="group" aria-label="Max wait per question" style="display: flex; gap: 4px; background: #EEF2EF; padding: 3px; border-radius: 999px"><button type="button" onClick="{{v.wait.p0}}" style="{{v.wait.s0}}">30 s</button><button type="button" onClick="{{v.wait.p1}}" style="{{v.wait.s1}}">60 s</button><button type="button" onClick="{{v.wait.p2}}" style="{{v.wait.s2}}">2 min</button></div>
+</div><div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-top: 1px solid #EEF2EF">
+<div style="min-width: 0"><div style="font-size: 14px; font-weight: 700">Reuse past answers</div><div style="font-size: 12px; color: #3F5A4E">Same question = free and fast. <b style="color: #24392F">Cost ↓ · Speed ↑</b></div></div>
+<button type="button" role="switch" aria-checked="{{v.cache.on}}" aria-label="Reuse past answers" onClick="{{v.cache.flip}}" style="{{v.cache.track}}"><span style="{{v.cache.knob}}"></span></button>
+</div></section><section style="background: #FFFFFF; border-radius: 16px; padding: 12px 16px 4px; break-inside: avoid; margin-bottom: 14px"><h2 style="margin: 0 0 4px; font-size: 16px">Files</h2><div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-top: 1px solid #EEF2EF; flex-wrap: wrap">
+<div style="min-width: 0"><div style="font-size: 14px; font-weight: 700">Piece size</div><div style="font-size: 12px; color: #3F5A4E">Normal fits most files</div></div>
+<div role="group" aria-label="Piece size" style="display: flex; gap: 4px; background: #EEF2EF; padding: 3px; border-radius: 999px"><button type="button" onClick="{{v.size.p0}}" style="{{v.size.s0}}">Small 200</button><button type="button" onClick="{{v.size.p1}}" style="{{v.size.s1}}">Normal 400</button><button type="button" onClick="{{v.size.p2}}" style="{{v.size.s2}}">Big 800</button></div>
+</div><div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-top: 1px solid #EEF2EF; flex-wrap: wrap">
+<div style="min-width: 0"><div style="font-size: 14px; font-weight: 700">Overlap between pieces</div><div style="font-size: 12px; color: #3F5A4E">Overlap keeps sentences whole</div></div>
+<div role="group" aria-label="Overlap between pieces" style="display: flex; gap: 4px; background: #EEF2EF; padding: 3px; border-radius: 999px"><button type="button" onClick="{{v.ovl.p0}}" style="{{v.ovl.s0}}">None</button><button type="button" onClick="{{v.ovl.p1}}" style="{{v.ovl.s1}}">60 words</button><button type="button" onClick="{{v.ovl.p2}}" style="{{v.ovl.s2}}">120 words</button></div>
+</div></section></div>
+<div style="font-size: 12px; color: #3F5A4E">Changes save for you only. Admins can lock some switches for everyone.</div>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":980}}'>
+class Component extends DCLogic {
+  constructor(p) {
+    super(p);
+    this.state = { paid: true, send: false, web: false, raw: false, cite: true, idk: true, rerank: false, cache: true,
+      qmax: 1, mmax: 1, temp: 0, k: 1, mode: 2, rounds: 0, wait: 1, size: 1, ovl: 1 };
+  }
+  renderVals() {
+    const s = this.state, v = {};
+    ['paid','send','web','raw','cite','idk','rerank','cache'].forEach(k => {
+      const on = s[k];
+      v[k] = { on: on ? 'true' : 'false', flip: () => this.setState({ [k]: !on }),
+        track: 'flex: 0 0 auto; width: 48px; height: 28px; border-radius: 999px; border: 0; padding: 3px; cursor: pointer; display: flex; background: ' + (on ? '#065F46' : '#B8C7BF') + '; justify-content: ' + (on ? 'flex-end' : 'flex-start'),
+        knob: 'width: 22px; height: 22px; border-radius: 50%; background: #FFFFFF' };
+    });
+    ['qmax','mmax','temp','k','mode','rounds','wait','size','ovl'].forEach(k => {
+      const o = {};
+      for (let i = 0; i < 3; i++) {
+        o['p' + i] = () => this.setState({ [k]: i });
+        o['s' + i] = 'border: 0; border-radius: 999px; padding: 6px 12px; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; background: ' + (s[k] === i ? '#065F46' : 'transparent') + '; color: ' + (s[k] === i ? '#FFFFFF' : '#24392F');
+      }
+      v[k] = o;
+    });
+    let est = 0;
+    if (s.paid) est = 0.0040 * [0.6, 1, 1.6][s.k] * (1 + s.rounds) + (s.rerank ? 0.0006 : 0);
+    if (s.web) est += 0.001;
+    return { v, est: est === 0 ? 'Free' : 'up to $' + est.toFixed(4),
+      where: s.paid && s.send ? 'uses an online model' : 'stays on this computer' };
+  }
+}
+</script>
+</body>
+</html>

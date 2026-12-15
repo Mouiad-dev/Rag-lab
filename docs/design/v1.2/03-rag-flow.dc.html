@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Calm: RAG flow</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&amp;display=swap">
+<style>
+body{margin:0}
+a{color:#065F46;text-decoration:none}a:hover{color:#064E3B}
+</style>
+</helmet>
+<div style="min-height: 800px; background: #F3F6F4; font-family: Manrope, sans-serif; color: #0B1F17; display: flex; flex-direction: column">
+<header style="height: 64px; padding: 0 28px; display: flex; align-items: center; gap: 16px">
+<a href="02-ask-live-flow-top.dc.html" style="font-size: 14px; font-weight: 600">← Back</a>
+<span style="font-weight: 800; font-size: 18px; flex: 1">How it works for your files</span>
+<a href="08-for-dev-keys.dc.html" style="font-size: 14px; font-weight: 600; padding: 8px 14px; border-radius: 999px; background: #0B1F17; color: #FFFFFF">For dev</a>
+</header>
+<div style="width: 100%; max-width: 1160px; margin: 0 auto; padding: 24px; box-sizing: border-box; display: flex; flex-direction: column; gap: 28px">
+<sc-for list="{{lines}}" as="ln" hint-placeholder-count="2">
+<section style="background: #FFFFFF; border-radius: 20px; padding: 22px 24px; display: flex; flex-direction: column; gap: 18px">
+<div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 12px">
+<h2 style="margin: 0; font-size: 20px; font-weight: 800">{{ln.title}}</h2>
+<span style="font-size: 14px; font-weight: 700; color: {{ln.color}}">{{ln.cost}}</span>
+</div>
+<div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0">
+<sc-for list="{{ln.stops}}" as="s" hint-placeholder-count="4">
+<div style="display: flex; flex-direction: column; gap: 10px">
+<div style="display: flex; align-items: center">
+<span style="flex: 1; height: 6px; background: {{s.left}}"></span>
+<span style="width: 22px; height: 22px; border-radius: 50%; border: 5px solid {{s.color}}; background: #FFFFFF; box-sizing: border-box"></span>
+<span style="flex: 1; height: 6px; background: {{s.right}}"></span>
+</div>
+<div style="text-align: center; padding: 0 10px">
+<div style="font-size: 16px; font-weight: 800">{{s.name}}</div>
+<div style="font-size: 14px; font-weight: 700; color: {{s.color}}; margin-top: 2px">{{s.tech}}</div>
+<div style="font-size: 13px; color: #3F5A4E; margin-top: 4px; line-height: 1.4">{{s.detail}}</div>
+<div style="font-size: 13px; margin-top: 6px; font-weight: 600">{{s.cost}}</div>
+</div>
+</div>
+</sc-for>
+</div>
+</section>
+</sc-for>
+<p style="margin: 0; font-size: 14px; color: #3F5A4E">This is what really ran for HR policy.pdf, Expense rules.docx and Travel guide.pdf. Change it in <a href="08-for-dev-keys.dc.html">For dev</a>.</p>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":800}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const mk = (list, color) => list.map((s, i) => ({ color, name: s[0], tech: s[1], detail: s[2], cost: s[3], left: i === 0 ? 'transparent' : color, right: i === list.length - 1 ? 'transparent' : color }));
+    return {
+      lines: [
+        { title: 'Line 1 · when you add files', cost: 'Free (all local)', color: '#047857', stops: mk([
+          ['Read', 'PDF and Word reader', '37 pages, page numbers kept', 'Free · 4 s'],
+          ['Split', 'Recursive splitting', '400 tokens, 60 overlap, 214 pieces', 'Free · 1 s'],
+          ['Embed', 'bge-m3 (local)', 'Pieces become numbers', 'Free · 18 s'],
+          ['Save', 'Postgres + pgvector', 'Ready to search', 'Free · 1 s']
+        ], '#047857') },
+        { title: 'Line 2 · when you ask', cost: 'Before: up to $0.0040 · After: $0.0021', color: '#B45309', stops: mk([
+          ['Search', 'Dense search', '20 closest pieces', 'Free · 0.2 s'],
+          ['Pick', 'Best 5', 'No reranker, max 3,000 tokens', 'Free · 0 s'],
+          ['Answer', 'Anthropic API', 'Answer with numbered sources', '$0.0021 · 1.8 s'],
+          ['Check', 'Sources required', 'May say "I don\'t know"', 'Free · 0.1 s']
+        ], '#B45309') }
+      ]
+    };
+  }
+}
+</script>
+</body>
+</html>
