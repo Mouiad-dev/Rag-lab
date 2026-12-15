@@ -137,6 +137,12 @@ def test_database_url_defaults_to_none_and_is_secret():
     assert "pw-secret" not in repr(s) and "pw-secret" not in str(s)
 
 
+def test_jwt_secret_requires_32_utf8_bytes_without_echoing_value():
+    with pytest.raises(ValidationError) as exc:
+        Settings(jwt_secret="too-short-canary")
+    assert "too-short-canary" not in str(exc.value)
+
+
 @pytest.mark.parametrize(
     "url",
     [

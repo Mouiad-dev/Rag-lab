@@ -85,6 +85,11 @@ class Settings(BaseSettings):
     oidc_mapping_file: Path | None = None
     oidc_algorithms: tuple[str, ...] = ("RS256", "ES256")
 
+    # ADR-0033 D3. Optional local session signing key; never logged or echoed.
+    jwt_secret: SecretStr | None = None
+    jwt_issuer: str = "rag-foundry"
+    jwt_audience: str = "rag-foundry-api"
+
     job_engine: Literal["postgres", "temporal"] = "postgres"
     temporal_address: str | None = None
 
@@ -189,6 +194,13 @@ class Settings(BaseSettings):
             raise ValueError("database_url is not a valid URL") from None
         if not parts.hostname and not parts.query:
             raise ValueError("database_url must name a host")
+        return value
+
+    @field_validator("jwt_secret")
+    @classmethod
+    def _validate_jwt_secret(cls, value: SecretStr | None) -> SecretStr | None:
+        if value is not None and len(value.get_secret_value().encode("utf-8")) < 32:
+            raise ValueError("jwt_secret must contain at least 32 UTF-8 bytes")
         return value
 
     @field_validator("ollama_base_url")

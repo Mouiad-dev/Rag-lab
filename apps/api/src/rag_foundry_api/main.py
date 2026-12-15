@@ -57,6 +57,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             if resolved.auth_mode == "tokens":
                 if container.uow is not None:
                     chain.append(TokenAuthenticator(container.uow))
+                    if resolved.jwt_secret is not None:
+                        from rag_foundry_api.sessions import JwtSessionAuthenticator
+
+                        chain.append(
+                            JwtSessionAuthenticator(
+                                container.uow,
+                                resolved.jwt_secret.get_secret_value(),
+                                resolved.jwt_issuer,
+                                resolved.jwt_audience,
+                            )
+                        )
                 if oidc_configured(resolved):
                     chain.append(build_oidc_authenticator(resolved))  # raises oidc_unavailable without the extra
             app_.state.authenticators = tuple(chain)
@@ -64,6 +75,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     app = FastAPI(title="RAG Foundry API", version=__version__, lifespan=lifespan)
     app.state.settings = resolved
+    app.state.jwt_secret = resolved.jwt_secret
     app.state.authenticators = ()
     app.state.auth_limiter = FailedAuthLimiter()
     if resolved.auth_mode == "dev" and resolved.api_host not in _LOOPBACK_HOSTS:

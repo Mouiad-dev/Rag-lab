@@ -93,6 +93,8 @@ def test_me_reflects_token_scope_only():
         "project_ids": [PROJ_A],
         "mode": "token",
         "roles": ["admin"],
+        "display_name": None,
+        "must_change_password": False,
     }
     for raw in world.raw.values():
         assert raw not in response.text

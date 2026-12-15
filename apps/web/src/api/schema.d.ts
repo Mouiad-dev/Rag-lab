@@ -1539,11 +1539,15 @@ export interface components {
         MeView: {
             /** Actor Id */
             actor_id: string;
+            /** Display Name */
+            display_name: string | null;
             /**
              * Mode
              * @enum {string}
              */
-            mode: "dev" | "token" | "oidc";
+            mode: "dev" | "token" | "oidc" | "session";
+            /** Must Change Password */
+            must_change_password: boolean;
             /** Project Ids */
             project_ids: string[];
             /** Roles */

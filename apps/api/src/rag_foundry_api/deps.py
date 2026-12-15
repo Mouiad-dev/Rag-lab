@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
+from datetime import UTC, datetime
 from typing import Annotated
 
 from fastapi import Depends, Request
@@ -27,6 +29,17 @@ from rag_foundry_api.run_hub import RunHub
 
 def get_settings(request: Request) -> Settings:
     return request.app.state.settings
+
+
+def utc_now() -> datetime:
+    return datetime.now(UTC)
+
+
+def get_clock() -> Callable[[], datetime]:
+    return utc_now
+
+
+ClockDep = Annotated[Callable[[], datetime], Depends(get_clock)]
 
 
 def get_container(request: Request) -> AppContainer | None:

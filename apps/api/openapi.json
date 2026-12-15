@@ -2229,14 +2229,30 @@
             "title": "Actor Id",
             "type": "string"
           },
+          "display_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Display Name"
+          },
           "mode": {
             "enum": [
               "dev",
               "token",
-              "oidc"
+              "oidc",
+              "session"
             ],
             "title": "Mode",
             "type": "string"
+          },
+          "must_change_password": {
+            "title": "Must Change Password",
+            "type": "boolean"
           },
           "project_ids": {
             "items": {
@@ -2262,7 +2278,9 @@
           "tenant_id",
           "project_ids",
           "mode",
-          "roles"
+          "roles",
+          "must_change_password",
+          "display_name"
         ],
         "title": "MeView",
         "type": "object"

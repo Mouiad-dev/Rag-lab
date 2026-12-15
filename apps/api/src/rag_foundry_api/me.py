@@ -16,8 +16,10 @@ class MeView(BaseModel):
     actor_id: str
     tenant_id: str
     project_ids: list[str]
-    mode: Literal["dev", "token", "oidc"]
+    mode: Literal["dev", "token", "oidc", "session"]
     roles: list[str]
+    must_change_password: bool
+    display_name: str | None
 
 
 async def get_me(auth: Auth) -> MeView:
@@ -27,6 +29,8 @@ async def get_me(auth: Auth) -> MeView:
         project_ids=sorted(auth.project_ids),
         mode=auth.mode,
         roles=sorted(auth.roles),
+        must_change_password=auth.must_change_password,
+        display_name=auth.display_name,
     )
 
 
