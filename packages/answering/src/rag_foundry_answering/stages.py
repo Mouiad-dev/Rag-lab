@@ -88,8 +88,10 @@ class StageRecorder:
             frame.parent.nested_usage.update(range(frame.usage_start, nested_end))
 
         profiles = {record.profile_id for record in own_records}
-        cost = None if any(record.estimated_cost_usd is None for record in own_records) else sum(
-            (record.estimated_cost_usd for record in own_records), Decimal(0)
+        cost = (
+            None
+            if any(record.estimated_cost_usd is None for record in own_records)
+            else sum((record.estimated_cost_usd for record in own_records), Decimal(0))
         )
         await self._sink(
             StageEvent(

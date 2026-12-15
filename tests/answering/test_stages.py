@@ -85,9 +85,7 @@ def test_unknown_cost_no_records_and_multiple_profiles():
         async with recorder.stage("picking"):
             pass
         async with recorder.stage("generating"):
-            ledger.rows.extend(
-                [usage("one", 1, 1, Decimal("0.1")), usage("two", 2, 2, Decimal("0.2"))]
-            )
+            ledger.rows.extend([usage("one", 1, 1, Decimal("0.1")), usage("two", 2, 2, Decimal("0.2"))])
 
         finished = [event for event in events if event.phase == "finished"]
         assert finished[0].cost_usd is None

@@ -55,6 +55,7 @@ from rag_foundry_contracts.source import (
     UnsupportedContractVersionError,
     check_contract_version,
 )
+from rag_foundry_contracts.usage import USAGE_CONTRACT_VERSION, RunEstimateView, StepEstimateView
 
 __all__ = [
     "REGIONS_CONTRACT_VERSION",
@@ -100,4 +101,7 @@ __all__ = [
     "RunResponse",
     "RunStatus",
     "RunUsage",
+    "USAGE_CONTRACT_VERSION",
+    "StepEstimateView",
+    "RunEstimateView",
 ]
