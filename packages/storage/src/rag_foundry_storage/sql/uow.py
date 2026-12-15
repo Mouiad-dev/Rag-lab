@@ -27,6 +27,7 @@ from rag_foundry_storage.sql.prompt_store import SqlPromptTemplateStore
 from rag_foundry_storage.sql.repository import SqlDocumentRepository
 from rag_foundry_storage.sql.run_event_repository import SqlRunEventRepository
 from rag_foundry_storage.sql.settings_repository import SqlSettingsOverrideRepository
+from rag_foundry_storage.sql.user_repository import SqlRefreshTokenRepository, SqlUserRepository
 
 
 class SqlUnitOfWork:
@@ -68,6 +69,8 @@ class SqlUnitOfWork:
             "tokens": SqlApiTokenRepository(self._session),
             "auth_audit": SqlAuthAuditRepository(self._session),
             "auth_policies": SqlProjectAuthPolicyRepository(self._session),
+            "users": SqlUserRepository(self._session),
+            "refresh_tokens": SqlRefreshTokenRepository(self._session),
         }
         return self
 
@@ -128,6 +131,14 @@ class SqlUnitOfWork:
     @property
     def auth_policies(self):
         return self._repo("auth_policies")
+
+    @property
+    def users(self):
+        return self._repo("users")
+
+    @property
+    def refresh_tokens(self):
+        return self._repo("refresh_tokens")
 
     async def commit(self) -> None:
         self._check_owner()

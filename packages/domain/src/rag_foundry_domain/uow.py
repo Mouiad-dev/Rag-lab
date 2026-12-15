@@ -16,6 +16,7 @@ from rag_foundry_domain.ports import DocumentRepository, ExtractionRepository, I
 from rag_foundry_domain.prompts import PromptTemplateStore
 from rag_foundry_domain.run_events import RunEventRepository
 from rag_foundry_domain.settings_store import SettingsOverrideRepository
+from rag_foundry_domain.users import RefreshTokenRepository, UserRepository
 
 WRITE_METHODS: Mapping[str, frozenset[str]] = {
     "documents": frozenset({"create_document_or_get", "add_version_or_get"}),
@@ -43,6 +44,8 @@ WRITE_METHODS: Mapping[str, frozenset[str]] = {
     "tokens": frozenset({"create", "revoke"}),
     "auth_audit": frozenset({"append"}),
     "auth_policies": frozenset({"set"}),
+    "users": frozenset({"create", "set_password", "replace_hash", "set_disabled", "update_profile", "record_login"}),
+    "refresh_tokens": frozenset({"create", "mark_used", "revoke_family", "revoke_user"}),
 }
 
 
@@ -60,6 +63,8 @@ class UnitOfWork(Protocol):
     tokens: ApiTokenRepository
     auth_audit: AuthAuditRepository
     auth_policies: ProjectAuthPolicyRepository
+    users: UserRepository
+    refresh_tokens: RefreshTokenRepository
     read_only: bool
 
     async def commit(self) -> None: ...

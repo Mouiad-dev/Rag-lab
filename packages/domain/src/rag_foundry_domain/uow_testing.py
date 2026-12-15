@@ -19,6 +19,7 @@ from rag_foundry_domain.run_event_testing import InMemoryRunEventRepository
 from rag_foundry_domain.settings_store import InMemorySettingsOverrideRepository
 from rag_foundry_domain.testing import InMemoryDocumentRepository, InMemoryExtractionRepository
 from rag_foundry_domain.uow import WRITE_METHODS
+from rag_foundry_domain.users_testing import InMemoryRefreshTokenRepository, InMemoryUserRepository
 
 _READ_ONLY = "read-only unit of work"
 
@@ -129,6 +130,8 @@ class InMemoryUnitOfWorkFactory:
         tokens=None,
         auth_audit=None,
         auth_policies=None,
+        users=None,
+        refresh_tokens=None,
     ) -> None:
         self.documents = documents or InMemoryDocumentRepository(())
         self.extractions = extractions or InMemoryExtractionRepository(self.documents)
@@ -143,6 +146,8 @@ class InMemoryUnitOfWorkFactory:
         self.tokens = tokens or InMemoryApiTokenRepository()
         self.auth_audit = auth_audit or InMemoryAuthAuditRepository()
         self.auth_policies = auth_policies or InMemoryProjectAuthPolicyRepository()
+        self.users = users or InMemoryUserRepository()
+        self.refresh_tokens = refresh_tokens or InMemoryRefreshTokenRepository()
         self._lock = asyncio.Lock()
         self._owner = None
         self._active = set()
