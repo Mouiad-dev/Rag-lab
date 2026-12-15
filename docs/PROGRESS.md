@@ -50,7 +50,7 @@ P8.5 open items: live run; hand-labelled dedup precision set (ADR-0003 asked for
 | P9 | Web UI | done 2026-12-05 (P9.1-P9.3 2026-12-04; P9.4, P9.5 2026-12-05; P9.5 `-m db` tests passed 2026-12-06; pushed to PR #3 (CI result: see PR #3)) |
 | P10 | Open-source release hardening (old M9) | planned |
 
-## Steps (10 × 5)
+## Steps (10 × 5, then 8 in Phase 11)
 
 | Step | Goal | State | Evidence |
 |---|---|---|---|
@@ -105,6 +105,14 @@ P8.5 open items: live run; hand-labelled dedup precision set (ADR-0003 asked for
 | P10.3 | Documentation | done 2026-12-06 (P10.3-01..03) | [guide](guide/README.md) |
 | P10.4 | Release engineering | done offline 2026-12-06 (P10.4-00, 01, 01b, 02); release workflow never run | [CHANGELOG](../CHANGELOG.md) |
 | P10.5 | Public v0.1.0 | docs ready 2026-12-06 (P10.5-01, 02); owner launch checklist not started; nothing tagged or published | [LAUNCH_CHECKLIST](release/LAUNCH_CHECKLIST.md) |
+| P11.1 | Real login API | in progress (specs 00-09) | [P11 v1.2](plan/ROADMAP.md) |
+| P11.2 | Calm web foundation | not started | [P11 v1.2](plan/ROADMAP.md) |
+| P11.3 | Live run events and Ask page | not started | [P11 v1.2](plan/ROADMAP.md) |
+| P11.4 | Cost | not started | [P11 v1.2](plan/ROADMAP.md) |
+| P11.5 | Controls | not started | [P11 v1.2](plan/ROADMAP.md) |
+| P11.6 | Accuracy | not started | [P11 v1.2](plan/ROADMAP.md) |
+| P11.7 | For dev, Files and Inbox | not started | [P11 v1.2](plan/ROADMAP.md) |
+| P11.8 | Finish | not started | [P11 v1.2](plan/ROADMAP.md) |
 
 ## Extra steps (outside the 10x5 roadmap)
 
