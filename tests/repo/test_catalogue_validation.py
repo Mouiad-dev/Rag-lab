@@ -177,7 +177,8 @@ def test_missing_roadmap_step_inside_steps_section_fails(work: Path) -> None:
 def test_missing_steps_section_fails_clearly(work: Path) -> None:
     progress_path = work / "docs" / "PROGRESS.md"
     progress = progress_path.read_text(encoding="utf-8")
-    progress_path.write_text(progress.replace("## Steps (10 \u00d7 5, then 8 in Phase 11)", "## Roadmap", 1), encoding="utf-8")
+    heading = "## Steps (10 \u00d7 5, then 8 in Phase 11)"
+    progress_path.write_text(progress.replace(heading, "## Roadmap", 1), encoding="utf-8")
     result = _run(work)
     assert result.returncode == 1
     assert 'PROGRESS.md must have a "## Steps" section.' in result.stderr
