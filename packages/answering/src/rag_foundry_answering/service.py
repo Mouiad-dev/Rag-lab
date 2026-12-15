@@ -46,10 +46,10 @@ from rag_foundry_answering.events import (
     DeltaEvent,
     EvidenceEvent,
     MarkerStreamFilter,
-    StageEvent,
 )
 from rag_foundry_answering.gate import apply_gate
 from rag_foundry_answering.prompt import build_grounded_request, build_ungrounded_request, nonce_conflicts
+from rag_foundry_answering.stages import StageRecorder
 
 
 @dataclass(frozen=True)
@@ -102,13 +102,16 @@ class AnswerService:
         packer: ContextPacker | None = None,
         citation_check: Literal["off", "warn"] = "off",
         sink: AnswerSink | None = None,
+        stages: StageRecorder | None = None,
         run_id: str | None = None,
     ) -> RunResponse:
         if index_version is not None and config.min_score is None:
             raise RunError("abstention_threshold_unset")
-        if sink is not None:
-            await sink(StageEvent("retrieving"))
-        result = await retriever.retrieve(question)
+        stages = stages or StageRecorder(sink, ledger)
+        async with stages.stage("retrieving") as stage:
+            result = await retriever.retrieve(question)
+            stage.items_found = len(result.hits)
+            stage.files = len({hit.extraction_view_id for hit in result.hits})
         if result.grounding != "none" and index_version is None:
             raise RunError("index_version_required")
         texts = tuple(hit.text for hit in result.hits)
@@ -160,11 +163,8 @@ class AnswerService:
         async def generate(request: ChatRequest) -> tuple[str, str]:
             """Return (text, finish_reason); with a sink and a streaming profile, emit filtered deltas."""
             if sink is None or profile.capabilities.streaming is not True:
-                if sink is not None:
-                    await sink(StageEvent("generating"))
                 completion = await chat.complete(request)
                 return completion.text, completion.finish_reason
-            await sink(StageEvent("generating"))
             stream_filter = MarkerStreamFilter(nonce)
             parts: list[str] = []
             finish_reason = None
@@ -191,7 +191,8 @@ class AnswerService:
                 max_output_tokens=config.max_output_tokens,
                 temperature=config.temperature,
             )
-            raw_text, finish_reason = await generate(request)
+            async with stages.stage("generating"):
+                raw_text, finish_reason = await generate(request)
             text = raw_text.strip()
             if not text:
                 return response(RunStatus.ABSTAINED, reason=AbstentionReason.MODEL_DECLINED)
@@ -202,40 +203,43 @@ class AnswerService:
                 warnings.append("unexpected_markers")
             return response(RunStatus.UNGROUNDED, answer=text, warnings=warnings)
 
-        gate = apply_gate(result.hits, min_score=config.min_score, max_evidence_chars=config.max_evidence_chars)
-        used = gate.used
-        packed = None
-        warnings = ["evidence_truncated"] if gate.truncated else []
-        if gate.outcome == "pass" and packer is not None:
-            packed = packer.pack(
-                RetrievalResult(
-                    technique_id=result.technique_id,
-                    grounding="corpus",
-                    index_version_id=result.index_version_id,
-                    hits=gate.used,
-                ),
-                model_context_window=chat.profile.capabilities.context_window,
-                reserve_output_tokens=config.max_output_tokens,
-                fixed_text=prompts.grounded.system_text + "\n" + question,
-            )
-            used = packed.items
-            if packed.trace.dropped:
-                warnings.append("evidence_packed_dropped")
-        evidence: list[Evidence] = []
-        anchors_by_marker = {}
-        for hit in result.hits:
-            marker = f"S{hit.rank}"
-            hit_anchors = await self._anchors.anchors_for_span(scope, hit.extraction_view_id, hit.start, hit.end)
-            anchors_by_marker[marker] = hit_anchors
-            evidence.append(
-                Evidence(
-                    marker=marker,
-                    rank=hit.rank,
-                    score=hit.score,
-                    used=hit in used,
-                    anchors=hit_anchors,
+        async with stages.stage("picking") as stage:
+            gate = apply_gate(result.hits, min_score=config.min_score, max_evidence_chars=config.max_evidence_chars)
+            used = gate.used
+            packed = None
+            warnings = ["evidence_truncated"] if gate.truncated else []
+            if gate.outcome == "pass" and packer is not None:
+                packed = packer.pack(
+                    RetrievalResult(
+                        technique_id=result.technique_id,
+                        grounding="corpus",
+                        index_version_id=result.index_version_id,
+                        hits=gate.used,
+                    ),
+                    model_context_window=chat.profile.capabilities.context_window,
+                    reserve_output_tokens=config.max_output_tokens,
+                    fixed_text=prompts.grounded.system_text + "\n" + question,
                 )
-            )
+                used = packed.items
+                if packed.trace.dropped:
+                    warnings.append("evidence_packed_dropped")
+            evidence: list[Evidence] = []
+            anchors_by_marker = {}
+            for hit in result.hits:
+                marker = f"S{hit.rank}"
+                hit_anchors = await self._anchors.anchors_for_span(scope, hit.extraction_view_id, hit.start, hit.end)
+                anchors_by_marker[marker] = hit_anchors
+                evidence.append(
+                    Evidence(
+                        marker=marker,
+                        rank=hit.rank,
+                        score=hit.score,
+                        used=hit in used,
+                        anchors=hit_anchors,
+                    )
+                )
+            stage.items_found = len(result.hits)
+            stage.items_kept = len(used) if gate.outcome == "pass" else 0
         if sink is not None:
             await sink(EvidenceEvent(tuple(evidence)))
         if gate.outcome != "pass":
@@ -258,59 +262,63 @@ class AnswerService:
             max_output_tokens=config.max_output_tokens,
             temperature=config.temperature,
         )
-        raw_text, finish_reason = await generate(request)
-        if sink is not None:
-            await sink(StageEvent("checking_citations"))
-        text = normalize_nonce_markers(raw_text, nonce)
-        check = check_answer(text, finish_reason, {f"S{hit.rank}" for hit in used})
-        reason_by_outcome = {
-            "declined": AbstentionReason.MODEL_DECLINED,
-            "truncated": AbstentionReason.TRUNCATED_OUTPUT,
-            "uncited": AbstentionReason.UNCITED_ANSWER,
-            "invalid": AbstentionReason.INVALID_CITATION,
-        }
-        if check.outcome == "ok" and nonce in text:
-            # The nonce outside an accepted marker form must never reach a response (ADR-0013 amendment).
-            return response(
-                RunStatus.ABSTAINED, reason=AbstentionReason.INVALID_CITATION, evidence=evidence, warnings=warnings
-            )
-        if check.outcome != "ok":
-            return response(
-                RunStatus.ABSTAINED, reason=reason_by_outcome[check.outcome], evidence=evidence, warnings=warnings
-            )
-
-        if citation_check == "warn":
-            report = validate_citations(
-                text,
-                provided={f"S{hit.rank}": hit.text for hit in used},
-                known={item.marker for item in evidence},
-            )
-            # claim_invalid_citation cannot occur here: check_answer (known = used markers) has already
-            # abstained with invalid_citation on any unknown or unprovided marker. Kept only as a defensive check.
-            if report.invalid:
-                warnings.append("claim_invalid_citation")
-            if report.uncited:
-                warnings.append("claim_uncited")
-            if report.unsupported:
-                warnings.append("claim_unsupported_lexical")
-
-        citations = []
-        for marker in check.cited:
-            resolved = await self._anchors.resolve(scope, anchors_by_marker[marker])
-            if any(item.status != "exact" for item in resolved):
+        async with stages.stage("generating"):
+            raw_text, finish_reason = await generate(request)
+        async with stages.stage("checking_citations") as stage:
+            text = normalize_nonce_markers(raw_text, nonce)
+            check = check_answer(text, finish_reason, {f"S{hit.rank}" for hit in used})
+            stage.items_found = len(check.cited)
+            reason_by_outcome = {
+                "declined": AbstentionReason.MODEL_DECLINED,
+                "truncated": AbstentionReason.TRUNCATED_OUTPUT,
+                "uncited": AbstentionReason.UNCITED_ANSWER,
+                "invalid": AbstentionReason.INVALID_CITATION,
+            }
+            if check.outcome == "ok" and nonce in text:
+                # The nonce outside an accepted marker form must never reach a response (ADR-0013 amendment).
+                return response(
+                    RunStatus.ABSTAINED, reason=AbstentionReason.INVALID_CITATION, evidence=evidence, warnings=warnings
+                )
+            if check.outcome != "ok":
                 return response(
                     RunStatus.ABSTAINED,
-                    reason=AbstentionReason.CITATION_UNRESOLVED,
+                    reason=reason_by_outcome[check.outcome],
                     evidence=evidence,
                     warnings=warnings,
                 )
-            citations.append(Citation(marker=marker, anchors=anchors_by_marker[marker]))
-        # The packer config is not pinned in RunPins, and there is no unsupported_claim reason;
-        # contract v1.2 is deferred by the owner.
-        return response(
-            RunStatus.ANSWERED,
-            answer=text.strip(),
-            citations=citations,
-            evidence=evidence,
-            warnings=warnings,
-        )
+
+            if citation_check == "warn":
+                report = validate_citations(
+                    text,
+                    provided={f"S{hit.rank}": hit.text for hit in used},
+                    known={item.marker for item in evidence},
+                )
+                # claim_invalid_citation cannot occur here: check_answer (known = used markers) has already
+                # abstained with invalid_citation on any unknown or unprovided marker. Kept only as a defensive check.
+                if report.invalid:
+                    warnings.append("claim_invalid_citation")
+                if report.uncited:
+                    warnings.append("claim_uncited")
+                if report.unsupported:
+                    warnings.append("claim_unsupported_lexical")
+
+            citations = []
+            for marker in check.cited:
+                resolved = await self._anchors.resolve(scope, anchors_by_marker[marker])
+                if any(item.status != "exact" for item in resolved):
+                    return response(
+                        RunStatus.ABSTAINED,
+                        reason=AbstentionReason.CITATION_UNRESOLVED,
+                        evidence=evidence,
+                        warnings=warnings,
+                    )
+                citations.append(Citation(marker=marker, anchors=anchors_by_marker[marker]))
+            # The packer config is not pinned in RunPins, and there is no unsupported_claim reason;
+            # contract v1.2 is deferred by the owner.
+            return response(
+                RunStatus.ANSWERED,
+                answer=text.strip(),
+                citations=citations,
+                evidence=evidence,
+                warnings=warnings,
+            )

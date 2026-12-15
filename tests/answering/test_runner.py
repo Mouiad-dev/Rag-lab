@@ -1,6 +1,7 @@
 import asyncio
 import logging
 import sys
+from decimal import Decimal
 
 import pytest
 from _fixture import FACT_EN
@@ -8,6 +9,7 @@ from _lexical_embedder import LexicalTestEmbedder
 from _qa import corpus_markdown
 from _scripted_chat import ScriptedChatModel, cite_where
 from _templates import seeded_prompt_store
+from rag_foundry_answering.events import StageEvent
 from rag_foundry_answering.runner import LocalRunner, ollama_model_factory, retry_policy
 from rag_foundry_chunking import RecursiveChunker, RecursiveConfig
 from rag_foundry_contracts.runs import RunRequest
@@ -651,6 +653,44 @@ def test_run_passes_sink_and_run_id_to_streamed_answer(built):
     chat = Streaming(lambda _request: ("answer", "stop"))
     response = _run(_slot_runner(env, chat).run(env.scope, _r01(), sink=sink, run_id="r-1"))
     assert response.run_id == "r-1" and any(type(e).__name__ == "DeltaEvent" for e in events)
+
+
+def test_r02_stream_records_embedding_and_chat_stage_usage(built):
+    env, version = built
+    events = []
+
+    async def sink(event):
+        events.append(event)
+
+    class Streaming(ScriptedChatModel):
+        async def stream(self, request):
+            result = await self.complete(request)
+            self.last_usage = result.usage
+            yield ChatChunk(delta=result.text, usage=result.usage, finish_reason=result.finish_reason)
+
+    chat = Streaming(cite_where(FACT_EN, FACT_EN))
+    embed = LexicalTestEmbedder()
+    runner = _runner(env.index, env.anchors, model_factory=_factory(chat, embed))
+    response = _run(
+        runner.run(
+            env.scope,
+            RunRequest(question="How often?", index_version_id=version.id, min_score=0.0),
+            sink=sink,
+        )
+    )
+
+    stages = [event for event in events if isinstance(event, StageEvent)]
+    understanding = next(event for event in stages if event.name == "understanding" and event.phase == "finished")
+    generating = next(event for event in stages if event.name == "generating" and event.phase == "finished")
+    assert understanding.model_profile_id == embed.profile.id
+    assert generating.model_profile_id == chat.profile.id
+    assert (generating.input_tokens, generating.output_tokens) == (
+        chat.last_usage.input_tokens,
+        chat.last_usage.output_tokens,
+    )
+    assert response.usage.input_tokens >= generating.input_tokens
+    assert response.usage.output_tokens == generating.output_tokens
+    assert generating.cost_usd == Decimal(0)
 
 
 def test_precheck_accepts_valid_requests(built):

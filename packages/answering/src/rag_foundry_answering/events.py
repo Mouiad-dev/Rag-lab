@@ -3,8 +3,10 @@
 import re
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
+from decimal import Decimal
 from typing import Literal
 
+from rag_foundry_contracts.run_events import StageName
 from rag_foundry_contracts.runs import Evidence
 
 NONCE_LENGTH = 16
@@ -12,7 +14,16 @@ NONCE_LENGTH = 16
 
 @dataclass(frozen=True)
 class StageEvent:
-    name: Literal["retrieving", "generating", "checking_citations"]
+    name: StageName
+    phase: Literal["started", "finished", "failed"] | None = None
+    elapsed_ms: int | None = None
+    items_found: int | None = None
+    items_kept: int | None = None
+    files: int | None = None
+    input_tokens: int | None = None
+    output_tokens: int | None = None
+    model_profile_id: str | None = None
+    cost_usd: Decimal | None = None
 
 
 @dataclass(frozen=True)

@@ -334,8 +334,23 @@ def test_answered_r02_stream_order_shape_and_no_nonce(built):  # noqa: F811
         assert types[0] == "run_started" and types[-1] == "run_completed"
         assert _seqs(frames) == [f["json"]["seq"] for f in frames] == sorted(set(_seqs(frames)))
         assert types.index("evidence") < types.index("answer_delta") < types.index("run_completed")
-        stages = [f["json"]["data"]["name"] for f in frames if f["event"] == "stage"]
-        assert stages == ["retrieving", "generating", "checking_citations"]
+        stages = [
+            (f["json"]["data"]["name"], f["json"]["data"].get("phase"))
+            for f in frames
+            if f["event"] == "stage"
+        ]
+        assert stages == [
+            ("retrieving", "started"),
+            ("understanding", "started"),
+            ("understanding", "finished"),
+            ("retrieving", "finished"),
+            ("picking", "started"),
+            ("picking", "finished"),
+            ("generating", "started"),
+            ("generating", "finished"),
+            ("checking_citations", "started"),
+            ("checking_citations", "finished"),
+        ]
         streamed = frames[-1]["json"]["data"]["response"]
         assert RunResponse.model_validate(streamed).status == "answered"
         sync = await call(app, "POST", runs, json_body=body)

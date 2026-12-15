@@ -150,10 +150,21 @@ def test_service_stream_never_leaks_nonce_at_any_chunk_size(built, prefix):
 
 def test_event_order(built):
     _streamed, _plain, events = _both(built, cite_where(FACT_EN, FACT_EN))
-    kinds = [e.name if isinstance(e, StageEvent) else type(e).__name__ for e in events]
-    assert kinds[:4] == ["retrieving", "EvidenceEvent", "generating", "DeltaEvent"]
-    assert kinds[-1] == "checking_citations"
-    assert set(kinds[3:-1]) == {"DeltaEvent"}
+    kinds = [(e.name, e.phase) if isinstance(e, StageEvent) else type(e).__name__ for e in events]
+    assert kinds[:6] == [
+        ("retrieving", "started"),
+        ("retrieving", "finished"),
+        ("picking", "started"),
+        ("picking", "finished"),
+        "EvidenceEvent",
+        ("generating", "started"),
+    ]
+    assert kinds[-3:] == [
+        ("generating", "finished"),
+        ("checking_citations", "started"),
+        ("checking_citations", "finished"),
+    ]
+    assert set(kinds[6:-3]) == {"DeltaEvent"}
     assert all(e.text for e in events if isinstance(e, DeltaEvent))
     evidence = next(e for e in events if isinstance(e, EvidenceEvent))
     assert evidence.evidence and evidence.evidence[0].marker == "S1"
@@ -180,7 +191,16 @@ def test_non_streaming_profile_with_sink_emits_no_deltas(built):
     streamed, plain, events = _both(built, cite_where(FACT_EN, FACT_EN), profile=profile)
     assert streamed == plain and streamed.status == "answered"
     assert not any(isinstance(e, DeltaEvent) for e in events)
-    assert [e.name for e in events if isinstance(e, StageEvent)] == ["retrieving", "generating", "checking_citations"]
+    assert [(e.name, e.phase) for e in events if isinstance(e, StageEvent)] == [
+        ("retrieving", "started"),
+        ("retrieving", "finished"),
+        ("picking", "started"),
+        ("picking", "finished"),
+        ("generating", "started"),
+        ("generating", "finished"),
+        ("checking_citations", "started"),
+        ("checking_citations", "finished"),
+    ]
 
 
 def test_raising_sink_propagates(built):

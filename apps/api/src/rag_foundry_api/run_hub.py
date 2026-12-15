@@ -25,6 +25,7 @@ from rag_foundry_contracts.run_events import (
     RUN_EVENTS_CONTRACT_VERSION,
     RunEvent,
     RunEventType,
+    decimal_string,
 )
 from rag_foundry_contracts.runs import RunRequest, RunResponse
 from rag_foundry_domain import NotFoundError, Scope
@@ -173,7 +174,23 @@ class RunHub:
 
         async def emit_mapped(event: AnswerEvent) -> None:
             if isinstance(event, StageEvent):
-                await self._emit(live, "stage", {"name": event.name})
+                data = {"name": event.name}
+                for key in (
+                    "phase",
+                    "elapsed_ms",
+                    "items_found",
+                    "items_kept",
+                    "files",
+                    "input_tokens",
+                    "output_tokens",
+                    "model_profile_id",
+                ):
+                    value = getattr(event, key)
+                    if value is not None:
+                        data[key] = value
+                if event.cost_usd is not None:
+                    data["cost_usd"] = decimal_string(event.cost_usd)
+                await self._emit(live, "stage", data)
             elif isinstance(event, EvidenceEvent):
                 for item in event.evidence:
                     await self._emit(live, "evidence", {"evidence": item.model_dump(mode="json")})

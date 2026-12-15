@@ -28,6 +28,7 @@ from rag_foundry_answering.events import AnswerSink
 from rag_foundry_answering.gate import default_min_score
 from rag_foundry_answering.prompt import validate_template
 from rag_foundry_answering.service import AnswerConfig, AnswerService, RunPrompts
+from rag_foundry_answering.stages import StageRecorder, StageTimedEmbedding
 
 
 def retry_policy(run: RunSettings) -> RetryPolicy:
@@ -172,6 +173,7 @@ class LocalRunner:
             validate_template(run_prompts.ungrounded, "ungrounded")
             run_retry = retry_policy(snap.run)
             ledger = UsageLedger()
+            stages = StageRecorder(sink, ledger) if sink is not None else None
             budget = RunBudget(
                 Decimal("0"), max_calls=2 * snap.run.max_attempts
             )  # fixed: ADR-0014 D3, two model calls per attempt
@@ -196,7 +198,7 @@ class LocalRunner:
                     scope=scope,
                     index_version=version,
                     index=per_call_indexes(self._uow),
-                    embedder=embedder,
+                    embedder=StageTimedEmbedding(embedder, stages) if stages is not None else embedder,
                 )
             try:
                 async with asyncio.timeout(snap.run.deadline_s):
@@ -218,6 +220,7 @@ class LocalRunner:
                         prompts=run_prompts,
                         settings_sha256=snap.sha256(),
                         sink=sink,
+                        stages=stages,
                         run_id=run_id,
                     )
             except TimeoutError:
