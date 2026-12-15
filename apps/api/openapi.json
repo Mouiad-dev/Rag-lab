@@ -259,7 +259,7 @@
             "type": "string"
           },
           "contract_version": {
-            "default": "1.1",
+            "default": "1.2",
             "title": "Contract Version",
             "type": "string"
           },
@@ -469,7 +469,7 @@
             "type": "string"
           },
           "contract_version": {
-            "default": "1.1",
+            "default": "1.2",
             "title": "Contract Version",
             "type": "string"
           },
@@ -1675,7 +1675,7 @@
             "type": "string"
           },
           "contract_version": {
-            "default": "1.1",
+            "default": "1.2",
             "title": "Contract Version",
             "type": "string"
           },
@@ -3338,7 +3338,7 @@
             "type": "string"
           },
           "contract_version": {
-            "default": "1.1",
+            "default": "1.2",
             "title": "Contract Version",
             "type": "string"
           },
@@ -3381,7 +3381,7 @@
             "type": "string"
           },
           "contract_version": {
-            "default": "1.1",
+            "default": "1.2",
             "title": "Contract Version",
             "type": "string"
           },
@@ -3485,7 +3485,7 @@
             "type": "string"
           },
           "contract_version": {
-            "default": "1.1",
+            "default": "1.2",
             "title": "Contract Version",
             "type": "string"
           },
@@ -3795,7 +3795,7 @@
             "type": "string"
           },
           "contract_version": {
-            "default": "1.1",
+            "default": "1.2",
             "title": "Contract Version",
             "type": "string"
           },
@@ -4343,14 +4343,133 @@
       "StageData": {
         "additionalProperties": false,
         "properties": {
+          "cost_usd": {
+            "anyOf": [
+              {
+                "pattern": "^(0|[1-9][0-9]{0,11})(\\.[0-9]{1,40})?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cost Usd"
+          },
+          "elapsed_ms": {
+            "anyOf": [
+              {
+                "maximum": 86400000.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Elapsed Ms"
+          },
+          "files": {
+            "anyOf": [
+              {
+                "maximum": 1000000.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Files"
+          },
+          "input_tokens": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Input Tokens"
+          },
+          "items_found": {
+            "anyOf": [
+              {
+                "maximum": 1000000.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Items Found"
+          },
+          "items_kept": {
+            "anyOf": [
+              {
+                "maximum": 1000000.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Items Kept"
+          },
+          "model_profile_id": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Profile Id"
+          },
           "name": {
             "enum": [
+              "understanding",
               "retrieving",
+              "picking",
               "generating",
               "checking_citations"
             ],
             "title": "Name",
             "type": "string"
+          },
+          "output_tokens": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Output Tokens"
+          },
+          "phase": {
+            "anyOf": [
+              {
+                "enum": [
+                  "started",
+                  "finished",
+                  "failed"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phase"
           }
         },
         "required": [
@@ -4368,7 +4487,7 @@
             "type": "string"
           },
           "contract_version": {
-            "default": "1.1",
+            "default": "1.2",
             "title": "Contract Version",
             "type": "string"
           },

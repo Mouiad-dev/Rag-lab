@@ -25,9 +25,12 @@ from rag_foundry_contracts.resolve import (
     ResolutionStatus,
 )
 from rag_foundry_contracts.run_events import (
+    RUN_EVENTS_CONTRACT_VERSION,
     TERMINAL_EVENT_TYPES,
     RunEvent,
     RunEventType,
+    StageName,
+    decimal_string,
 )
 from rag_foundry_contracts.runs import (
     MAX_QUESTION_CHARS,
@@ -81,8 +84,11 @@ __all__ = [
     "canonical_json",
     "spec_sha256",
     "TERMINAL_EVENT_TYPES",
+    "RUN_EVENTS_CONTRACT_VERSION",
+    "StageName",
     "RunEvent",
     "RunEventType",
+    "decimal_string",
     "MAX_QUESTION_CHARS",
     "MAX_RUN_K",
     "AbstentionReason",

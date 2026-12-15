@@ -4,6 +4,8 @@ Framework-neutral, versioned public contracts for RAG Foundry. Contract version 
 
 Version 1.1 adds optional settings and prompt SHA-256 run pins.
 
+Run events are version 1.2: stage phases and per-stage metrics; v1.1 stage events still validate.
+
 - Depends only on `pydantic`. No ORM, FastAPI, LangChain/LangGraph, vendor SDK or lab UI dependency, and no import of `rag_foundry_core`.
 - Currently contains the source reference and source anchor models (`SourceRef`, `TextRange`, `PageRegion`, `Precision`, `SourceAnchor`).
 - Anchors are owned by immutable document/extraction versions. They carry no chunk or index ID.

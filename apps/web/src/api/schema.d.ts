@@ -827,7 +827,7 @@ export interface components {
             at: string;
             /**
              * Contract Version
-             * @default 1.1
+             * @default 1.2
              */
             contract_version: string;
             data: components["schemas"]["DeltaData"];
@@ -909,7 +909,7 @@ export interface components {
             at: string;
             /**
              * Contract Version
-             * @default 1.1
+             * @default 1.2
              */
             contract_version: string;
             data: components["schemas"]["ApprovalData"];
@@ -1323,7 +1323,7 @@ export interface components {
             at: string;
             /**
              * Contract Version
-             * @default 1.1
+             * @default 1.2
              */
             contract_version: string;
             data: components["schemas"]["EvidenceData"];
@@ -1953,7 +1953,7 @@ export interface components {
             at: string;
             /**
              * Contract Version
-             * @default 1.1
+             * @default 1.2
              */
             contract_version: string;
             data: components["schemas"]["EmptyData"];
@@ -1976,7 +1976,7 @@ export interface components {
             at: string;
             /**
              * Contract Version
-             * @default 1.1
+             * @default 1.2
              */
             contract_version: string;
             data: components["schemas"]["CompletedData"];
@@ -2010,7 +2010,7 @@ export interface components {
             at: string;
             /**
              * Contract Version
-             * @default 1.1
+             * @default 1.2
              */
             contract_version: string;
             data: components["schemas"]["FailedData"];
@@ -2123,7 +2123,7 @@ export interface components {
             at: string;
             /**
              * Contract Version
-             * @default 1.1
+             * @default 1.2
              */
             contract_version: string;
             data: components["schemas"]["EmptyData"];
@@ -2341,11 +2341,29 @@ export interface components {
         };
         /** StageData */
         StageData: {
+            /** Cost Usd */
+            cost_usd?: string | null;
+            /** Elapsed Ms */
+            elapsed_ms?: number | null;
+            /** Files */
+            files?: number | null;
+            /** Input Tokens */
+            input_tokens?: number | null;
+            /** Items Found */
+            items_found?: number | null;
+            /** Items Kept */
+            items_kept?: number | null;
+            /** Model Profile Id */
+            model_profile_id?: string | null;
             /**
              * Name
              * @enum {string}
              */
-            name: "retrieving" | "generating" | "checking_citations";
+            name: "understanding" | "retrieving" | "picking" | "generating" | "checking_citations";
+            /** Output Tokens */
+            output_tokens?: number | null;
+            /** Phase */
+            phase?: ("started" | "finished" | "failed") | null;
         };
         /** StageEvent */
         StageEvent: {
@@ -2356,7 +2374,7 @@ export interface components {
             at: string;
             /**
              * Contract Version
-             * @default 1.1
+             * @default 1.2
              */
             contract_version: string;
             data: components["schemas"]["StageData"];

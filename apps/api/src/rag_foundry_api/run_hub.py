@@ -19,9 +19,14 @@ from datetime import UTC, datetime
 from typing import Any, Protocol
 
 from rag_foundry_answering.events import AnswerEvent, AnswerSink, DeltaEvent, EvidenceEvent, StageEvent
-from rag_foundry_contracts.run_events import MAX_DELTA_CHARS, MAX_EVENT_BYTES, RunEvent, RunEventType
+from rag_foundry_contracts.run_events import (
+    MAX_DELTA_CHARS,
+    MAX_EVENT_BYTES,
+    RUN_EVENTS_CONTRACT_VERSION,
+    RunEvent,
+    RunEventType,
+)
 from rag_foundry_contracts.runs import RunRequest, RunResponse
-from rag_foundry_contracts.source import CONTRACT_VERSION
 from rag_foundry_domain import NotFoundError, Scope
 from rag_foundry_domain.errors import RunEventError
 from rag_foundry_domain.run_events import StoredRunEvent
@@ -101,7 +106,7 @@ def _key(scope: Scope, run_id: str) -> tuple[str, str, str]:
 def _to_event(stored: StoredRunEvent) -> RunEvent:
     return RunEvent.model_validate(
         {
-            "contract_version": CONTRACT_VERSION,
+            "contract_version": RUN_EVENTS_CONTRACT_VERSION,
             "run_id": stored.run_id,
             "seq": stored.seq,
             "at": stored.at,
@@ -233,7 +238,7 @@ class RunHub:
     def _build(self, live: _Live, seq: int, type_: str, data: dict[str, Any]) -> RunEvent:
         return RunEvent.model_validate(
             {
-                "contract_version": CONTRACT_VERSION,
+                "contract_version": RUN_EVENTS_CONTRACT_VERSION,
                 "run_id": live.run_id,
                 "seq": seq,
                 "at": self._clock(),
