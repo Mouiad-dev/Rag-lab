@@ -10,6 +10,7 @@ from rag_foundry_domain.auth_testing import (
     InMemoryAuthAuditRepository,
     InMemoryProjectAuthPolicyRepository,
 )
+from rag_foundry_domain.controls_testing import InMemoryControlsRepository
 from rag_foundry_domain.experiment_testing import InMemoryExperimentRunRepository
 from rag_foundry_domain.index_testing import InMemoryIndexRepository
 from rag_foundry_domain.page_sets import InMemoryPageSetRepository
@@ -134,6 +135,7 @@ class InMemoryUnitOfWorkFactory:
         auth_policies=None,
         users=None,
         refresh_tokens=None,
+        controls=None,
     ) -> None:
         self.documents = documents or InMemoryDocumentRepository(())
         self.extractions = extractions or InMemoryExtractionRepository(self.documents)
@@ -151,6 +153,7 @@ class InMemoryUnitOfWorkFactory:
         self.auth_policies = auth_policies or InMemoryProjectAuthPolicyRepository()
         self.users = users or InMemoryUserRepository()
         self.refresh_tokens = refresh_tokens or InMemoryRefreshTokenRepository()
+        self.controls = controls or InMemoryControlsRepository()
         self._lock = asyncio.Lock()
         self._owner = None
         self._active = set()

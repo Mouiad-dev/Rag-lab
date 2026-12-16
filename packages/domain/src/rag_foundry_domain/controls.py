@@ -6,10 +6,12 @@ import copy
 import re
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
+from datetime import datetime
 from decimal import Decimal
 from types import MappingProxyType
-from typing import Literal
+from typing import Literal, Protocol
 
+from rag_foundry_domain.documents import Scope
 from rag_foundry_domain.errors import ControlsError
 from rag_foundry_domain.runtime_settings import AnswerSettings, RunSettings, RunSnapshot
 
@@ -186,6 +188,53 @@ class StoredControl:
     control_id: str
     value: bool | str
     locked: bool = False
+
+
+@dataclass(frozen=True)
+class ProjectControl:
+    control_id: str
+    value: bool | str
+    locked: bool
+    version: int
+    updated_by: str
+    updated_at: datetime
+
+
+@dataclass(frozen=True)
+class UserControl:
+    control_id: str
+    actor: str
+    value: bool | str
+    updated_at: datetime
+
+
+ACTOR_MAX = 128
+
+
+def validate_actor(actor: object) -> str:
+    if type(actor) is not str or not 1 <= len(actor) <= ACTOR_MAX:
+        raise ValueError("actor must be 1..128 characters")
+    return actor
+
+
+class ControlsRepository(Protocol):
+    """Tenant- and project-scoped control values. Every write validates the value first."""
+
+    async def project_values(self, scope: Scope) -> tuple[ProjectControl, ...]: ...
+
+    async def user_values(self, scope: Scope, actor: str) -> tuple[UserControl, ...]: ...
+
+    async def set_project(
+        self, scope: Scope, control_id: str, value: bool | str, *, locked: bool, actor: str, now: datetime
+    ) -> ProjectControl: ...
+
+    async def clear_project(self, scope: Scope, control_id: str) -> bool: ...
+
+    async def set_user(
+        self, scope: Scope, actor: str, control_id: str, value: bool | str, now: datetime
+    ) -> UserControl: ...
+
+    async def clear_user(self, scope: Scope, actor: str, control_id: str) -> bool: ...
 
 
 @dataclass(frozen=True)
