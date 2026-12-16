@@ -57,17 +57,13 @@ class World:
             password_changed_at=NOW,
         )
         asyncio.run(self.uow.users.create(self.user))
-        self.app = create_app(
-            Settings(environment="test", auth_mode="tokens", jwt_secret=SecretStr(SECRET))
-        )
+        self.app = create_app(Settings(environment="test", auth_mode="tokens", jwt_secret=SecretStr(SECRET)))
         self.app.dependency_overrides[deps.get_container] = lambda: None
         self.app.dependency_overrides[deps.get_uow] = lambda: self.uow
         self.app.dependency_overrides[deps.get_clock] = lambda: lambda: self.now
         self.app.state.password_service = self.passwords
         self.app.state.login_limiter = FailedAuthLimiter()
-        self.app.state.authenticators = (
-            JwtSessionAuthenticator(self.uow, SECRET, "rag-foundry", "rag-foundry-api"),
-        )
+        self.app.state.authenticators = (JwtSessionAuthenticator(self.uow, SECRET, "rag-foundry", "rag-foundry-api"),)
 
     def client(self, host: str = "testserver", *, raise_server_exceptions: bool = True) -> TestClient:
         return TestClient(self.app, base_url=f"https://{host}", raise_server_exceptions=raise_server_exceptions)
@@ -319,4 +315,3 @@ def test_refresh_lost_mark_used_race_is_logged_as_real_reuse(caplog):
     rows = tuple(repo.inner._rows.values())
     assert len(rows) == 1 and rows[0].revoked_at is not None
     assert any(r.levelno == logging.WARNING and "refresh_reuse" in r.message for r in caplog.records)
-

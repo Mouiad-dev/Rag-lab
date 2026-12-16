@@ -109,7 +109,9 @@ class RefreshToken:
 class UserRepository(Protocol):
     async def create(self, user: User) -> User: ...
     async def find_by_username(self, username: str) -> User | None:
-        """The only unscoped read: for login and the actor collision check only.
+        """The only unscoped read: for login, the actor collision check and the password change.
+
+        The password change looks up the signed-in actor by name; the caller must check the tenant.
 
         A malformed username returns None (never raises), so login can answer with the same
         generic error as for an unknown user.

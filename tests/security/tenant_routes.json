@@ -57,6 +57,15 @@
     },
     {
       "method": "POST",
+      "path": "/api/v1/auth/password",
+      "check": "own_test",
+      "evidence": [
+        "tests/security/test_change_password.py::test_change_password_ok_revokes_other_families_and_keeps_current"
+      ],
+      "gap": null
+    },
+    {
+      "method": "POST",
       "path": "/api/v1/auth/logout",
       "check": "own_test",
       "evidence": [

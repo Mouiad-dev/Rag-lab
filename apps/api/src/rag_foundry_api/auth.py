@@ -2,6 +2,12 @@
 
 The credential and the Authorization header are never logged or echoed. An expired session token is correctly
 signed and is not a guessing attempt; the web client uses ``auth_expired`` to refresh it.
+
+Password-change gate (ADR-0033 D9): when an authenticator returns a context with ``must_change_password`` set,
+only ``GET /api/v1/auth/me``, ``POST /api/v1/auth/password`` and ``POST /api/v1/auth/logout`` are served (matched
+exactly on the route path and method); every other route answers 403 ``password_change_required``. Token, OIDC
+and dev contexts never set the flag, so they are unaffected. The logout entry is documentation only: logout has
+no Auth dependency (it works from the refresh cookie), so the gate never runs for it.
 """
 
 from __future__ import annotations
@@ -19,6 +25,13 @@ from rag_foundry_api.errors import api_error
 
 _MAX_HEADER_BYTES = 8 * 1024
 _WWW_AUTHENTICATE = {"WWW-Authenticate": "Bearer"}
+_PASSWORD_GATE_ALLOWED = frozenset(
+    {
+        ("GET", "/api/v1/auth/me"),
+        ("POST", "/api/v1/auth/password"),
+        ("POST", "/api/v1/auth/logout"),
+    }
+)
 
 
 @dataclass(frozen=True)
@@ -79,6 +92,15 @@ def parse_bearer(header: str | None) -> str:
     return parts[1]
 
 
+def _enforce_password_gate(request: Request, context: AuthContext) -> None:
+    if not context.must_change_password:
+        return
+    route = request.scope.get("route")
+    route_path = getattr(route, "path", None)
+    if (request.method, route_path) not in _PASSWORD_GATE_ALLOWED:
+        raise api_error(403, "password_change_required", "password change required")
+
+
 async def get_auth_context(request: Request, settings: SettingsDep, clock: ClockDep) -> AuthContext:
     if settings.auth_mode == "dev":
         return _dev_context()
@@ -110,6 +132,7 @@ async def get_auth_context(request: Request, settings: SettingsDep, clock: Clock
             except CredentialExpired:
                 raise api_error(401, "auth_expired", "authentication expired", _WWW_AUTHENTICATE) from None
             if context is not None:
+                _enforce_password_gate(request, context)
                 return context
     if limiter is not None:
         limiter.record_failure(ip, prefix)

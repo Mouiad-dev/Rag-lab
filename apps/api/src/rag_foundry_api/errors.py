@@ -38,29 +38,53 @@ _INTAKE_STATUS: tuple[tuple[type[IntakeError], int], ...] = (
 )
 
 
-def error_response(status: int, code: str, message: str, headers: Mapping[str, str] | None = None) -> JSONResponse:
-    body = {
-        "error": {
-            "code": code,
-            "message": message,
-            "request_id": str(uuid.uuid4()),
-            "retryable": status in _RETRYABLE,
-        }
+def error_response(
+    status: int,
+    code: str,
+    message: str,
+    headers: Mapping[str, str] | None = None,
+    detail: Mapping[str, str] | None = None,
+) -> JSONResponse:
+    error: dict[str, Any] = {
+        "code": code,
+        "message": message,
+        "request_id": str(uuid.uuid4()),
+        "retryable": status in _RETRYABLE,
     }
-    return JSONResponse(body, status_code=status, headers=dict(headers) if headers else None)
+    if detail:
+        error["detail"] = dict(detail)
+    return JSONResponse({"error": error}, status_code=status, headers=dict(headers) if headers else None)
 
 
-def api_error(status: int, code: str, message: str, headers: Mapping[str, str] | None = None) -> HTTPException:
-    """An HTTPException whose detail carries the stable code; the handler builds the envelope."""
-    detail = {"code": code, "message": message}
-    return HTTPException(status_code=status, detail=detail, headers=dict(headers) if headers else None)
+def api_error(
+    status: int,
+    code: str,
+    message: str,
+    headers: Mapping[str, str] | None = None,
+    detail: Mapping[str, str] | None = None,
+) -> HTTPException:
+    """An HTTPException whose detail carries the stable code; the handler builds the envelope.
+
+    ``detail`` is an optional machine-readable object of fixed codes (never user input).
+    """
+    payload: dict[str, Any] = {"code": code, "message": message}
+    if detail:
+        payload["detail"] = dict(detail)
+    return HTTPException(status_code=status, detail=payload, headers=dict(headers) if headers else None)
 
 
 async def _http_exception(_: Request, exc: Exception) -> JSONResponse:
     assert isinstance(exc, HTTPException)
     detail = exc.detail
     if isinstance(detail, dict) and "code" in detail and "message" in detail:
-        return error_response(exc.status_code, str(detail["code"]), str(detail["message"]), exc.headers)
+        extra = detail.get("detail")
+        return error_response(
+            exc.status_code,
+            str(detail["code"]),
+            str(detail["message"]),
+            exc.headers,
+            extra if isinstance(extra, dict) else None,
+        )
     return error_response(exc.status_code, f"http_{exc.status_code}", "request failed", exc.headers)
 
 

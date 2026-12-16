@@ -15,13 +15,15 @@ from datetime import timedelta
 from fastapi import FastAPI, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
 from rag_foundry_domain import NotFoundError
+from rag_foundry_domain.auth import AuthAuditEntry
 from rag_foundry_domain.documents import new_id
 from rag_foundry_domain.users import RefreshToken, User, normalize_username
 
 from rag_foundry_api.approvals import ClockDep
+from rag_foundry_api.auth import Auth
 from rag_foundry_api.deps import SettingsDep, UowDep
 from rag_foundry_api.errors import api_error
-from rag_foundry_api.passwords import PasswordService
+from rag_foundry_api.passwords import PasswordPolicyError, PasswordService
 
 _log = logging.getLogger(__name__)
 _COOKIE = "ragf_refresh"
@@ -275,8 +277,82 @@ async def logout(
     return response
 
 
+class ChangePasswordRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    current_password: str = Field(min_length=1, max_length=1024)
+    new_password: str = Field(min_length=1, max_length=1024)
+
+
+async def change_password(
+    body: ChangePasswordRequest,
+    request: Request,
+    auth: Auth,
+    settings: SettingsDep,
+    uow: UowDep,
+    clock: ClockDep,
+) -> Response:
+    """Change the caller's own password.
+
+    The caller's current access token may still pass when it was issued in the same second as the change
+    (``iat`` is compared to the second-precision ``password_changed_at``). Revoking every other refresh family
+    is the real control. The kept family still refreshes, so the client calls ``/api/v1/auth/refresh`` next.
+    """
+    _csrf(request)
+    if auth.mode != "session" or auth.session_id is None:
+        raise api_error(409, "password_change_session_only", "only signed-in users have a password")
+    factory, _ = _configured(request, settings, uow)
+    ip = request.client.host if request.client else "unknown"
+    key = "user:" + auth.actor_id
+    limiter = request.app.state.login_limiter
+    retry_after = limiter.check(ip, key)
+    if retry_after is not None:
+        _log.info("auth password_change_rate_limited")
+        raise api_error(
+            429,
+            "auth_rate_limited",
+            "too many failed attempts",
+            {"Retry-After": str(retry_after)},
+        )
+    async with factory(read_only=True) as unit:
+        user = await unit.users.find_by_username(auth.actor_id)
+    if user is None or user.tenant_id != auth.tenant_id or user.disabled:
+        raise api_error(401, "auth_invalid", "authentication failed", {"WWW-Authenticate": "Bearer"})
+    passwords: PasswordService = request.app.state.password_service
+    if not passwords.verify(user.password_hash, body.current_password):
+        limiter.record_failure(ip, key)
+        _log.info("auth password_change_failed user=%s", user.id)
+        raise api_error(401, "password_wrong", "current password is wrong")
+    if body.new_password == body.current_password:
+        raise api_error(422, "password_policy", "password does not meet the policy", detail={"reason": "same_as_old"})
+    try:
+        passwords.check_policy(body.new_password, user.username)
+    except PasswordPolicyError as error:
+        raise api_error(
+            422, "password_policy", "password does not meet the policy", detail={"reason": error.code}
+        ) from None
+    now = clock().replace(microsecond=0)
+    async with factory() as unit:
+        await unit.users.set_password(user.tenant_id, user.id, passwords.hash(body.new_password), False, now)
+        await unit.refresh_tokens.revoke_user(user.tenant_id, user.id, now, keep_family=auth.session_id)
+        await unit.auth_audit.append(
+            AuthAuditEntry(
+                id=new_id(),
+                tenant_id=user.tenant_id,
+                action="password_changed",
+                actor=user.username,
+                at=now,
+                user_id=user.id,
+            )
+        )
+        await unit.commit()
+    _log.info("auth password_changed user=%s", user.id)
+    return Response(status_code=204, headers={"Cache-Control": "no-store"})
+
+
 def register_login_routes(app: FastAPI) -> None:
     base = "/api/v1/auth"
+    app.add_api_route(base + "/password", change_password, methods=["POST"], response_model=None, status_code=204)
     app.add_api_route(base + "/login", login, methods=["POST"], response_model=LoginView)
     app.add_api_route(base + "/refresh", refresh, methods=["POST"], response_model=LoginView)
     app.add_api_route(base + "/logout", logout, methods=["POST"], response_model=None, status_code=204)
