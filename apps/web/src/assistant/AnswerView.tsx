@@ -55,7 +55,13 @@ export function renderAnswer(response: RunResponse): ReactNode[] {
   return out;
 }
 
-const STAGE_NAMES = new Set(["retrieving", "generating", "checking_citations"]);
+const STAGE_NAMES = new Set([
+  "understanding",
+  "retrieving",
+  "picking",
+  "generating",
+  "checking_citations",
+]);
 
 function EvidencePanel({ evidence }: { evidence: Evidence[] }) {
   const { t } = useTranslation();
