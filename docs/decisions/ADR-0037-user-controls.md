@@ -1,7 +1,7 @@
 # ADR-0037: User controls, overrides, admin lock and monthly cap
 
 Date: 2026-12-15
-Status: proposed
+Status: accepted (owner, 2026-12-16)
 
 ## Context
 
