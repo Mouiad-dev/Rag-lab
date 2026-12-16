@@ -25,7 +25,12 @@ function amount(usd: string): number {
   return Number.isFinite(n) && n > 0 ? n : 0;
 }
 
-export function DailyCostChart({ days }: { days: ChartDay[] }) {
+function utcToday(): string {
+  return new Date().toISOString().slice(0, 10);
+}
+
+/** `today` (UTC, YYYY-MM-DD) decides whether the last day is labelled "Today". */
+export function DailyCostChart({ days, today }: { days: ChartDay[]; today?: string }) {
   const { t, i18n } = useTranslation();
   const [asTable, setAsTable] = useState(false);
   const [picked, setPicked] = useState<number | null>(null);
@@ -47,7 +52,11 @@ export function DailyCostChart({ days }: { days: ChartDay[] }) {
   let tip = "";
   if (current !== undefined) {
     const sep = t("cost.chart.sep");
-    tip = `${dateOf(current.day)}: ${formatSpent(current.costUsd)}${sep}${t("cost.chart.questions", { n: current.questions })}`;
+    const cost =
+      current.unknownCost > 0
+        ? t("cost.chart.knownCost", { cost: formatSpent(current.costUsd) })
+        : formatSpent(current.costUsd);
+    tip = `${dateOf(current.day)}: ${cost}${sep}${t("cost.chart.questions", { n: current.questions })}`;
     if (current.unknownCost > 0) {
       tip += `${sep}${t("cost.chart.unknown", { u: current.unknownCost })}`;
     }
@@ -185,6 +194,17 @@ export function DailyCostChart({ days }: { days: ChartDay[] }) {
                       }}
                     >
                       <rect x={i * SLOT} y={0} width={SLOT} height={HEIGHT} fill="transparent" />
+                      {i === active && h === 0 ? (
+                        <rect
+                          data-testid="active-mark"
+                          x={i * SLOT}
+                          y={0}
+                          width={SLOT}
+                          height={HEIGHT}
+                          className="fill-muted"
+                          opacity={0.6}
+                        />
+                      ) : null}
                       {d.unknownCost > 0 ? (
                         <rect
                           data-testid="unknown-mark"
@@ -211,7 +231,11 @@ export function DailyCostChart({ days }: { days: ChartDay[] }) {
               </svg>
               <div className="mt-1 flex justify-between text-xs text-muted-foreground">
                 <span>{first !== undefined ? dateOf(first.day) : ""}</span>
-                <span>{t("cost.chart.today")}</span>
+                <span>
+                  {days[last]?.day === (today ?? utcToday())
+                    ? t("cost.chart.today")
+                    : dateOf(days[last]?.day ?? "1970-01-01")}
+                </span>
               </div>
             </div>
           </div>

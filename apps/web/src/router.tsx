@@ -19,6 +19,7 @@ import AskPage from "./ask/AskPage.tsx";
 import AssistantPage from "./assistant/AssistantPage.tsx";
 import CataloguePage from "./catalogue/CataloguePage.tsx";
 import CostPage from "./cost/CostPage.tsx";
+import HistoryPage from "./cost/HistoryPage.tsx";
 import ChunkingPage from "./chunking/ChunkingPage.tsx";
 import HowItWorksPage from "./flow/HowItWorksPage.tsx";
 import CalmStub from "./components/CalmStub.tsx";
@@ -148,7 +149,11 @@ export function createAppRouter({
     component: () => <AskPage client={client} />,
   });
   const filesRoute = stub("/files", "files", "/documents");
-  const historyRoute = stub("/history", "history");
+  const historyRoute = createRoute({
+    getParentRoute: () => appRoute,
+    path: "/history",
+    component: () => <HistoryPage client={client} />,
+  });
   const accuracyRoute = stub("/accuracy", "accuracy", "/experiments");
   const controlsRoute = stub("/controls", "controls", "/settings");
   const inboxRoute = stub("/inbox", "inbox", "/tasks");

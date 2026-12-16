@@ -22,7 +22,9 @@ test("one bar per non-zero day, none for a zero day", () => {
 test("default tip is the last day, with the unknown count", () => {
   render(<DailyCostChart days={DAYS} />);
   const tip = screen.getByText(/Dec 12:/);
-  expect(tip).toHaveTextContent("Dec 12: $0.0021 \u00b7 Questions: 5 \u00b7 Unknown cost: 1");
+  expect(tip).toHaveTextContent(
+    "Dec 12: Known cost: $0.0021 \u00b7 Questions: 5 \u00b7 Unknown cost: 1",
+  );
   expect(tip).toHaveAttribute("aria-live", "polite");
   expect(screen.getAllByTestId("unknown-mark")).toHaveLength(1);
 });
@@ -73,7 +75,7 @@ test("all-zero series shows $0 and no bars", () => {
 
 test("renders Arabic labels and keeps the chart box ltr", async () => {
   await i18n.changeLanguage("ar");
-  render(<DailyCostChart days={DAYS} />);
+  render(<DailyCostChart days={DAYS} today="2026-12-12" />);
   expect(
     screen.getByRole("heading", {
       name: "\u0627\u0644\u062a\u0643\u0644\u0641\u0629 \u0627\u0644\u0641\u0639\u0644\u064a\u0629 \u0644\u0643\u0644 \u064a\u0648\u0645",
@@ -81,4 +83,29 @@ test("renders Arabic labels and keeps the chart box ltr", async () => {
   ).toBeInTheDocument();
   expect(screen.getByTestId("daily-cost-chart")).toHaveAttribute("dir", "ltr");
   expect(screen.getByText("\u0627\u0644\u064a\u0648\u0645")).toBeInTheDocument();
+});
+
+test("a day with unknown cost says the cost is the known part only", () => {
+  render(<DailyCostChart days={DAYS} />);
+  expect(screen.getByText(/Dec 12:/)).toHaveTextContent("Known cost: $0.0021");
+  fireEvent.keyDown(screen.getByTestId("daily-cost-chart"), { key: "Home" });
+  expect(screen.getByText(/Dec 10:/)).not.toHaveTextContent("Known cost");
+});
+
+test("an active day without a bar gets a faint slot background", () => {
+  render(<DailyCostChart days={DAYS} />);
+  expect(screen.queryByTestId("active-mark")).not.toBeInTheDocument();
+  fireEvent.keyDown(screen.getByTestId("daily-cost-chart"), { key: "ArrowLeft" });
+  expect(screen.getAllByTestId("active-mark")).toHaveLength(1);
+  fireEvent.keyDown(screen.getByTestId("daily-cost-chart"), { key: "Home" });
+  expect(screen.queryByTestId("active-mark")).not.toBeInTheDocument();
+});
+
+test("the last day is labelled Today only when it is today in UTC", () => {
+  const { unmount } = render(<DailyCostChart days={DAYS} today="2026-12-12" />);
+  expect(screen.getByText("Today")).toBeInTheDocument();
+  unmount();
+  render(<DailyCostChart days={DAYS} today="2026-12-15" />);
+  expect(screen.queryByText("Today")).not.toBeInTheDocument();
+  expect(screen.getAllByText("Dec 12").length).toBeGreaterThan(0);
 });
