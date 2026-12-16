@@ -117,7 +117,7 @@ export function createAppRouter({
     getParentRoute: () => rootRoute,
     id: "app",
     component: () => (
-      <Shell client={client}>
+      <Shell client={client} session={session}>
         <Outlet />
       </Shell>
     ),

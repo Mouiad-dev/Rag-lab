@@ -1,9 +1,12 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
+import { useNavigate, useRouter } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 import { onAuthEvent } from "../api/authEvents.ts";
 import { apiClient, type ApiClient } from "../api/client.ts";
-import { clearToken, getToken, subscribe } from "../api/token.ts";
+import { session as defaultSession, type Session } from "../api/session.ts";
+import { clearToken, getToken, getTokenKind, subscribe } from "../api/token.ts";
+import { safeRedirect } from "../auth/safeRedirect.ts";
 import { PROJECT_ID } from "../config.ts";
 import { Menu } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -17,13 +20,16 @@ import {
 } from "@/components/ui/sheet";
 import { InspectorProvider } from "../inspector/InspectorContext.tsx";
 import AppSidebar from "./AppSidebar.tsx";
-import SignInDialog from "./SignInDialog.tsx";
 import TopBar from "./TopBar.tsx";
 import { useMe } from "./useMe.ts";
 
 type Notice = { kind: "not-configured" } | { kind: "rate-limited"; seconds: number | null };
 
-export default function Shell(props: { client?: ApiClient; children?: ReactNode }) {
+export default function Shell(props: {
+  client?: ApiClient;
+  session?: Session;
+  children?: ReactNode;
+}) {
   return (
     <InspectorProvider client={props.client}>
       <ShellLayout {...props} />
@@ -33,9 +39,11 @@ export default function Shell(props: { client?: ApiClient; children?: ReactNode 
 
 function ShellLayout({
   client = apiClient,
+  session = defaultSession,
   children,
 }: {
   client?: ApiClient;
+  session?: Session;
   children?: ReactNode;
 }) {
   const { t, i18n } = useTranslation();
@@ -44,9 +52,30 @@ function ShellLayout({
   const [menuOpen, setMenuOpen] = useState(false);
   const queryClient = useQueryClient();
   const hasToken = useSyncExternalStore(subscribe, () => getToken() !== null);
-  const [dialogOpen, setDialogOpen] = useState(false);
-  const [invalid, setInvalid] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
+  const router = useRouter();
+  const navigate = useNavigate();
+  // One refresh and one navigation for any number of parallel 401s or a sign out.
+  const busy = useRef(false);
+
+  const goToLogin = async (reason?: "expired" | "token_invalid") => {
+    // Only the current path (never an origin); safeRedirect drops anything unsafe.
+    const redirect = safeRedirect(router.state.location.href);
+    const search: { redirect?: string; reason?: "expired" | "token_invalid" } = {};
+    if (redirect !== undefined) search.redirect = redirect;
+    if (reason !== undefined) search.reason = reason;
+    await navigate({ to: "/login", search });
+  };
+
+  useEffect(() => {
+    if (getToken() === null) {
+      void session.refresh().then((ok) => {
+        if (ok) void queryClient.invalidateQueries();
+      });
+    }
+    // Startup only: a failed refresh leaves dev mode and token setups as they are.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(
     () =>
@@ -55,21 +84,40 @@ function ShellLayout({
           const current = getToken();
           // A late 401 for an older token (or none) must not touch a newer token.
           if (current !== null && event.sentToken !== current) return;
-          if (current !== null) {
-            // The server rejected the token we hold: drop it and its cached data.
-            clearToken();
-            queryClient.clear();
-          }
-          setInvalid((prev) => prev || event.invalid);
-          setNotice(null);
-          setDialogOpen(true);
+          if (busy.current) return;
+          busy.current = true;
+          const api = getTokenKind() === "api";
+          const hadToken = current !== null;
+          void (async () => {
+            try {
+              if (!api && (await session.refresh())) {
+                void queryClient.invalidateQueries();
+                return;
+              }
+              clearToken();
+              queryClient.clear();
+              // A first-time visitor (no token at all) gets no "sign in again" message.
+              await goToLogin(api ? "token_invalid" : hadToken ? "expired" : undefined);
+            } finally {
+              busy.current = false;
+            }
+          })();
+        } else if (event.type === "signed-out") {
+          if (busy.current) return;
+          busy.current = true;
+          queryClient.clear();
+          void goToLogin().finally(() => {
+            busy.current = false;
+          });
         } else if (event.type === "auth-not-configured") {
           setNotice({ kind: "not-configured" });
         } else if (event.type === "auth-rate-limited") {
           setNotice({ kind: "rate-limited", seconds: event.retryAfterSeconds });
         }
       }),
-    [queryClient],
+    // goToLogin only reads stable router and navigate handles.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [queryClient, session],
   );
 
   const me = useMe(client);
@@ -78,11 +126,6 @@ function ShellLayout({
     meData !== undefined &&
     Array.isArray(meData.project_ids) &&
     !meData.project_ids.includes(PROJECT_ID);
-
-  const closeDialog = () => {
-    setDialogOpen(false);
-    setInvalid(false);
-  };
 
   let noticeText: string | null = null;
   if (notice?.kind === "not-configured") noticeText = t("auth.not_configured");
@@ -119,11 +162,20 @@ function ShellLayout({
         hasToken={hasToken}
         devMode={meData?.mode === "dev"}
         onSignIn={() => {
-          setDialogOpen(true);
+          void goToLogin();
         }}
         onSignOut={() => {
-          clearToken();
-          queryClient.clear();
+          // Never ignored, even while a 401 is being handled.
+          busy.current = true;
+          void (async () => {
+            try {
+              await session.logout();
+              queryClient.clear();
+              await navigate({ to: "/login", search: {} });
+            } finally {
+              busy.current = false;
+            }
+          })();
         }}
         menu={
           <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
@@ -169,17 +221,6 @@ function ShellLayout({
           </div>
         </main>
       </div>
-      {dialogOpen && (
-        <SignInDialog
-          invalid={invalid}
-          onClose={closeDialog}
-          onSignedIn={() => {
-            closeDialog();
-            setNotice(null);
-            void queryClient.invalidateQueries();
-          }}
-        />
-      )}
     </div>
   );
 }

@@ -1,11 +1,12 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory } from "@tanstack/react-router";
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import App from "./App.tsx";
 import { createApiClient } from "./api/client.ts";
 import { emitAuthEvent } from "./api/authEvents.ts";
-import { clearToken, getToken, setToken } from "./api/token.ts";
+import { createSession, type Session } from "./api/session.ts";
+import { clearToken, getToken, setSessionToken, setToken } from "./api/token.ts";
 import { PROJECT_ID } from "./config.ts";
 import i18n from "./i18n/index.ts";
 import ar from "./i18n/locales/ar.json";
@@ -13,6 +14,10 @@ import en from "./i18n/locales/en.json";
 
 // Built at runtime so no token-shaped literal sits in the source.
 const fakeToken = () => `ragf_${"e".repeat(8)}_${"F".repeat(43)}`;
+// JWT-shaped session token, also built at runtime.
+const jwt = (tag: string) => [tag, "payload", "sig"].join(".");
+
+const sessions: Session[] = [];
 
 beforeEach(async () => {
   window.localStorage.clear();
@@ -22,6 +27,7 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
+  for (const s of sessions.splice(0)) s.dispose();
   clearToken();
 });
 
@@ -44,11 +50,14 @@ interface Call {
   method: string;
   path: string;
   auth: string | null;
+  csrf: string | null;
 }
 
 type Handler = (req: Request, call: Call) => Response | undefined;
 
 const ME = "/api/v1/auth/me";
+const REFRESH = "/api/v1/auth/refresh";
+const LOGOUT = "/api/v1/auth/logout";
 const APPROVALS = `/api/v1/projects/${PROJECT_ID}/approvals`;
 const POLICY = `/api/v1/projects/${PROJECT_ID}/approval-policy`;
 const JOBS = `/api/v1/projects/${PROJECT_ID}/jobs`;
@@ -56,6 +65,8 @@ const JOBS = `/api/v1/projects/${PROJECT_ID}/jobs`;
 function me(mode: "dev" | "token", roles: string[], projects: string[] = [PROJECT_ID]) {
   return json({ actor_id: "a", mode, project_ids: projects, roles, tenant_id: "t" });
 }
+
+const refreshBody = (tag: string) => json({ access_token: jwt(tag), expires_in: 900 });
 
 function setup(handler: Handler, path = "/tasks") {
   const calls: Call[] = [];
@@ -67,20 +78,34 @@ function setup(handler: Handler, path = "/tasks") {
       method: req.method,
       path: url.pathname,
       auth: req.headers.get("Authorization"),
+      csrf: req.headers.get("X-RAG-Foundry-CSRF"),
     };
     calls.push(call);
     if (url.pathname === JOBS) return Promise.resolve(json([]));
-    return Promise.resolve(handler(req, call) ?? err("unhandled", 500));
+    const answer = handler(req, call);
+    if (answer !== undefined) return Promise.resolve(answer);
+    if (url.pathname === REFRESH) return Promise.resolve(err("refresh_invalid", 401));
+    if (url.pathname === LOGOUT) return Promise.resolve(json({ ok: true }));
+    return Promise.resolve(err("unhandled", 500));
   };
   const client = createApiClient({ baseUrl: "http://localhost", fetch: stub });
+  const session = createSession({
+    baseUrl: "http://localhost",
+    fetch: stub,
+    setTimer: () => () => undefined,
+  });
+  sessions.push(session);
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const history = createMemoryHistory({ initialEntries: [path] });
   render(
     <QueryClientProvider client={queryClient}>
-      <App client={client} history={createMemoryHistory({ initialEntries: [path] })} />
+      <App client={client} session={session} history={history} />
     </QueryClientProvider>,
   );
-  return calls;
+  return Object.assign(calls, { history, queryClient });
 }
+
+const loginHeading = () => screen.findByRole("heading", { name: en["login.title"] });
 
 const pendingApproval = (extra: Record<string, unknown> = {}) => ({
   id: "ap1",
@@ -98,23 +123,162 @@ const pendingApproval = (extra: Record<string, unknown> = {}) => ({
   ...extra,
 });
 
-test("auth_required opens the sign-in dialog; Escape closes it", async () => {
-  setup((_req, call) => (call.path === ME ? err("auth_required", 401) : undefined));
-  const dialog = await screen.findByRole("dialog", { name: en["auth.signin.title"] });
-  const input = within(dialog).getByLabelText(en["auth.signin.label"]);
-  expect(input).toHaveAttribute("type", "password");
-  expect(input).toHaveAttribute("autocomplete", "off");
-  expect(screen.getByTestId("auth-backdrop")).toBeInTheDocument();
-  fireEvent.keyDown(dialog, { key: "Escape" });
-  await waitFor(() => {
-    expect(screen.queryByRole("dialog")).toBeNull();
+test("no token and a failed refresh: a 401 ends on /login with the path as redirect", async () => {
+  const calls = setup((_req, call) => {
+    if (call.path === ME) return me("token", ["member"]);
+    if (call.path === APPROVALS) return err("auth_required", 401);
+    return undefined;
   });
+  await loginHeading();
+  expect(calls.history.location.pathname).toBe("/login");
+  const params = new URLSearchParams(calls.history.location.search);
+  expect(params.get("redirect")).toBe("/tasks");
+  expect(params.get("reason")).toBeNull();
+  expect(calls.history.location.href).not.toContain("http");
+  expect(calls.queryClient.getQueryCache().getAll()).toHaveLength(0);
 });
 
-test("auth_not_configured shows a message and does not open sign-in", async () => {
+test("a session that cannot refresh ends on /login with reason expired", async () => {
+  setSessionToken(jwt("old"), 900);
+  const calls = setup((_req, call) => (call.path === ME ? err("auth_invalid", 401) : undefined));
+  await loginHeading();
+  const params = new URLSearchParams(calls.history.location.search);
+  expect(params.get("reason")).toBe("expired");
+  expect(params.get("redirect")).toBe("/tasks");
+  expect(await screen.findByText(en["login.expired"])).toBeInTheDocument();
+});
+
+test("a session token with a 401 auth_invalid refreshes once and refetches", async () => {
+  const fresh = jwt("new");
+  setSessionToken(jwt("old"), 900);
+  const calls = setup((_req, call) => {
+    if (call.path === REFRESH) return refreshBody("new");
+    if (call.path === ME) {
+      return call.auth === `Bearer ${fresh}` ? me("token", ["member"]) : err("auth_invalid", 401);
+    }
+    return undefined;
+  });
+  await waitFor(() => {
+    expect(calls.some((c) => c.path === ME && c.auth === `Bearer ${fresh}`)).toBe(true);
+  });
+  expect(calls.filter((c) => c.path === REFRESH)).toHaveLength(1);
+  expect(calls.history.location.pathname).toBe("/tasks");
+  expect(getToken()).toBe(fresh);
+  expect(document.body.textContent).not.toContain(fresh);
+});
+
+test("three parallel 401s cause one refresh", async () => {
+  const stale = jwt("old");
+  setSessionToken(stale, 900);
+  const calls = setup((_req, call) => {
+    if (call.path === REFRESH) return refreshBody("new");
+    if (call.path === ME) return me("token", ["member"]);
+    return undefined;
+  });
+  await screen.findByRole("heading", { name: en["tasks.title"] });
+  act(() => {
+    for (let i = 0; i < 3; i++) {
+      emitAuthEvent({ type: "auth-required", invalid: true, sentToken: stale });
+    }
+  });
+  await waitFor(() => {
+    expect(getToken()).toBe(jwt("new"));
+  });
+  await new Promise((r) => setTimeout(r, 50));
+  expect(calls.filter((c) => c.path === REFRESH)).toHaveLength(1);
+  expect(calls.history.location.pathname).toBe("/tasks");
+});
+
+test("a rejected API token goes to /login with the token message and is dropped", async () => {
+  const token = fakeToken();
+  setToken(token);
+  const calls = setup((_req, call) => (call.path === ME ? err("auth_invalid", 401) : undefined));
+  await loginHeading();
+  expect(await screen.findByText(en["auth.signin.invalid"])).toBeInTheDocument();
+  expect(new URLSearchParams(calls.history.location.search).get("reason")).toBe("token_invalid");
+  expect(calls.history.location.href).not.toContain(token);
+  expect(calls.filter((c) => c.path === REFRESH)).toHaveLength(0);
+  expect(getToken()).toBeNull();
+  expect(document.body.textContent).not.toContain(token);
+});
+
+test("startup refresh with a stored cookie makes /me carry the new bearer", async () => {
+  const fresh = jwt("new");
+  const visited: string[] = [];
+  const calls = setup((_req, call) => {
+    if (call.path === REFRESH) return refreshBody("new");
+    if (call.path === ME) {
+      return call.auth === `Bearer ${fresh}` ? me("token", ["member"]) : err("auth_required", 401);
+    }
+    if (call.path === APPROVALS) return json([]);
+    return undefined;
+  });
+  calls.history.subscribe(({ location }) => visited.push(location.pathname));
+  await screen.findByRole("heading", { name: en["tasks.title"] });
+  await waitFor(() => {
+    expect(calls.some((c) => c.path === ME && c.auth === `Bearer ${fresh}`)).toBe(true);
+  });
+  expect(calls.history.location.pathname).toBe("/tasks");
+  expect(calls.filter((c) => c.path === REFRESH && c.method === "POST")).toHaveLength(1);
+  expect(visited).not.toContain("/login");
+});
+
+test("a failed startup refresh changes nothing (dev mode keeps working)", async () => {
+  const calls = setup((_req, call) => (call.path === ME ? me("dev", ["admin"]) : undefined));
+  await screen.findByText(en["auth.dev_banner"]);
+  expect(calls.some((c) => c.path === REFRESH)).toBe(true);
+  expect(calls.history.location.pathname).toBe("/tasks");
+});
+
+test("sign out posts logout with the CSRF header and lands on /login", async () => {
+  setToken(fakeToken());
+  const calls = setup((_req, call) => (call.path === ME ? me("token", ["member"]) : undefined));
+  await screen.findByRole("heading", { name: en["tasks.title"] });
+  fireEvent.click(screen.getByRole("button", { name: en["auth.signout"] }));
+  await loginHeading();
+  const logout = calls.filter((c) => c.path === LOGOUT);
+  expect(logout).toHaveLength(1);
+  expect(logout[0]?.method).toBe("POST");
+  expect(logout[0]?.csrf).toBe("1");
+  expect(getToken()).toBeNull();
+  expect(calls.history.location.pathname).toBe("/login");
+});
+
+test("sign out is not ignored while a 401 is being handled", async () => {
+  const stale = jwt("old");
+  setSessionToken(stale, 900);
+  let release: () => void = () => undefined;
+  const gate = new Promise<void>((r) => {
+    release = r;
+  });
+  const calls = setup((_req, call) => (call.path === ME ? me("token", ["member"]) : undefined));
+  await screen.findByRole("heading", { name: en["tasks.title"] });
+  act(() => {
+    emitAuthEvent({ type: "auth-required", invalid: true, sentToken: stale });
+  });
+  fireEvent.click(screen.getByRole("button", { name: en["auth.signout"] }));
+  release();
+  await gate;
+  await loginHeading();
+  expect(calls.filter((c) => c.path === LOGOUT)).toHaveLength(1);
+  expect(getToken()).toBeNull();
+});
+
+test("a signed-out event from another tab lands on /login", async () => {
+  setSessionToken(jwt("old"), 900);
+  setup((_req, call) => (call.path === ME ? me("token", ["member"]) : undefined));
+  await screen.findByRole("heading", { name: en["tasks.title"] });
+  act(() => {
+    clearToken();
+    emitAuthEvent({ type: "signed-out" });
+  });
+  await loginHeading();
+});
+
+test("auth_not_configured shows a message and does not go to /login", async () => {
   setup((_req, call) => (call.path === ME ? err("auth_not_configured", 401) : undefined));
   expect(await screen.findByText(en["auth.not_configured"])).toBeInTheDocument();
-  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(screen.queryByRole("heading", { name: en["login.title"] })).toBeNull();
 });
 
 test("a 429 shows the wait message with the Retry-After seconds", async () => {
@@ -124,33 +288,15 @@ test("a 429 shows the wait message with the Retry-After seconds", async () => {
   expect(
     await screen.findByText(en["auth.rate_limited_seconds"].replace("{{seconds}}", "30")),
   ).toBeInTheDocument();
-  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(screen.queryByRole("heading", { name: en["login.title"] })).toBeNull();
 });
 
-test("signing in sends the header, and the token never appears in rendered text", async () => {
+test("the API token never appears in rendered text", async () => {
   const token = fakeToken();
-  const calls = setup((_req, call) => {
-    if (call.path === ME) {
-      return call.auth === null ? err("auth_required", 401) : me("token", ["member"]);
-    }
-    return undefined;
-  });
-  const dialog = await screen.findByRole("dialog");
-  fireEvent.change(within(dialog).getByLabelText(en["auth.signin.label"]), {
-    target: { value: "bad" },
-  });
-  fireEvent.click(within(dialog).getByRole("button", { name: en["auth.signin.submit"] }));
-  expect(await screen.findByText(en["auth.signin.format"])).toBeInTheDocument();
-  fireEvent.change(within(dialog).getByLabelText(en["auth.signin.label"]), {
-    target: { value: token },
-  });
-  fireEvent.click(within(dialog).getByRole("button", { name: en["auth.signin.submit"] }));
-  await waitFor(() => {
-    expect(screen.queryByRole("dialog")).toBeNull();
-  });
-  await waitFor(() => {
-    expect(calls.some((c) => c.auth === `Bearer ${token}`)).toBe(true);
-  });
+  setToken(token);
+  const calls = setup((_req, call) => (call.path === ME ? me("token", ["member"]) : undefined));
+  await screen.findByRole("heading", { name: en["tasks.title"] });
+  expect(calls.some((c) => c.auth === `Bearer ${token}`)).toBe(true);
   expect(document.body.textContent).not.toContain(token);
   expect(screen.getByRole("button", { name: en["auth.signout"] })).toBeInTheDocument();
 });
@@ -230,11 +376,11 @@ test("members never see the policy toggle or fetch the policy", async () => {
   expect(calls.filter((c) => c.path === POLICY)).toHaveLength(0);
 });
 
-test("the Arabic sign-in dialog renders real Arabic in RTL", async () => {
+test("the Arabic login page after a redirect renders real Arabic in RTL", async () => {
   await i18n.changeLanguage("ar");
   setup((_req, call) => (call.path === ME ? err("auth_required", 401) : undefined));
-  await screen.findByRole("dialog", { name: ar["auth.signin.title"] });
-  const inBlock = Array.from(ar["auth.signin.title"]).every((c) => {
+  await screen.findByRole("heading", { name: ar["login.title"] });
+  const inBlock = Array.from(ar["login.title"]).every((c) => {
     const n = c.codePointAt(0) ?? 0;
     return n === 32 || (n >= 0x600 && n <= 0x6ff) || (n >= 65 && n <= 90);
   });
@@ -253,9 +399,8 @@ test("signing out removes the cached data of the old token", async () => {
   });
   expect(await screen.findByText("web.fetch")).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: en["auth.signout"] }));
-  await waitFor(() => {
-    expect(screen.queryByText("web.fetch")).toBeNull();
-  });
+  await loginHeading();
+  expect(screen.queryByText("web.fetch")).toBeNull();
 });
 
 test("a late 401 for an older token does not wipe a newer token", async () => {
@@ -268,10 +413,10 @@ test("a late 401 for an older token does not wipe a newer token", async () => {
     emitAuthEvent({ type: "auth-required", invalid: true, sentToken: "ragf_old" });
   });
   expect(getToken()).toBe(token);
-  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(screen.queryByRole("heading", { name: en["login.title"] })).toBeNull();
   act(() => {
     emitAuthEvent({ type: "auth-required", invalid: true, sentToken: token });
   });
+  await loginHeading();
   expect(getToken()).toBeNull();
-  expect(await screen.findByRole("dialog")).toBeInTheDocument();
 });
