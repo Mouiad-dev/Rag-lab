@@ -260,6 +260,8 @@ class RunError(IntakeError):
         "selfrag_tokens_missing",
         "selfrag_logprobs_unavailable",
         "selfrag_output_invalid",
+        "monthly_cap_reached",
+        "cost_unbounded",
     )
 
     def __init__(self, code: str) -> None:

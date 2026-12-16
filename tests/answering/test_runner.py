@@ -93,7 +93,8 @@ def test_runner_answers_r02_with_explicit_threshold(built):
         runner.run(env.scope, RunRequest(question="How often?", index_version_id=version.id, min_score=0.0))
     )
     assert response.status == "answered" and response.usage.model_calls == 2
-    assert runner.test_uow.opened == 2 and runner.test_uow.open_now == 0
+    # read plan, retrieval read, usage write
+    assert runner.test_uow.opened == 3 and runner.test_uow.open_now == 0
 
 
 def test_unknown_embedding_threshold_abstains_before_calls(built):
@@ -404,7 +405,7 @@ def test_run_read_uow_closes_before_first_model_call():
     chat.complete, embed.embed = complete, embedding
     runner = LocalRunner(uow, None, model_factory=_factory(chat, embed), base=RuntimeSettings())
     _run(runner.run(make_scope(), RunRequest(question="Q", technique_id="R01")))
-    assert uow.opened == 1 and uow.open_now == 0
+    assert uow.opened == 2 and uow.open_now == 0  # read plan + usage write
 
 
 def test_r02_uses_newly_activated_prompt_and_hash(built):
@@ -517,7 +518,7 @@ def test_r02_model_calls_never_see_an_open_uow(built):
     # One read UoW before the first model call; retrieval search opens its own read UoW after the embed call.
     assert events[0] == ("embed", 1)
     assert ("chat", 2) in events
-    assert runner.test_uow.opened == 2 and runner.test_uow.committed == 0
+    assert runner.test_uow.opened == 3 and runner.test_uow.committed == 1  # last one saves usage
 
 
 def test_file_keys_reach_the_run_snapshot(monkeypatch):
@@ -740,3 +741,163 @@ def test_run_rejects_an_already_released_slot(built):
         _run(runner.run(env.scope, _r01(), slot=slot))
     assert runner._active == 1
     held.release()
+
+
+# ---- P11.4-05: estimate, monthly cap and usage rows ----
+
+
+def _paid(chat, *, out_rate=Decimal(2)):
+    chat.profile = chat.profile.model_copy(
+        update={
+            "capabilities": chat.profile.capabilities.model_copy(update={"local": False}),
+            "cost_per_mtok_in": Decimal(1),
+            "cost_per_mtok_out": out_rate,
+        }
+    )
+    return chat
+
+
+class _Cap:
+    def __init__(self, cap):
+        self.cap = cap
+
+    async def monthly_cap(self, scope):
+        return self.cap
+
+
+def _saved(runner, scope, run_id):
+    return _run(runner.test_uow.run_usage.get(scope, run_id))
+
+
+def test_sync_r02_run_saves_header_and_rows(built):
+    env, version = built
+    chat, embed = ScriptedChatModel(cite_where(FACT_EN, FACT_EN)), LexicalTestEmbedder()
+    runner = _runner(env.index, env.anchors, model_factory=_factory(chat, embed))
+    response = _run(
+        runner.run(env.scope, RunRequest(question="How often?", index_version_id=version.id, min_score=0.0))
+    )
+    saved = _saved(runner, env.scope, response.run_id)
+    assert (saved.status, saved.technique_id, saved.question_preview) == ("answered", "R02", "How often?")
+    rows = {row.step: row for row in saved.steps}
+    assert set(rows) == {"understanding", "retrieving", "picking", "generating", "checking_citations"}
+    assert all(row.cost_usd == 0 for row in rows.values())
+    assert rows["generating"].local is True and rows["understanding"].local is True
+    assert runner.test_uow.open_now == 0
+
+
+def test_sync_r01_run_saves_no_understanding_row(built):
+    env, _version = built
+    runner = _slot_runner(env)
+    response = _run(runner.run(env.scope, _r01()))
+    saved = _saved(runner, env.scope, response.run_id)
+    assert saved.status == "ungrounded"
+    steps = {row.step for row in saved.steps}
+    assert "understanding" not in steps and "generating" in steps
+
+
+def test_provider_failure_saves_failed_and_reraises(built):
+    env, _version = built
+
+    class Boom(ScriptedChatModel):
+        async def complete(self, request):
+            raise RuntimeError("boom")
+
+    runner = _slot_runner(env, Boom(lambda _request: ("", "stop")))
+    with pytest.raises(RuntimeError, match="boom"):  # the provider error passes through unchanged
+        _run(runner.run(env.scope, _r01(), run_id="failed-1"))
+    assert _saved(runner, env.scope, "failed-1").status == "failed"
+    assert runner._active == 0
+
+
+def test_cancelled_stage_records_land_in_other_row(built):
+    env, _version = built
+    chat = ScriptedChatModel(lambda _request: ("answer", "stop"))
+
+    class CancelAfterRecord:
+        def __init__(self, recording):
+            self._recording, self.profile = recording, recording.profile
+
+        async def complete(self, request):
+            await self._recording.complete(request)  # usage is now in the ledger
+            raise asyncio.CancelledError
+
+    def factory(ledger, _budget, _retry, _tokens):
+        return CancelAfterRecord(RecordingChatModel(chat, ledger)), RecordingEmbeddingModel(
+            LexicalTestEmbedder(), ledger
+        )
+
+    runner = _runner(env.index, env.anchors, model_factory=factory)
+
+    async def go():
+        try:
+            await runner.run(env.scope, _r01(), run_id="cancel-1")
+        except asyncio.CancelledError:
+            return True
+        return False
+
+    assert _run(go()) is True
+    saved = _saved(runner, env.scope, "cancel-1")
+    steps = {row.step: row for row in saved.steps}
+    # A stage cancelled with CancelledError writes no summary; its records are unclaimed -> "other".
+    assert saved.status == "cancelled" and "other" in steps and "generating" not in steps
+    assert steps["other"].model_profile_id == chat.profile.id
+
+
+def test_failed_usage_save_adds_warning_and_keeps_answer(built, caplog):
+    from rag_foundry_domain.run_usage_testing import InMemoryRunUsageRepository
+
+    class Broken(InMemoryRunUsageRepository):
+        async def record(self, scope, new, now):
+            raise RuntimeError("db down")
+
+    env, _version = built
+    good = _run(_slot_runner(env).run(env.scope, _r01()))
+    runner = _slot_runner(env)
+    runner.test_uow.run_usage = Broken()
+    response = _run(runner.run(env.scope, RunRequest(question="secret question", technique_id="R01")))
+    assert response.warnings == (*good.warnings, "usage_not_recorded")
+    assert response.answer == good.answer and response.status == good.status
+    assert "secret question" not in caplog.text and "usage_not_recorded" in caplog.text
+
+
+def test_estimate_local_profiles_is_zero_and_not_blocked(built):
+    env, version = built
+    runner = _slot_runner(env, cap_source=_Cap(Decimal("0.01")))
+    for request in (_r01(), RunRequest(question="Q", index_version_id=version.id)):
+        result = _run(runner.estimate(env.scope, request))
+        assert result.estimate.total_max_usd == 0 and result.estimate.paid_steps == 0
+        assert result.blocked_by_cap is False
+    assert runner.test_uow.committed == 0
+
+
+def test_paid_profile_over_cap_is_refused_before_any_model_call(built):
+    env, _version = built
+    chat = _paid(ScriptedChatModel(lambda _request: ("answer", "stop")))
+    runner = _slot_runner(env, chat, cap_source=_Cap(Decimal("0.000001")))
+    estimate = _run(runner.estimate(env.scope, _r01()))
+    assert estimate.blocked_by_cap is True and estimate.monthly_cap_usd == Decimal("0.000001")
+    with pytest.raises(RunError, match="monthly_cap_reached"):
+        _run(runner.precheck(env.scope, _r01()))
+    with pytest.raises(RunError, match="monthly_cap_reached"):
+        _run(runner.run(env.scope, _r01()))
+    assert not chat.requests and runner._active == 0
+
+
+def test_paid_profile_without_cap_keeps_non_local_rejection(built):
+    env, _version = built
+    chat = _paid(ScriptedChatModel(lambda _request: ("answer", "stop")))
+    runner = _slot_runner(env, chat)  # NoMonthlyCap
+    with pytest.raises(RunError, match="non_local_model"):
+        _run(runner.run(env.scope, _r01()))
+    assert not chat.requests
+
+
+def test_paid_profile_without_output_rate_under_cap_is_unbounded(built):
+    env, _version = built
+    chat = _paid(ScriptedChatModel(lambda _request: ("answer", "stop")), out_rate=None)
+    runner = _slot_runner(env, chat, cap_source=_Cap(Decimal(100)))
+    with pytest.raises(RunError, match="cost_unbounded"):
+        _run(runner.precheck(env.scope, _r01()))
+    with pytest.raises(RunError, match="cost_unbounded"):
+        _run(runner.run(env.scope, _r01()))
+    assert not chat.requests

@@ -128,6 +128,12 @@ async def _run_error(_: Request, exc: Exception) -> JSONResponse:
         return error_response(503, exc.code, "run timed out")
     if exc.code == "stream_incomplete":  # provider fault, not a client error; in streams it is a run_failed code
         return error_response(502, exc.code, "provider stream incomplete")
+    if exc.code == "monthly_cap_reached":
+        return error_response(409, exc.code, "This month's spending limit is reached, so paid steps are stopped.")
+    if exc.code == "cost_unbounded":
+        return error_response(
+            409, exc.code, "The most this question could cost is not known, so paid steps are stopped."
+        )
     return error_response(422, exc.code, exc.code.replace("_", " "))
 
 
