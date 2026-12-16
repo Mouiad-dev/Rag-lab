@@ -18,6 +18,7 @@ import { UiPrefsProvider } from "./prefs/UiPrefs.tsx";
 import AskPage from "./ask/AskPage.tsx";
 import AssistantPage from "./assistant/AssistantPage.tsx";
 import CataloguePage from "./catalogue/CataloguePage.tsx";
+import CostPage from "./cost/CostPage.tsx";
 import ChunkingPage from "./chunking/ChunkingPage.tsx";
 import HowItWorksPage from "./flow/HowItWorksPage.tsx";
 import CalmStub from "./components/CalmStub.tsx";
@@ -147,11 +148,22 @@ export function createAppRouter({
     component: () => <AskPage client={client} />,
   });
   const filesRoute = stub("/files", "files", "/documents");
-  const costRoute = stub("/cost", "cost");
   const historyRoute = stub("/history", "history");
   const accuracyRoute = stub("/accuracy", "accuracy", "/experiments");
   const controlsRoute = stub("/controls", "controls", "/settings");
   const inboxRoute = stub("/inbox", "inbox", "/tasks");
+  const costRoute = createRoute({
+    getParentRoute: () => appRoute,
+    path: "/cost",
+    validateSearch: (search: Record<string, unknown>): { run?: string } => {
+      const run = parseId(search.run);
+      return run === undefined ? {} : { run };
+    },
+    component: function CostRoute() {
+      const search = costRoute.useSearch();
+      return <CostPage key={search.run ?? ""} client={client} runId={search.run} />;
+    },
+  });
   const usersRoute = createRoute({
     getParentRoute: () => appRoute,
     path: "/users",

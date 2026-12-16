@@ -121,7 +121,6 @@ test("Ask is active on /", async () => {
 
 test.each([
   ["/files", "nav.files"],
-  ["/cost", "nav.cost"],
   ["/history", "nav.history"],
   ["/accuracy", "nav.accuracy"],
   ["/controls", "nav.controls"],

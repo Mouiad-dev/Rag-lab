@@ -88,8 +88,10 @@ export function useUsageRuns(
   client: ApiClient,
   projectId: string,
   params: { who: Who; limit?: number },
+  options: { enabled?: boolean } = {},
 ) {
   return useInfiniteQuery({
+    enabled: options.enabled ?? true,
     queryKey: ["usage-runs", projectId, params.who, params.limit ?? null],
     initialPageParam: null as { before: string; beforeId: string } | null,
     queryFn: ({ pageParam }) =>
