@@ -15,6 +15,7 @@ from rag_foundry_chunking import register_builtin_plugins
 from rag_foundry_core.settings import Settings
 from rag_foundry_domain import LOCAL_DEV_SCOPE, Scope
 from rag_foundry_domain.errors import RunError
+from rag_foundry_domain.run_usage import MonthlyCapSource, NoMonthlyCap
 from rag_foundry_domain.runtime_settings import RunSettings, RuntimeSettings
 from rag_foundry_domain.settings_store import RuntimeSettingsService
 from rag_foundry_domain.uow import UnitOfWorkFactory
@@ -146,6 +147,7 @@ class AppContainer:
     run_settings: Callable[[Scope], Awaitable[RunSettings]] | None = None
     run_hub: RunHub | None = None
     page_sets: PageSetService | None = None
+    cap_source: MonthlyCapSource = field(default_factory=NoMonthlyCap)
 
 
 @asynccontextmanager
@@ -186,12 +188,14 @@ async def open_container(
         store = LocalObjectStore(settings.object_store_root)
         intake = IntakeService(store, factory, max_bytes=settings.max_upload_bytes)
         anchors = AnchorService(store, factory, provider_namespace=settings.provider_namespace)
+        cap_source = NoMonthlyCap()
         runs = LocalRunner(
             factory,
             anchors,
             model_factory=ollama_model_factory(settings.ollama_base_url),
             base=base,
             file_keys=file_keys,
+            cap_source=cap_source,
         )
         scout = SqlScoutStore(database)
         model_factory = ollama_model_factory(settings.ollama_base_url)
@@ -239,6 +243,7 @@ async def open_container(
             reranker_factory=reranker_factory,
             run_settings=run_settings,
             page_sets=PageSetService(store, factory),
+            cap_source=cap_source,
             run_hub=RunHub(factory, runs),  # one hub per app; single process only (ADR-0029 D1)
         )
     finally:

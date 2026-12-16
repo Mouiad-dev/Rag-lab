@@ -39,6 +39,7 @@ from rag_foundry_api.saved_pipelines import register_saved_pipeline_routes
 from rag_foundry_api.scout import register_scout_routes
 from rag_foundry_api.settings_view import register_settings_view_routes
 from rag_foundry_api.tokens import TokenAuthenticator
+from rag_foundry_api.usage import register_usage_routes
 from rag_foundry_api.views import register_view_routes
 
 _log = logging.getLogger(__name__)
@@ -100,6 +101,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     register_pipeline_routes(app)
     register_saved_pipeline_routes(app)
     register_experiment_routes(app)
+    register_usage_routes(app)
     register_approval_routes(app)
     register_retrieval_routes(app)
     register_catalogue_routes(app)

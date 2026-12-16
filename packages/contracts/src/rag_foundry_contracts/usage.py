@@ -1,5 +1,6 @@
 """Versioned run cost estimate and monthly usage contract (ADR-0036 D2)."""
 
+from datetime import date, datetime
 from typing import Literal
 
 from pydantic import Field, field_validator
@@ -34,3 +35,71 @@ class RunEstimateView(_Model):
         if value != USAGE_CONTRACT_VERSION:
             raise ValueError("unsupported usage contract version")
         return value
+
+
+class DailyUsageView(_Model):
+    day: date
+    cost_usd: UsdString
+    questions: int = Field(ge=0)
+    unknown_cost: int = Field(ge=0)
+
+
+class UsageTodayView(_Model):
+    cost_usd: UsdString
+    questions: int = Field(ge=0)
+    unknown_cost: int = Field(ge=0)
+
+
+class UsageMonthView(_Model):
+    cost_usd: UsdString
+    questions: int = Field(ge=0)
+    monthly_cap_usd: UsdString | None
+    cap_spent_usd: UsdString
+    cap_percent: int | None = Field(default=None, ge=0)
+
+
+class UsageSummaryView(_Model):
+    contract_version: Literal["1.0"] = USAGE_CONTRACT_VERSION
+    days: Literal[7, 30]
+    who: Literal["mine", "all"]
+    today: UsageTodayView
+    month: UsageMonthView
+    per_question_usd: UsdString | None
+    estimate_vs_real_percent: int | None = Field(default=None, ge=0)
+    daily: list[DailyUsageView]
+
+
+class UsageRunItem(_Model):
+    run_id: str = Field(min_length=1, max_length=64)
+    created_at: datetime
+    actor: str = Field(min_length=1, max_length=128)
+    question: str = Field(max_length=160)
+    status: Literal["answered", "abstained", "ungrounded", "failed", "cancelled"]
+    technique_id: str = Field(pattern=r"^[A-Z][0-9]{2}$")
+    estimated_max_usd: UsdString | None
+    cost_usd: UsdString | None
+    model_profile_id: str | None
+    local: bool | None
+
+
+class UsageRunList(_Model):
+    items: list[UsageRunItem]
+    next_before: datetime | None
+    next_before_id: str | None
+
+
+class UsageStepView(_Model):
+    step: Literal["understanding", "retrieving", "picking", "generating", "checking_citations", "other"]
+    provider: str | None
+    model_profile_id: str | None
+    local: bool | None
+    input_tokens: int = Field(ge=0)
+    output_tokens: int = Field(ge=0)
+    cached_tokens: int = Field(ge=0)
+    cost_usd: UsdString | None
+    estimated_max_usd: UsdString | None
+
+
+class UsageRunDetail(UsageRunItem):
+    steps: list[UsageStepView]
+    saved_percent: int | None = None  # negative when the real cost exceeded the estimate

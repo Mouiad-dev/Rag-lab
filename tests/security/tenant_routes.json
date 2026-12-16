@@ -383,6 +383,33 @@
     },
     {
       "method": "GET",
+      "path": "/api/v1/projects/{project_id}/usage/summary",
+      "check": "generic_get",
+      "evidence": [
+        "tests/api/test_usage_routes.py::test_out_of_scope_project_is_404"
+      ],
+      "gap": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/projects/{project_id}/usage/runs",
+      "check": "generic_get",
+      "evidence": [
+        "tests/api/test_usage_routes.py::test_out_of_scope_project_is_404"
+      ],
+      "gap": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/projects/{project_id}/usage/runs/{run_id}",
+      "check": "generic_get",
+      "evidence": [
+        "tests/api/test_usage_routes.py::test_out_of_scope_project_is_404"
+      ],
+      "gap": null
+    },
+    {
+      "method": "GET",
       "path": "/api/v1/projects/{project_id}/scout/proposals",
       "check": "generic_get",
       "evidence": [],
