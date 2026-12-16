@@ -110,6 +110,9 @@ async def create_token(
     except ValueError:
         raise api_error(422, "validation_error", "request validation failed") from None
     async with factory() as unit:
+        clash = await unit.users.find_by_username(body.actor_id)
+        if clash is not None and clash.tenant_id == auth.tenant_id:
+            raise api_error(409, "actor_taken", "actor id is used by a user")
         await unit.tokens.create(row)
         await unit.auth_audit.append(
             AuthAuditEntry(

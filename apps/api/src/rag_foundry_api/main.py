@@ -14,6 +14,7 @@ from rag_foundry_core.settings import Settings, load_settings
 from rag_foundry_domain.runtime_settings import RuntimeSettings, load_runtime_settings_file
 
 from rag_foundry_api.admin_tokens import register_admin_token_routes
+from rag_foundry_api.admin_users import register_admin_user_routes
 from rag_foundry_api.anchors import register_anchor_routes
 from rag_foundry_api.approvals import register_approval_routes
 from rag_foundry_api.auth import Authenticator
@@ -105,6 +106,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     register_me_routes(app)
     register_login_routes(app)
     register_admin_token_routes(app)
+    register_admin_user_routes(app)
 
     @app.get("/health")
     def health() -> dict[str, str]:

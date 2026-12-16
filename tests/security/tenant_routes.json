@@ -30,6 +30,60 @@
     },
     {
       "method": "GET",
+      "path": "/api/v1/admin/users",
+      "check": "own_test",
+      "evidence": [
+        "tests/security/test_admin_users.py::test_admin_sees_and_edits_only_users_in_own_projects"
+      ],
+      "gap": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/users",
+      "check": "own_test",
+      "evidence": [
+        "tests/security/test_admin_users.py::test_admin_cannot_grant_foreign_project_on_create_or_patch"
+      ],
+      "gap": null
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/v1/admin/users/{user_id}",
+      "check": "own_test",
+      "evidence": [
+        "tests/security/test_admin_users.py::test_admin_sees_and_edits_only_users_in_own_projects"
+      ],
+      "gap": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/users/{user_id}/reset-password",
+      "check": "own_test",
+      "evidence": [
+        "tests/security/test_admin_users.py::test_admin_sees_and_edits_only_users_in_own_projects"
+      ],
+      "gap": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/users/{user_id}/disable",
+      "check": "own_test",
+      "evidence": [
+        "tests/security/test_admin_users.py::test_admin_sees_and_edits_only_users_in_own_projects"
+      ],
+      "gap": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/users/{user_id}/enable",
+      "check": "own_test",
+      "evidence": [
+        "tests/security/test_admin_users.py::test_admin_sees_and_edits_only_users_in_own_projects"
+      ],
+      "gap": null
+    },
+    {
+      "method": "GET",
       "path": "/api/v1/auth/me",
       "check": "own_test",
       "evidence": [
