@@ -7535,6 +7535,55 @@
         "summary": "List Index Versions"
       }
     },
+    "/api/v1/projects/{project_id}/index-versions/{index_version_id}:rebuild": {
+      "post": {
+        "description": "Enqueue an index.build job with the project's effective chunk pair (ADR-0037 D11). No model call here.",
+        "operationId": "rebuild_index_version_api_v1_projects__project_id__index_versions__index_version_id__rebuild_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "index_version_id",
+            "required": true,
+            "schema": {
+              "title": "Index Version Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobAccepted"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Rebuild Index Version"
+      }
+    },
     "/api/v1/projects/{project_id}/jobs": {
       "get": {
         "operationId": "list_jobs_api_v1_projects__project_id__jobs_get",

@@ -9,6 +9,7 @@ from typing import Annotated
 from fastapi import Depends, Request
 from rag_foundry_answering.runner import LocalRunner
 from rag_foundry_core.settings import Settings
+from rag_foundry_domain.runtime_settings import RuntimeSettings
 from rag_foundry_domain.uow import UnitOfWorkFactory
 from rag_foundry_domain.uow_adapters import per_call_indexes
 from rag_foundry_indexing.playground import RetrievalPlayground
@@ -126,7 +127,12 @@ def get_playground(container: ContainerDep) -> RetrievalPlayground:
     )
 
 
+def get_runtime(request: Request) -> tuple[RuntimeSettings, frozenset[str]]:
+    return request.app.state.runtime_settings
+
+
 SettingsDep = Annotated[Settings, Depends(get_settings)]
+RuntimeDep = Annotated[tuple[RuntimeSettings, frozenset[str]], Depends(get_runtime)]
 IntakeDep = Annotated[IntakeService | None, Depends(get_intake_service)]
 AnchorsDep = Annotated[AnchorService | None, Depends(get_anchor_service)]
 PageSetsDep = Annotated[PageSetService | None, Depends(get_page_sets)]

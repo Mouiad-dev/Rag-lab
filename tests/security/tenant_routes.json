@@ -252,6 +252,15 @@
       "gap": null
     },
     {
+      "method": "POST",
+      "path": "/api/v1/projects/{project_id}/index-versions/{index_version_id}:rebuild",
+      "check": "write_body",
+      "evidence": [
+        "tests/api/test_index_rebuild.py::test_out_of_scope_project_and_tenant_are_404_and_nothing_enqueued"
+      ],
+      "gap": null
+    },
+    {
       "method": "GET",
       "path": "/api/v1/projects/{project_id}/jobs",
       "check": "generic_get",

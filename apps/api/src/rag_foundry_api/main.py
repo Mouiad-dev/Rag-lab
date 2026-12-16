@@ -79,6 +79,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     app = FastAPI(title="RAG Foundry API", version=__version__, lifespan=lifespan)
     app.state.settings = resolved
+    app.state.runtime_settings = runtime
     app.state.jwt_secret = resolved.jwt_secret
     app.state.authenticators = ()
     app.state.auth_limiter = FailedAuthLimiter()

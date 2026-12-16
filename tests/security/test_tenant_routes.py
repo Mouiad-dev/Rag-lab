@@ -162,6 +162,7 @@ def _url(path: str, project: str) -> str:
         run_id=UUID_A,
         proposal_id=UUID_A,
         view_id=UUID_A,
+        index_version_id=UUID_A,
         page_index=0,
     )
 
