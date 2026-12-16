@@ -36,7 +36,48 @@ function toApiError(error: unknown, status: number | undefined): ControlsApiErro
 }
 
 export const controlsKey = (projectId: string) => ["controls", projectId] as const;
-export const controlsEstimateKey = (projectId: string) => ["controls-estimate", projectId] as const;
+export const controlsEstimateKey = (projectId: string, indexVersionId?: string) =>
+  ["controls-estimate", projectId, indexVersionId ?? null] as const;
+
+export async function getNextEstimate(
+  client: ApiClient,
+  projectId: string,
+  indexVersionId?: string,
+) {
+  const { data, error, response } = await client.GET(
+    "/api/v1/projects/{project_id}/controls/estimate",
+    {
+      params: {
+        path: { project_id: projectId },
+        ...(indexVersionId ? { query: { index_version_id: indexVersionId } } : {}),
+      },
+    },
+  );
+  if (error !== undefined || data === undefined) throw toApiError(error, response.status);
+  return data;
+}
+
+export function useNextEstimate(
+  client: ApiClient,
+  projectId: string,
+  indexVersionId?: string,
+  enabled = true,
+) {
+  return useQuery({
+    queryKey: controlsEstimateKey(projectId, indexVersionId),
+    queryFn: () => getNextEstimate(client, projectId, indexVersionId),
+    enabled,
+  });
+}
+
+export async function rebuildIndex(client: ApiClient, projectId: string, indexVersionId: string) {
+  const { data, error, response } = await client.POST(
+    "/api/v1/projects/{project_id}/index-versions/{index_version_id}:rebuild",
+    { params: { path: { project_id: projectId, index_version_id: indexVersionId } } },
+  );
+  if (error !== undefined || data === undefined) throw toApiError(error, response.status);
+  return data;
+}
 
 export async function getControls(client: ApiClient, projectId: string): Promise<ControlsView> {
   const { data, error, response } = await client.GET("/api/v1/projects/{project_id}/controls", {
@@ -149,7 +190,7 @@ export function useSetControl(client: ApiClient, projectId: string) {
     },
     onSettled: () => {
       void queryClient.invalidateQueries({ queryKey: key });
-      void queryClient.invalidateQueries({ queryKey: controlsEstimateKey(projectId) });
+      void queryClient.invalidateQueries({ queryKey: ["controls-estimate", projectId] });
     },
   });
 }

@@ -91,20 +91,32 @@ const json = (body: unknown, status = 200) =>
 interface Mock {
   puts: { id: string; body: Record<string, unknown> }[];
   deletes: { id: string; target: string | null }[];
+  rebuilds: string[];
+  estimateCalls: number;
   render: () => void;
 }
 
 function setup(
   opts: {
     putError?: { status: number; code: string };
+    rebuildError?: number;
     getError?: number;
     admin?: boolean;
+    projectPiece?: boolean;
     userOverride?: boolean;
     projectChoice?: boolean;
     lockedSwitch?: boolean;
+    estimateValues?: (string | null)[];
+    blockedReason?: string | null;
+    reindexNeeded?: boolean;
+    noReadyIndex?: boolean;
   } = {},
 ): Mock {
   const items = makeItems();
+  if (opts.projectPiece) {
+    const item = items.find((entry) => entry.id === "piece_size")!;
+    item.project_value = "400";
+  }
   if (opts.projectChoice) {
     const item = items.find((entry) => entry.id === "sources_to_read")!;
     item.value = "8";
@@ -121,9 +133,35 @@ function setup(
   }
   const puts: Mock["puts"] = [];
   const deletes: Mock["deletes"] = [];
+  const rebuilds: string[] = [];
+  let estimateCalls = 0;
   const fetch = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
     const req = input instanceof Request ? input : new Request(input, init);
     const url = req.url;
+    if (req.method === "GET" && url.includes("/controls/estimate")) {
+      const index = estimateCalls++;
+      const values = opts.estimateValues ?? ["0"];
+      return json({
+        contract_version: "1.0",
+        data_location: "this_computer",
+        estimate: {
+          blocked_by_cap: opts.blockedReason !== undefined && opts.blockedReason !== null,
+          blocked_reason: opts.blockedReason ?? null,
+          total_max_usd: values[Math.min(index, values.length - 1)] ?? null,
+        },
+      });
+    }
+    if (req.method === "GET" && url.includes("/index-versions")) {
+      return json(
+        opts.noReadyIndex ? [] : [{ id: "idx-1", state: "ready", contract_version: "1.0" }],
+      );
+    }
+    if (req.method === "POST" && url.includes(":rebuild")) {
+      rebuilds.push(url.split("/").at(-1)?.split(":")[0] ?? "");
+      if (opts.rebuildError)
+        return json({ error: { code: "boom", message: "x" } }, opts.rebuildError);
+      return json({});
+    }
     if (req.method === "GET" && url === BASE) {
       if (opts.getError) return json({ error: { code: "boom", message: "x" } }, opts.getError);
       return json({ can_admin: opts.admin ?? false, contract_version: "1.0", items });
@@ -156,7 +194,7 @@ function setup(
         can_admin: opts.admin ?? false,
         contract_version: "1.0",
         items,
-        reindex_needed: false,
+        reindex_needed: opts.reindexNeeded ?? false,
       });
     }
     if (req.method === "DELETE" && url.startsWith(`${BASE}/`)) {
@@ -179,6 +217,10 @@ function setup(
   return {
     puts,
     deletes,
+    rebuilds,
+    get estimateCalls() {
+      return estimateCalls;
+    },
     render: () =>
       render(
         <QueryClientProvider client={queryClient}>
@@ -209,7 +251,7 @@ test("renders 6 groups and 17 controls in English", async () => {
 
 test("renders in Arabic with rtl direction", async () => {
   await i18n.changeLanguage("ar");
-  setup().render();
+  setup({ admin: true }).render();
   expect(
     await screen.findByRole("heading", { level: 1, name: ar["controls.title"] }),
   ).toBeVisible();
@@ -219,6 +261,14 @@ test("renders in Arabic with rtl direction", async () => {
     /\p{Script=Arabic}/u,
   );
   expect(screen.getByText(ar["controls.item.paid_models.label"])).toBeVisible();
+  expect(
+    await screen.findByText(ar["controls.nextQuestion"].replace("{{cost}}", ar["ask.flow.free"])),
+  ).toBeVisible();
+  const radios = screen.getByRole("radiogroup", { name: ar["controls.change_for"] });
+  fireEvent.click(within(radios).getByRole("radio", { name: ar["controls.everyone"] }));
+  const group = screen.getByRole("group", { name: ar["controls.item.piece_size.label"] });
+  fireEvent.click(within(group).getByRole("button", { name: /\u0643\u0628\u064a\u0631/ }));
+  expect(await screen.findByRole("dialog")).toHaveTextContent(ar["controls.reindex.title"]);
 });
 
 test("a member never sees admin target or lock controls", async () => {
@@ -379,6 +429,158 @@ test("a choice pill sends its value", async () => {
   await waitFor(() => expect(mock.puts).toHaveLength(1));
   expect(mock.puts[0]).toEqual({ id: "sources_to_read", body: { target: "me", value: "8" } });
   expect(within(group).getByRole("button", { name: "8" })).toHaveAttribute("aria-pressed", "true");
+});
+
+test("shows a free estimate and local data location", async () => {
+  setup().render();
+  expect(
+    await screen.findByText(en["controls.nextQuestion"].replace("{{cost}}", en["ask.flow.free"])),
+  ).toBeVisible();
+  expect(screen.getByText(en["controls.dataStaysLocal"])).toBeVisible();
+});
+
+test("updates the estimate after a saved control change", async () => {
+  const mock = setup({ estimateValues: ["0", "2.50"] });
+  mock.render();
+  const toggle = await screen.findByRole("switch", { name: en["controls.item.paid_models.label"] });
+  await screen.findByText(en["controls.dataStaysLocal"]);
+  fireEvent.click(toggle);
+  await waitFor(() => expect(mock.puts).toHaveLength(1));
+  expect(
+    await screen.findByText(
+      en["controls.nextQuestion"].replace(
+        "{{cost}}",
+        en["ask.cost.upTo"].replace("{{usd}}", "$2.5"),
+      ),
+    ),
+  ).toBeVisible();
+  expect(mock.estimateCalls).toBeGreaterThan(1);
+});
+
+test("shows unknown when the estimate has no cost", async () => {
+  setup({ estimateValues: [null] }).render();
+  expect(
+    await screen.findByText(
+      en["controls.nextQuestion"].replace("{{cost}}", en["ask.flow.unknown"]),
+    ),
+  ).toBeVisible();
+});
+
+test("shows estimate block reasons under the pill", async () => {
+  setup({ blockedReason: "monthly_cap_reached" }).render();
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    en["controls.blocked.monthly_cap_reached"],
+  );
+});
+
+test("shows the paid calls blocked reason using its controls message", async () => {
+  setup({ blockedReason: "paid_calls_off" }).render();
+  expect(await screen.findByRole("alert")).toHaveTextContent(en["controls.blocked.paid_calls_off"]);
+});
+
+test("piece setting changes are confirmed and reindex the ready version", async () => {
+  const mock = setup({ admin: true, reindexNeeded: true });
+  mock.render();
+  fireEvent.click(
+    within(await screen.findByRole("radiogroup", { name: en["controls.change_for"] })).getByRole(
+      "radio",
+      { name: en["controls.everyone"] },
+    ),
+  );
+  const group = await screen.findByRole("group", { name: en["controls.item.piece_size.label"] });
+  const control = within(group).getByRole("button", { name: /Big/ });
+  control.focus();
+  fireEvent.click(control);
+  expect(await screen.findByRole("dialog")).toBeVisible();
+  expect(mock.puts).toHaveLength(0);
+  fireEvent.keyDown(document, { key: "Escape" });
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(control).toHaveFocus();
+  expect(mock.puts).toHaveLength(0);
+
+  fireEvent.click(control);
+  fireEvent.click(await screen.findByRole("button", { name: en["controls.reindex.confirm"] }));
+  await waitFor(() => expect(mock.puts).toHaveLength(1));
+  await waitFor(() => expect(mock.rebuilds).toEqual(["idx-1"]));
+  expect(mock.puts[0]?.id).toBe("piece_size");
+  expect(await screen.findByText(en["controls.reindex.started"])).toBeVisible();
+});
+
+test("saves piece settings for the next files when no index is ready", async () => {
+  const mock = setup({ admin: true, noReadyIndex: true, reindexNeeded: true });
+  mock.render();
+  fireEvent.click(
+    within(await screen.findByRole("radiogroup", { name: en["controls.change_for"] })).getByRole(
+      "radio",
+      { name: en["controls.everyone"] },
+    ),
+  );
+  const group = await screen.findByRole("group", { name: en["controls.item.piece_size.label"] });
+  fireEvent.click(within(group).getByRole("button", { name: /Big/ }));
+  fireEvent.click(await screen.findByRole("button", { name: en["controls.reindex.confirm"] }));
+  await waitFor(() => expect(mock.puts).toHaveLength(1));
+  expect(mock.rebuilds).toHaveLength(0);
+  expect(await screen.findByRole("status")).toHaveTextContent(en["controls.reindex.savedForNext"]);
+});
+
+test("Cancel keeps the original piece size and sends no PUT", async () => {
+  const mock = setup({ admin: true, projectPiece: true });
+  mock.render();
+  fireEvent.click(
+    within(await screen.findByRole("radiogroup", { name: en["controls.change_for"] })).getByRole(
+      "radio",
+      { name: en["controls.everyone"] },
+    ),
+  );
+  const group = await screen.findByRole("group", { name: en["controls.item.piece_size.label"] });
+  const original = within(group).getByRole("button", { name: /Normal/ });
+  expect(original).toHaveAttribute("aria-pressed", "true");
+  fireEvent.click(within(group).getByRole("button", { name: /Big/ }));
+  fireEvent.click(await screen.findByRole("button", { name: en["controls.reindex.cancel"] }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(mock.puts).toHaveLength(0);
+  expect(within(group).getByRole("button", { name: /Normal/ })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+});
+
+test("reports a rebuild failure after the control was saved", async () => {
+  const mock = setup({ admin: true, reindexNeeded: true, rebuildError: 500 });
+  mock.render();
+  fireEvent.click(
+    within(await screen.findByRole("radiogroup", { name: en["controls.change_for"] })).getByRole(
+      "radio",
+      { name: en["controls.everyone"] },
+    ),
+  );
+  const group = await screen.findByRole("group", { name: en["controls.item.piece_size.label"] });
+  fireEvent.click(within(group).getByRole("button", { name: /Big/ }));
+  fireEvent.click(await screen.findByRole("button", { name: en["controls.reindex.confirm"] }));
+  await waitFor(() => expect(mock.puts).toHaveLength(1));
+  await waitFor(() => expect(mock.rebuilds).toEqual(["idx-1"]));
+  expect(await screen.findByRole("status")).toHaveTextContent(
+    en["controls.reindex.failedAfterSave"],
+  );
+});
+
+test("overlap validation shows its message and does not rebuild", async () => {
+  const mock = setup({ admin: true, putError: { status: 422, code: "overlap_too_large" } });
+  mock.render();
+  fireEvent.click(
+    within(await screen.findByRole("radiogroup", { name: en["controls.change_for"] })).getByRole(
+      "radio",
+      { name: en["controls.everyone"] },
+    ),
+  );
+  const group = await screen.findByRole("group", { name: en["controls.item.piece_overlap.label"] });
+  fireEvent.click(within(group).getByRole("button", { name: /60/ }));
+  fireEvent.click(await screen.findByRole("button", { name: en["controls.reindex.confirm"] }));
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    en["controls.error.overlap_too_large"],
+  );
+  expect(mock.puts).toHaveLength(1);
+  expect(mock.rebuilds).toHaveLength(0);
 });
 
 test("bad money input is not sent; a good one is", async () => {
