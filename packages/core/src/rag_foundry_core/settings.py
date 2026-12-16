@@ -46,6 +46,8 @@ class Settings(BaseSettings):
     # ADR-0009 D4 and D6.
     object_store_root: Path = Path("var/objects")
     max_upload_bytes: int = Field(100 * 1024 * 1024, ge=1, le=1024**3)
+    # Usage rows older than this many days are removed by `rag-foundry-usage purge` (never by a schedule).
+    usage_retention_days: int = Field(400, ge=30, le=3650)
     provider_namespace: str = "rag-foundry-local"
     runtime_config_path: Path | None = None
     scout_config_path: Path | None = None

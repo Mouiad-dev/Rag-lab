@@ -34,6 +34,7 @@ oidc = ["pyjwt[crypto]==2.15.1"]
 [project.scripts]
 rag-foundry-api = "rag_foundry_api.main:run"
 rag-foundry-auth = "rag_foundry_api.auth_cli:main"
+rag-foundry-usage = "rag_foundry_api.usage_cli:main"
 
 [tool.uv.sources]
 rag-foundry-core = { workspace = true }
