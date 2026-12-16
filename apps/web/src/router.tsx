@@ -18,6 +18,7 @@ import { UiPrefsProvider } from "./prefs/UiPrefs.tsx";
 import AskPage from "./ask/AskPage.tsx";
 import AssistantPage from "./assistant/AssistantPage.tsx";
 import CataloguePage from "./catalogue/CataloguePage.tsx";
+import ControlsPage from "./controls/ControlsPage.tsx";
 import CostPage from "./cost/CostPage.tsx";
 import HistoryPage from "./cost/HistoryPage.tsx";
 import ChunkingPage from "./chunking/ChunkingPage.tsx";
@@ -155,7 +156,11 @@ export function createAppRouter({
     component: () => <HistoryPage client={client} />,
   });
   const accuracyRoute = stub("/accuracy", "accuracy", "/experiments");
-  const controlsRoute = stub("/controls", "controls", "/settings");
+  const controlsRoute = createRoute({
+    getParentRoute: () => appRoute,
+    path: "/controls",
+    component: () => <ControlsPage client={client} />,
+  });
   const inboxRoute = stub("/inbox", "inbox", "/tasks");
   const costRoute = createRoute({
     getParentRoute: () => appRoute,

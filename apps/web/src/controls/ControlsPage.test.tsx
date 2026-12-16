@@ -1,0 +1,292 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { beforeEach, expect, test } from "vitest";
+import { createApiClient } from "../api/client.ts";
+import type { components } from "../api/schema";
+import { PROJECT_ID } from "../config.ts";
+import i18n from "../i18n/index.ts";
+import ar from "../i18n/locales/ar.json";
+import en from "../i18n/locales/en.json";
+import ControlsPage from "./ControlsPage.tsx";
+
+type Item = components["schemas"]["ControlItemView"];
+
+const BASE = `http://localhost/api/v1/projects/${PROJECT_ID}/controls`;
+
+function base(over: Partial<Item> & Pick<Item, "id" | "group" | "kind">): Item {
+  return {
+    applies: "ask",
+    can_change: true,
+    choices: [],
+    default: null,
+    locked: false,
+    max_usd: null,
+    project_only: false,
+    project_value: null,
+    runtime_value: null,
+    source: "default",
+    user_value: null,
+    value: null,
+    ...over,
+  };
+}
+
+const sw = (id: string, group: string, over: Partial<Item> = {}) =>
+  base({ id, group, kind: "switch", value: false, default: false, ...over });
+const ch = (id: string, group: string, choices: string[], over: Partial<Item> = {}) =>
+  base({ id, group, kind: "choice", choices, ...over });
+
+function makeItems(): Item[] {
+  return [
+    sw("paid_models", "money"),
+    base({
+      id: "max_cost_per_question_usd",
+      group: "money",
+      kind: "money",
+      value: "0.5",
+      max_usd: "10",
+    }),
+    base({
+      id: "max_cost_per_month_usd",
+      group: "money",
+      kind: "money",
+      value: "20",
+      max_usd: "1000",
+      project_only: true,
+      can_change: false,
+    }),
+    sw("send_file_text_online", "privacy", { locked: true }),
+    sw("web_fallback", "privacy", { applies: "tests_only" }),
+    sw("keep_file_text_in_logs", "privacy", { project_only: true, can_change: false }),
+    sw("always_cite", "answers", { value: true, applies: "tests_only" }),
+    sw("allow_dont_know", "answers", { value: true, applies: "tests_only" }),
+    ch("creativity", "answers", ["exact", "a_little", "more"], { runtime_value: "0.3" }),
+    ch("sources_to_read", "answers", ["3", "5", "8"], { value: "5" }),
+    ch("search_by", "search", ["meaning", "words", "both"], {
+      value: "meaning",
+      applies: "tests_only",
+    }),
+    sw("check_again", "search", { applies: "tests_only" }),
+    ch("look_again", "search", ["0", "1", "2"], { value: "0", applies: "tests_only" }),
+    ch("max_wait", "speed", ["30", "60", "120"], { value: "60" }),
+    sw("reuse_answers", "speed", { applies: "tests_only" }),
+    ch("piece_size", "files", ["200", "400", "800"], {
+      value: "400",
+      applies: "next_index",
+      project_only: true,
+      can_change: false,
+    }),
+    ch("piece_overlap", "files", ["0", "60", "120"], {
+      value: "0",
+      applies: "next_index",
+      project_only: true,
+      can_change: false,
+    }),
+  ];
+}
+
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+
+interface Mock {
+  puts: { id: string; body: Record<string, unknown> }[];
+  render: () => void;
+}
+
+function setup(
+  opts: { putError?: { status: number; code: string }; getError?: number } = {},
+): Mock {
+  const items = makeItems();
+  const puts: Mock["puts"] = [];
+  const fetch = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+    const req = input instanceof Request ? input : new Request(input, init);
+    const url = req.url;
+    if (req.method === "GET" && url === BASE) {
+      if (opts.getError) return json({ error: { code: "boom", message: "x" } }, opts.getError);
+      return json({ can_admin: false, contract_version: "1.0", items });
+    }
+    if (req.method === "PUT" && url.startsWith(`${BASE}/`)) {
+      const id = url.slice(BASE.length + 1);
+      const body = (await req.json()) as Record<string, unknown>;
+      puts.push({ id, body });
+      if (opts.putError) {
+        return json(
+          { error: { code: opts.putError.code, message: "server text" } },
+          opts.putError.status,
+        );
+      }
+      const item = items.find((i) => i.id === id);
+      if (item) {
+        item.value = body.value as Item["value"];
+        item.user_value = item.value;
+        item.source = "user";
+      }
+      return json({ can_admin: false, contract_version: "1.0", items, reindex_needed: false });
+    }
+    return json({ error: { code: "not_found", message: "x" } }, 404);
+  };
+  const client = createApiClient({ baseUrl: "http://localhost", fetch });
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+  });
+  return {
+    puts,
+    render: () =>
+      render(
+        <QueryClientProvider client={queryClient}>
+          <ControlsPage client={client} />
+        </QueryClientProvider>,
+      ),
+  };
+}
+
+beforeEach(async () => {
+  window.localStorage.clear();
+  await i18n.changeLanguage("en");
+  window.localStorage.clear();
+});
+
+test("renders 6 groups and 17 controls in English", async () => {
+  setup().render();
+  expect(
+    await screen.findByRole("heading", { level: 1, name: en["controls.title"] }),
+  ).toBeVisible();
+  expect(await screen.findAllByRole("heading", { level: 2 })).toHaveLength(6);
+  expect(screen.getAllByRole("switch")).toHaveLength(8);
+  expect(screen.getAllByRole("group").filter((g) => g.tagName === "DIV")).toHaveLength(6 + 7);
+  expect(screen.getAllByRole("textbox")).toHaveLength(2);
+  expect(screen.getByText(en["controls.item.web_fallback.label"])).toBeVisible();
+  expect(screen.getByText(en["controls.footer"])).toBeVisible();
+});
+
+test("renders in Arabic with rtl direction", async () => {
+  await i18n.changeLanguage("ar");
+  setup().render();
+  expect(
+    await screen.findByRole("heading", { level: 1, name: ar["controls.title"] }),
+  ).toBeVisible();
+  expect(document.documentElement.dir).toBe("rtl");
+  expect(await screen.findAllByRole("heading", { level: 2 })).toHaveLength(6);
+  expect(screen.getAllByRole("heading", { level: 2 })[0]?.textContent).toMatch(
+    /\p{Script=Arabic}/u,
+  );
+  expect(screen.getByText(ar["controls.item.paid_models.label"])).toBeVisible();
+});
+
+test("clicking a switch sends PUT for me and shows it on", async () => {
+  const mock = setup();
+  mock.render();
+  const sw0 = await screen.findByRole("switch", { name: en["controls.item.paid_models.label"] });
+  expect(sw0).toHaveAttribute("aria-checked", "false");
+  fireEvent.click(sw0);
+  await waitFor(() => expect(sw0).toHaveAttribute("aria-checked", "true"));
+  await waitFor(() => expect(mock.puts).toHaveLength(1));
+  expect(mock.puts[0]).toEqual({ id: "paid_models", body: { target: "me", value: true } });
+  await waitFor(() =>
+    expect(
+      screen.getByRole("switch", { name: en["controls.item.paid_models.label"] }),
+    ).toHaveAttribute("aria-checked", "true"),
+  );
+});
+
+test("a 403 control_locked rolls back and shows the message", async () => {
+  setup({ putError: { status: 403, code: "control_locked" } }).render();
+  const sw0 = await screen.findByRole("switch", { name: en["controls.item.web_fallback.label"] });
+  fireEvent.click(sw0);
+  expect(await screen.findByRole("alert")).toHaveTextContent(en["controls.error.control_locked"]);
+  await waitFor(() =>
+    expect(
+      screen.getByRole("switch", { name: en["controls.item.web_fallback.label"] }),
+    ).toHaveAttribute("aria-checked", "false"),
+  );
+});
+
+test("a locked row is disabled and says why", async () => {
+  setup().render();
+  const locked = await screen.findByRole("switch", {
+    name: en["controls.item.send_file_text_online.label"],
+  });
+  expect(locked).toBeDisabled();
+  expect(screen.getAllByText(en["controls.hint.locked"])).toHaveLength(1);
+});
+
+test("project-only controls are read-only for a member", async () => {
+  setup().render();
+  const logs = await screen.findByRole("switch", {
+    name: en["controls.item.keep_file_text_in_logs.label"],
+  });
+  expect(logs).toBeDisabled();
+  expect(screen.getAllByText(en["controls.hint.admin_only"]).length).toBeGreaterThan(0);
+  expect(
+    screen.getByRole("textbox", { name: en["controls.item.max_cost_per_month_usd.label"] }),
+  ).toBeDisabled();
+});
+
+test("tests_only, next_index and unset tuning hints are shown", async () => {
+  setup().render();
+  await screen.findAllByRole("heading", { level: 2 });
+  expect(screen.getAllByText(en["controls.hint.tests_only"]).length).toBeGreaterThan(0);
+  expect(screen.getAllByText(en["controls.hint.next_index"])).toHaveLength(2);
+  expect(screen.getByText("Now: 0.3 (set in For dev)")).toBeVisible();
+  const creative = screen.getByRole("group", { name: en["controls.item.creativity.label"] });
+  within(creative)
+    .getAllByRole("button")
+    .forEach((b) => expect(b).toHaveAttribute("aria-pressed", "false"));
+});
+
+test("a choice pill sends its value", async () => {
+  const mock = setup();
+  mock.render();
+  const group = await screen.findByRole("group", {
+    name: en["controls.item.sources_to_read.label"],
+  });
+  fireEvent.click(within(group).getByRole("button", { name: "8" }));
+  await waitFor(() => expect(mock.puts).toHaveLength(1));
+  expect(mock.puts[0]).toEqual({ id: "sources_to_read", body: { target: "me", value: "8" } });
+  expect(within(group).getByRole("button", { name: "8" })).toHaveAttribute("aria-pressed", "true");
+});
+
+test("bad money input is not sent; a good one is", async () => {
+  const mock = setup();
+  mock.render();
+  const input = await screen.findByRole("textbox", {
+    name: en["controls.item.max_cost_per_question_usd.label"],
+  });
+  fireEvent.change(input, { target: { value: "1e3" } });
+  fireEvent.blur(input);
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    en["controls.error.invalid_control_value"],
+  );
+  fireEvent.change(input, { target: { value: "11" } });
+  fireEvent.keyDown(input, { key: "Enter" });
+  expect(mock.puts).toHaveLength(0);
+  fireEvent.change(input, { target: { value: "0.25" } });
+  fireEvent.keyDown(input, { key: "Enter" });
+  await waitFor(() => expect(mock.puts).toHaveLength(1));
+  expect(mock.puts[0]).toEqual({
+    id: "max_cost_per_question_usd",
+    body: { target: "me", value: "0.25" },
+  });
+});
+
+test("controls are native buttons that can take keyboard focus", async () => {
+  setup().render();
+  const sw0 = await screen.findByRole("switch", { name: en["controls.item.paid_models.label"] });
+  expect(sw0.tagName).toBe("BUTTON");
+  expect(sw0).not.toBeDisabled();
+  expect(sw0).not.toHaveAttribute("tabindex", "-1");
+  sw0.focus();
+  expect(sw0).toHaveFocus();
+  const pill = within(
+    screen.getByRole("group", { name: en["controls.item.max_wait.label"] }),
+  ).getByRole("button", { name: "30 s" });
+  expect(pill).not.toBeDisabled();
+  expect(pill).not.toHaveAttribute("tabindex", "-1");
+  pill.focus();
+  expect(pill).toHaveFocus();
+});
+
+test("shows an error state when the list cannot load", async () => {
+  setup({ getError: 500 }).render();
+  expect(await screen.findByRole("alert")).toBeVisible();
+});

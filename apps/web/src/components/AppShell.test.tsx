@@ -122,7 +122,6 @@ test("Ask is active on /", async () => {
 test.each([
   ["/files", "nav.files"],
   ["/accuracy", "nav.accuracy"],
-  ["/controls", "nav.controls"],
   ["/inbox", "nav.inbox"],
   ["/dev", "nav.dev"],
 ] as const)("%s renders its h1 in English and Arabic (rtl)", async (path, key) => {
