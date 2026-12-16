@@ -105,6 +105,13 @@ function setup(handler: Handler, path = "/tasks") {
   return Object.assign(calls, { history, queryClient });
 }
 
+async function openSignOut() {
+  fireEvent.keyDown(screen.getByRole("button", { name: new RegExp(`^${en["shell.account"]}`) }), {
+    key: "Enter",
+  });
+  return screen.findByRole("menuitem", { name: en["auth.signout"] });
+}
+
 const loginHeading = () => screen.findByRole("heading", { name: en["login.title"] });
 
 const pendingApproval = (extra: Record<string, unknown> = {}) => ({
@@ -234,7 +241,7 @@ test("sign out posts logout with the CSRF header and lands on /login", async () 
   setToken(fakeToken());
   const calls = setup((_req, call) => (call.path === ME ? me("token", ["member"]) : undefined));
   await screen.findByRole("heading", { name: en["tasks.title"] });
-  fireEvent.click(screen.getByRole("button", { name: en["auth.signout"] }));
+  fireEvent.click(await openSignOut());
   await loginHeading();
   const logout = calls.filter((c) => c.path === LOGOUT);
   expect(logout).toHaveLength(1);
@@ -253,10 +260,11 @@ test("sign out is not ignored while a 401 is being handled", async () => {
   });
   const calls = setup((_req, call) => (call.path === ME ? me("token", ["member"]) : undefined));
   await screen.findByRole("heading", { name: en["tasks.title"] });
+  const signOut = await openSignOut();
   act(() => {
     emitAuthEvent({ type: "auth-required", invalid: true, sentToken: stale });
   });
-  fireEvent.click(screen.getByRole("button", { name: en["auth.signout"] }));
+  fireEvent.click(signOut);
   release();
   await gate;
   await loginHeading();
@@ -298,7 +306,7 @@ test("the API token never appears in rendered text", async () => {
   await screen.findByRole("heading", { name: en["tasks.title"] });
   expect(calls.some((c) => c.auth === `Bearer ${token}`)).toBe(true);
   expect(document.body.textContent).not.toContain(token);
-  expect(screen.getByRole("button", { name: en["auth.signout"] })).toBeInTheDocument();
+  expect(await openSignOut()).toBeInTheDocument();
 });
 
 test("a token for another project shows the error and keeps the pages away", async () => {
@@ -398,7 +406,7 @@ test("signing out removes the cached data of the old token", async () => {
     return undefined;
   });
   expect(await screen.findByText("web.fetch")).toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: en["auth.signout"] }));
+  fireEvent.click(await openSignOut());
   await loginHeading();
   expect(screen.queryByText("web.fetch")).toBeNull();
 });

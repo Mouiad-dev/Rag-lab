@@ -80,20 +80,15 @@ function setup(path: string, failing: string[] = []) {
 }
 
 async function stepList() {
-  const heading = await screen.findByRole("heading", { name: en["flow.page.steps"] });
+  const heading = await screen.findByRole(
+    "heading",
+    { name: en["flow.page.steps"] },
+    { timeout: 5000 },
+  );
   const section = heading.closest("section");
   if (!section) throw new Error("no steps section");
   return within(section).getByRole("list");
 }
-
-test("/ lands on /flow with the page heading", async () => {
-  const { history } = setup("/");
-  // The first test pays the lazy route load; under heavy machine load 1 s is not enough.
-  expect(
-    await screen.findByRole("heading", { name: "Pipeline flow" }, { timeout: 5000 }),
-  ).toBeInTheDocument();
-  expect(history.location.pathname).toBe("/flow");
-});
 
 test("the ordered list shows the 12 steps in order", async () => {
   setup("/flow");
@@ -192,7 +187,6 @@ test("Arabic translations and rtl", async () => {
   expect(await screen.findByRole("heading", { name: ar["flow.page.title"] })).toBeInTheDocument();
   expect(screen.getByRole("heading", { name: ar["flow.page.steps"] })).toBeInTheDocument();
   expect(screen.getByRole("region", { name: ar["flow.page.canvas"] })).toBeInTheDocument();
-  expect(screen.getAllByRole("link", { name: ar["nav.overview"] }).length).toBeGreaterThan(0);
 });
 
 test("RTL layout mirrors x positions within the same width", () => {

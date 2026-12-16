@@ -111,7 +111,7 @@ test.each(["//evil.example", "/login", "https://evil.example/x"])(
     await fill();
     submit();
     await waitFor(() => {
-      expect(history.location.pathname).toBe("/flow");
+      expect(history.location.pathname).toBe("/");
     });
   },
 );

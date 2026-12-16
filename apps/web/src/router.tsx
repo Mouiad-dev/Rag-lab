@@ -4,7 +4,6 @@ import {
   createRootRoute,
   createRoute,
   createRouter,
-  redirect,
   type RouterHistory,
 } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
@@ -19,6 +18,8 @@ import { UiPrefsProvider } from "./prefs/UiPrefs.tsx";
 import AssistantPage from "./assistant/AssistantPage.tsx";
 import CataloguePage from "./catalogue/CataloguePage.tsx";
 import ChunkingPage from "./chunking/ChunkingPage.tsx";
+import CalmStub from "./components/CalmStub.tsx";
+import DevHome from "./dev/DevHome.tsx";
 import { LoadingState } from "./components/states.tsx";
 import Shell from "./components/Shell.tsx";
 import DocumentsPage from "./documents/DocumentsPage.tsx";
@@ -131,12 +132,24 @@ export function createAppRouter({
       return <LoginPage session={session} redirect={search.redirect} reason={search.reason} />;
     },
   });
-  const indexRoute = createRoute({
+  const stub = <P extends string>(path: P, key: string, labTo?: string) =>
+    createRoute({
+      getParentRoute: () => appRoute,
+      path,
+      component: () => <CalmStub titleKey={`nav.${key}`} bodyKey="stub.soon" labTo={labTo} />,
+    });
+  const indexRoute = stub("/", "ask", "/assistant");
+  const filesRoute = stub("/files", "files", "/documents");
+  const costRoute = stub("/cost", "cost");
+  const historyRoute = stub("/history", "history");
+  const accuracyRoute = stub("/accuracy", "accuracy", "/experiments");
+  const controlsRoute = stub("/controls", "controls", "/settings");
+  const inboxRoute = stub("/inbox", "inbox", "/tasks");
+  const usersRoute = stub("/users", "users");
+  const devRoute = createRoute({
     getParentRoute: () => appRoute,
-    path: "/",
-    beforeLoad: () => {
-      throw redirect({ to: "/flow" });
-    },
+    path: "/dev",
+    component: () => <DevHome client={client} />,
   });
   const flowRoute = createRoute({
     getParentRoute: () => appRoute,
@@ -278,6 +291,14 @@ export function createAppRouter({
     loginRoute,
     appRoute.addChildren([
       indexRoute,
+      filesRoute,
+      costRoute,
+      historyRoute,
+      accuracyRoute,
+      controlsRoute,
+      inboxRoute,
+      usersRoute,
+      devRoute,
       flowRoute,
       documentsRoute,
       versionRoute,

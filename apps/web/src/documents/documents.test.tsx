@@ -117,16 +117,6 @@ function job(status: string, error_code: string | null = null) {
   };
 }
 
-test("/ redirects to /flow", async () => {
-  const { history } = setup("/", () => json(docsBody));
-  // The flow page (React Flow canvas) is lazy-loaded and slow under CPU load: check the
-  // redirect first, then allow a longer wait for the heading.
-  await waitFor(() => expect(history.location.pathname).toBe("/flow"), { timeout: 10000 });
-  expect(
-    await screen.findByRole("heading", { name: "Pipeline flow" }, { timeout: 10000 }),
-  ).toBeInTheDocument();
-}, 25000); // above vitest's 5 s default so the two waits above can run their full time
-
 test("list renders two stubbed documents", async () => {
   setup("/documents", () => json(docsBody));
   expect(await screen.findByRole("link", { name: "alpha.txt" })).toBeInTheDocument();
@@ -219,16 +209,11 @@ test("API error shows a translated message, not raw text", async () => {
   expect(screen.queryByText(/secret stack trace/)).not.toBeInTheDocument();
 });
 
-test("every nav section is a link, none disabled", async () => {
+test("the Pages nav links are all enabled links", async () => {
   setup("/documents", () => json(docsBody));
-  const nav = await screen.findByRole("navigation", { name: "Sections" });
-  const links = nav.querySelectorAll("a");
-  expect(links).toHaveLength(11);
-  expect(links[1]).toHaveAttribute("aria-current", "page");
+  const nav = await screen.findByRole("navigation", { name: "Pages" });
+  expect(nav.querySelectorAll("a")).toHaveLength(6);
   expect(nav.querySelectorAll('[aria-disabled="true"]')).toHaveLength(0);
-  await waitFor(() => {
-    expect(nav.querySelectorAll("a")).toHaveLength(11);
-  });
 });
 
 test("job polling stops when the job GET fails", async () => {

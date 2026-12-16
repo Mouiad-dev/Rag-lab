@@ -8,18 +8,8 @@ import { session as defaultSession, type Session } from "../api/session.ts";
 import { clearToken, getToken, getTokenKind, subscribe } from "../api/token.ts";
 import { safeRedirect } from "../auth/safeRedirect.ts";
 import { PROJECT_ID } from "../config.ts";
-import { Menu } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
-import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetTitle,
-  SheetTrigger,
-} from "@/components/ui/sheet";
 import { InspectorProvider } from "../inspector/InspectorContext.tsx";
-import AppSidebar from "./AppSidebar.tsx";
 import TopBar from "./TopBar.tsx";
 import { useMe } from "./useMe.ts";
 
@@ -46,10 +36,8 @@ function ShellLayout({
   session?: Session;
   children?: ReactNode;
 }) {
-  const { t, i18n } = useTranslation();
-  const dir = i18n.dir(i18n.resolvedLanguage);
+  const { t } = useTranslation();
   const mainRef = useRef<HTMLElement>(null);
-  const [menuOpen, setMenuOpen] = useState(false);
   const queryClient = useQueryClient();
   const hasToken = useSyncExternalStore(subscribe, () => getToken() !== null);
   const [notice, setNotice] = useState<Notice | null>(null);
@@ -158,7 +146,7 @@ function ShellLayout({
         {t("shell.skip")}
       </a>
       <TopBar
-        client={client}
+        me={meData}
         hasToken={hasToken}
         devMode={meData?.mode === "dev"}
         onSignIn={() => {
@@ -177,50 +165,23 @@ function ShellLayout({
             }
           })();
         }}
-        menu={
-          <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
-            <SheetTrigger asChild>
-              <Button
-                type="button"
-                variant="outline"
-                size="icon"
-                className="md:hidden"
-                aria-label={t("shell.menu")}
-              >
-                <Menu aria-hidden="true" />
-              </Button>
-            </SheetTrigger>
-            <SheetContent
-              side={dir === "rtl" ? "right" : "left"}
-              className="overflow-y-auto motion-reduce:animate-none! motion-reduce:transition-none!"
-            >
-              <SheetTitle className="px-4 pt-4">{t("shell.menu")}</SheetTitle>
-              <SheetDescription className="sr-only">{t("nav.label")}</SheetDescription>
-              <AppSidebar
-                onNavigate={() => {
-                  setMenuOpen(false);
-                }}
-              />
-            </SheetContent>
-          </Sheet>
-        }
       />
-      <div className="grid md:grid-cols-[16rem_minmax(0,1fr)]">
-        <aside className="hidden border-e md:block">
-          <AppSidebar />
-        </aside>
-        <main id="main-content" ref={mainRef} tabIndex={-1} className="min-w-0 p-4 outline-none">
-          <div className="flex flex-col gap-4">
-            {meData?.mode === "dev" && <Alert role="status">{t("auth.dev_banner")}</Alert>}
-            {noticeText !== null && (
-              <Alert variant="destructive">
-                <AlertDescription>{noticeText}</AlertDescription>
-              </Alert>
-            )}
-            {body}
-          </div>
-        </main>
-      </div>
+      <main
+        id="main-content"
+        ref={mainRef}
+        tabIndex={-1}
+        className="mx-auto w-full max-w-[1180px] min-w-0 px-7 pt-2 pb-7 outline-none"
+      >
+        <div className="flex flex-col gap-4">
+          {meData?.mode === "dev" && <Alert role="status">{t("auth.dev_banner")}</Alert>}
+          {noticeText !== null && (
+            <Alert variant="destructive">
+              <AlertDescription>{noticeText}</AlertDescription>
+            </Alert>
+          )}
+          {body}
+        </div>
+      </main>
     </div>
   );
 }

@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 
 import { beforeEach, expect, test } from "vitest";
 import { createApiClient } from "../api/client.ts";
@@ -15,7 +15,7 @@ beforeEach(async () => {
   window.localStorage.clear();
 });
 
-function renderShell(stub: typeof globalThis.fetch, path = "/documents") {
+function renderShell(stub: typeof globalThis.fetch, path = "/dev") {
   const client = createApiClient({ baseUrl: "http://localhost", fetch: stub });
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
@@ -46,23 +46,6 @@ const okFetch: typeof globalThis.fetch = (input, init) => {
     }),
   );
 };
-
-test("planned sections are links, with no disabled nav items", async () => {
-  renderShell(okFetch);
-  const nav = await screen.findByRole("navigation", { name: "Sections" });
-  expect(nav.querySelectorAll('[aria-disabled="true"]')).toHaveLength(0);
-  expect(within(nav).queryAllByRole("button")).toHaveLength(0);
-  expect(within(nav).getByRole("link", { name: "Experiments" })).toHaveAttribute(
-    "href",
-    "/experiments",
-  );
-  expect(within(nav).getByRole("link", { name: "Catalogue" })).toHaveAttribute(
-    "href",
-    "/catalogue",
-  );
-  expect(within(nav).getByRole("link", { name: "Scout" })).toHaveAttribute("href", "/scout");
-  await screen.findByText("API ok v1.2.3");
-});
 
 test.each([
   ["/experiments", "experiments.title"],

@@ -1,59 +1,129 @@
 import type { ReactNode } from "react";
+import { Link } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { PROJECT_ID } from "../config.ts";
-import type { ApiClient } from "../api/client.ts";
-import ApiStatus from "./ApiStatus.tsx";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import LanguageSwitch from "./LanguageSwitch.tsx";
-import ModeToggle from "./ModeToggle.tsx";
 import ThemeToggle from "./ThemeToggle.tsx";
 
+const PILLS = [
+  { to: "/", key: "nav.ask", exact: true },
+  { to: "/files", key: "nav.files", exact: false },
+  { to: "/cost", key: "nav.cost", exact: false },
+  { to: "/history", key: "nav.history", exact: false },
+  { to: "/accuracy", key: "nav.accuracy", exact: false },
+  { to: "/controls", key: "nav.controls", exact: false },
+] as const;
+
+const PILL_CLASS =
+  "shrink-0 rounded-full px-3.5 py-2 text-sm font-bold text-secondary-foreground outline-none hover:bg-secondary focus-visible:ring-3 focus-visible:ring-ring aria-[current=page]:bg-primary aria-[current=page]:text-primary-foreground";
+
+export interface TopBarMe {
+  actor_id: string;
+  roles: string[];
+}
+
 export default function TopBar({
-  client,
+  me,
   hasToken,
   devMode,
   onSignIn,
   onSignOut,
-  menu,
+  extraItems,
 }: {
-  client: ApiClient;
+  me?: TopBarMe | undefined;
   hasToken: boolean;
   devMode: boolean;
   onSignIn: () => void;
   onSignOut: () => void;
-  menu?: ReactNode;
+  /** Extra account menu items (for example Change password). */
+  extraItems?: ReactNode;
 }) {
   const { t } = useTranslation();
-  let status = t("auth.status.signed_out");
-  if (devMode) status = t("auth.status.dev");
-  else if (hasToken) status = t("auth.status.signed_in");
+  const actor = me?.actor_id ?? "";
+  const roles = me?.roles ?? [];
+  const isAdmin = roles.includes("admin");
   return (
-    <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b bg-background px-4 py-2">
-      <div className="flex items-center gap-3">
-        {menu}
-        <span className="text-xl font-semibold">{t("app.title")}</span>
-        <span className="text-xs text-muted-foreground">
-          {t("shell.project")}: <code dir="ltr">{PROJECT_ID}</code>
-        </span>
-      </div>
-      <div className="flex flex-wrap items-center gap-2">
-        <ApiStatus client={client} />
-        <Badge variant={devMode ? "destructive" : "secondary"} data-testid="auth-status">
-          {status}
-        </Badge>
-        {hasToken ? (
-          <Button type="button" variant="outline" size="sm" onClick={onSignOut}>
-            {t("auth.signout")}
-          </Button>
-        ) : (
-          <Button type="button" variant="outline" size="sm" onClick={onSignIn}>
-            {t("auth.signin.open")}
-          </Button>
-        )}
+    <header className="flex min-h-16 flex-wrap items-center gap-3.5 px-7">
+      <span className="text-lg font-extrabold">{t("app.title")}</span>
+      <nav
+        aria-label={t("nav.pages")}
+        className="order-last flex w-full gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden md:order-none md:w-auto md:flex-1 md:justify-center md:overflow-visible"
+      >
+        {PILLS.map(({ to, key, exact }) => (
+          <Link key={to} to={to} activeOptions={{ exact }} className={PILL_CLASS}>
+            {t(key)}
+          </Link>
+        ))}
+      </nav>
+      <div className="ms-auto flex flex-wrap items-center gap-2 md:ms-0">
         <LanguageSwitch />
         <ThemeToggle />
-        <ModeToggle />
+        <Button asChild variant="dev" className="h-9 px-3.5 text-sm font-semibold">
+          <Link to="/dev">{t("nav.dev")}</Link>
+        </Button>
+        {!hasToken && !devMode ? (
+          <Button type="button" variant="pill" className="h-9 px-3.5" onClick={onSignIn}>
+            {t("auth.signin.open")}
+          </Button>
+        ) : (
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button
+                type="button"
+                variant="outline"
+                className="h-9 gap-2 rounded-full ps-1 pe-3"
+                aria-label={`${t("shell.account")}: ${actor}`}
+              >
+                <span
+                  aria-hidden="true"
+                  className="grid size-7 place-items-center rounded-full bg-primary text-xs font-bold text-primary-foreground uppercase"
+                >
+                  {actor.slice(0, 1) || "?"}
+                </span>
+                <span dir="ltr" className="max-w-32 truncate">
+                  {actor}
+                </span>
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-56">
+              <DropdownMenuLabel className="flex flex-col gap-1">
+                <span dir="ltr" className="text-sm font-bold break-all text-foreground">
+                  {actor}
+                </span>
+                {roles.length > 0 && (
+                  <span>{roles.map((r) => t(`role.${r}`, { defaultValue: r })).join(", ")}</span>
+                )}
+                {devMode && (
+                  <Badge variant="destructive" data-testid="auth-status">
+                    {t("auth.status.dev")}
+                  </Badge>
+                )}
+              </DropdownMenuLabel>
+              <DropdownMenuSeparator />
+              {isAdmin && (
+                <>
+                  <DropdownMenuItem asChild>
+                    <Link to="/users">{t("nav.users")}</Link>
+                  </DropdownMenuItem>
+                  <DropdownMenuItem asChild>
+                    <Link to="/inbox">{t("nav.inbox")}</Link>
+                  </DropdownMenuItem>
+                </>
+              )}
+              {extraItems}
+              <DropdownMenuItem onSelect={onSignOut}>{t("auth.signout")}</DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        )}
       </div>
     </header>
   );
