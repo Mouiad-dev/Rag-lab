@@ -91,7 +91,7 @@ async function stepList() {
 }
 
 test("the ordered list shows the 12 steps in order", async () => {
-  setup("/flow");
+  setup("/dev/overview");
   const list = await stepList();
   const items = within(list).getAllByRole("listitem");
   expect(items).toHaveLength(12);
@@ -103,7 +103,7 @@ test("the ordered list shows the 12 steps in order", async () => {
 });
 
 test("mocked counts appear next to their steps", async () => {
-  setup("/flow");
+  setup("/dev/overview");
   const list = await stepList();
   const items = within(list).getAllByRole("listitem");
   await waitFor(() => {
@@ -114,7 +114,7 @@ test("mocked counts appear next to their steps", async () => {
 });
 
 test("a failing endpoint shows not available, not 0", async () => {
-  setup("/flow", ["documents"]);
+  setup("/dev/overview", ["documents"]);
   const list = await stepList();
   const first = within(list).getAllByRole("listitem")[0];
   await waitFor(() => {
@@ -125,7 +125,7 @@ test("a failing endpoint shows not available, not 0", async () => {
 });
 
 test("the list link opens the step screen", async () => {
-  const { history } = setup("/flow");
+  const { history } = setup("/dev/overview");
   const list = await stepList();
   fireEvent.click(within(list).getByRole("link", { name: "Chunk" }));
   await waitFor(() => {
@@ -134,7 +134,7 @@ test("the list link opens the step screen", async () => {
 });
 
 test("the node Open screen link navigates and selecting a node updates the inspector", async () => {
-  const { history } = setup("/flow");
+  const { history } = setup("/dev/overview");
   await stepList();
   const canvas = await screen.findByRole("region", { name: en["flow.page.canvas"] });
   expect(document.querySelector('[data-topic="upload"]')).not.toBeNull();
@@ -180,7 +180,7 @@ test("StepCard selects on click and keeps a labelled Open screen link", async ()
 });
 
 test("Arabic translations and rtl", async () => {
-  setup("/flow");
+  setup("/dev/overview");
   await stepList();
   fireEvent.click(await screen.findByRole("button", { name: /Switch language/ }));
   expect(document.documentElement.dir).toBe("rtl");

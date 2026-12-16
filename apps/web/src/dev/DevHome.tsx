@@ -7,7 +7,7 @@ import ApiStatus from "../components/ApiStatus.tsx";
 import ModeToggle from "../components/ModeToggle.tsx";
 
 const LAB_PAGES = [
-  { to: "/flow", key: "nav.overview" },
+  { to: "/dev/overview", key: "nav.overview" },
   { to: "/documents", key: "nav.documents" },
   { to: "/chunking", key: "nav.chunking" },
   { to: "/pipelines", key: "nav.pipelines" },

@@ -19,6 +19,7 @@ import AskPage from "./ask/AskPage.tsx";
 import AssistantPage from "./assistant/AssistantPage.tsx";
 import CataloguePage from "./catalogue/CataloguePage.tsx";
 import ChunkingPage from "./chunking/ChunkingPage.tsx";
+import HowItWorksPage from "./flow/HowItWorksPage.tsx";
 import CalmStub from "./components/CalmStub.tsx";
 import DevHome from "./dev/DevHome.tsx";
 import { LoadingState } from "./components/states.tsx";
@@ -164,6 +165,11 @@ export function createAppRouter({
   const flowRoute = createRoute({
     getParentRoute: () => appRoute,
     path: "/flow",
+    component: () => <HowItWorksPage client={client} />,
+  });
+  const devOverviewRoute = createRoute({
+    getParentRoute: () => appRoute,
+    path: "/dev/overview",
     component: () => (
       <Suspense fallback={<LoadingState />}>
         <FlowPage client={client} />
@@ -310,6 +316,7 @@ export function createAppRouter({
       usersRoute,
       devRoute,
       flowRoute,
+      devOverviewRoute,
       documentsRoute,
       versionRoute,
       chunkingRoute,

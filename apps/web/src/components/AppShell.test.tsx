@@ -71,7 +71,7 @@ const PILLS: [string, string][] = [
 ];
 
 const OLD_ROUTES: [string, string][] = [
-  ["/flow", "Overview"],
+  ["/dev/overview", "Overview"],
   ["/documents", "Documents"],
   ["/chunking", "Chunking"],
   ["/pipelines", "Pipelines and indexes"],
