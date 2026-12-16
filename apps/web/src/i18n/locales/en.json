@@ -1107,5 +1107,18 @@
   "cost.page.prepUnrecorded": "Cost not recorded yet.",
   "cost.page.empty": "No questions yet. Ask one to see its cost.",
   "cost.page.askLink": "Ask a question",
-  "cost.page.notFound": "We could not find this question."
+  "cost.page.notFound": "We could not find this question.",
+  "cost.chart.title": "Real cost per day",
+  "cost.chart.questions": "Questions: {{n}}",
+  "cost.chart.unknown": "Unknown cost: {{u}}",
+  "cost.chart.sep": " \u00b7 ",
+  "cost.chart.showTable": "Show as table",
+  "cost.chart.showChart": "Show as chart",
+  "cost.chart.today": "Today",
+  "cost.chart.colDay": "Day",
+  "cost.chart.colCost": "Real cost",
+  "cost.chart.colQuestions": "Questions",
+  "cost.chart.colUnknown": "Unknown cost",
+  "cost.chart.aria": "Real cost per day. Use the arrow keys to read each day.",
+  "cost.chart.summary": "From {{first}} to {{last}}. Total days: {{n}}."
 }
