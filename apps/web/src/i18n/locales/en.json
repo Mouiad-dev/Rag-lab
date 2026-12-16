@@ -1015,5 +1015,13 @@
   "ask.stop.search": "Search",
   "ask.stop.pick": "Pick",
   "ask.stop.answer": "Answer",
-  "ask.stop.check": "Check"
+  "ask.stop.check": "Check",
+  "ask.source.count": "Source {{n}} of {{total}}",
+  "ask.source.page": "page {{p}}",
+  "ask.source.close": "Close source",
+  "ask.source.open_file": "Open file",
+  "ask.source.file": "File",
+  "ask.source.loading": "Loading the source...",
+  "ask.source.load_failed": "We could not load the full page.",
+  "ask.source.mark_failed": "We could not mark the exact words."
 }
