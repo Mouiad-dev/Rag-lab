@@ -37,7 +37,7 @@ def test_fts_simple_scope_and_r03_comparison(tmp_path):
             async with db.sessionmaker() as session, session.begin():
                 await session.execute(
                     text(
-                        "TRUNCATE experiment_runs, "
+                        "TRUNCATE experiment_runs, run_usage, run_usage_runs, "
                         "run_events, approval_requests, saved_pipeline_revisions, saved_pipelines, "
                         "scout_seen_keys, scout_proposals, scout_findings, scout_runs, "
                         "job_events, job_schedules, jobs, "

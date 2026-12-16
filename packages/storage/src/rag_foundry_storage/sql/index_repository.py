@@ -1169,6 +1169,26 @@ class SqlIndexRepository:
             ).mappings()
             return {str(row["id"]): tuple(float(value) for value in json.loads(row["e"])) for row in rows}
 
+    async def max_chunk_chars(self, scope: Scope, index_version_id: str) -> int:
+        iid = _uuid(index_version_id)
+        async with read(self._session) as session:
+            if (
+                await session.scalar(
+                    text("SELECT 1 FROM index_versions WHERE id=:i AND tenant_id=:t AND project_id=:p"),
+                    {"i": iid, "t": scope.tenant_id, "p": scope.project_id},
+                )
+                is None
+            ):
+                raise NotFoundError()
+            value = await session.scalar(
+                text(
+                    "SELECT coalesce(max(char_length(text)), 0) FROM chunks "
+                    "WHERE tenant_id=:t AND project_id=:p AND index_version_id=:i"
+                ),
+                {"t": scope.tenant_id, "p": scope.project_id, "i": iid},
+            )
+            return int(value)
+
     async def list_chunks(
         self, scope: Scope, index_version_id: str, *, offset: int = 0, limit: int = 100
     ) -> list[ChunkRecord]:

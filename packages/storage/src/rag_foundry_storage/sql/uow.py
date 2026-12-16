@@ -26,6 +26,7 @@ from rag_foundry_storage.sql.pipeline_repository import SqlPipelineRepository
 from rag_foundry_storage.sql.prompt_store import SqlPromptTemplateStore
 from rag_foundry_storage.sql.repository import SqlDocumentRepository
 from rag_foundry_storage.sql.run_event_repository import SqlRunEventRepository
+from rag_foundry_storage.sql.run_usage_repository import SqlRunUsageRepository
 from rag_foundry_storage.sql.settings_repository import SqlSettingsOverrideRepository
 from rag_foundry_storage.sql.user_repository import SqlRefreshTokenRepository, SqlUserRepository
 
@@ -66,6 +67,7 @@ class SqlUnitOfWork:
             "run_events": SqlRunEventRepository(self._session),
             "approvals": SqlApprovalRequestRepository(self._session),
             "experiments": SqlExperimentRunRepository(self._session),
+            "run_usage": SqlRunUsageRepository(self._session),
             "tokens": SqlApiTokenRepository(self._session),
             "auth_audit": SqlAuthAuditRepository(self._session),
             "auth_policies": SqlProjectAuthPolicyRepository(self._session),
@@ -119,6 +121,10 @@ class SqlUnitOfWork:
     @property
     def experiments(self):
         return self._repo("experiments")
+
+    @property
+    def run_usage(self):
+        return self._repo("run_usage")
 
     @property
     def tokens(self):

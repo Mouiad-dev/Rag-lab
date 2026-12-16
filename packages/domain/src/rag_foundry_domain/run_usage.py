@@ -44,7 +44,7 @@ def _unique_steps(values: tuple[object, ...]) -> tuple[object, ...]:
 class NewRunUsageStep(BaseModel):
     model_config = _FROZEN
     step: UsageStep
-    provider: Annotated[str, Field(min_length=1, max_length=128)] | None = None
+    provider: Annotated[str, Field(min_length=1, max_length=64)] | None = None
     model_profile_id: Annotated[str, Field(min_length=1, max_length=128)] | None = None
     local: bool | None = None
     input_tokens: _NonNegativeInt

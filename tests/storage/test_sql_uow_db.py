@@ -24,6 +24,7 @@ if _URL:
     from rag_foundry_domain.prompts import PromptTemplate, prompt_sha256
     from rag_foundry_domain.representations import RepresentationSet
     from rag_foundry_domain.run_event_testing import make_event
+    from rag_foundry_domain.run_usage_testing import make_new_run_usage
     from rag_foundry_domain.settings_store import NewSettingOverride
     from rag_foundry_domain.summary_tree import SummaryTree, TreeNode, node_id_for
     from rag_foundry_domain.testing import make_new_extraction, make_new_version, make_scope
@@ -274,6 +275,10 @@ async def test_read_only_uow_rejects_every_repository_write():
                     ),
                 },
                 "experiments": {"record": uow.experiments.record(scope, make_new_experiment_run(), NOW)},
+                "run_usage": {
+                    "record": uow.run_usage.record(scope, make_new_run_usage("ro-usage"), NOW),
+                    "purge_before": uow.run_usage.purge_before(NOW),
+                },
                 "tokens": {
                     "create": uow.tokens.create(make_token(scope.tenant_id)),
                     "revoke": uow.tokens.revoke(scope.tenant_id, "00000000-0000-4000-8000-000000000001", "test", NOW),
