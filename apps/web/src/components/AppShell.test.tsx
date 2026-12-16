@@ -36,6 +36,7 @@ function makeFetch(
   return (input, init) => {
     const req = input instanceof Request ? input : new Request(input, init);
     if (req.url.includes("/auth/me")) return json(me);
+    if (req.url.includes("/index-versions")) return json([]);
     if (req.url.includes("/catalogue/")) {
       return json({
         schema_version: 2,
@@ -119,7 +120,6 @@ test("Ask is active on /", async () => {
 });
 
 test.each([
-  ["/", "nav.ask"],
   ["/files", "nav.files"],
   ["/cost", "nav.cost"],
   ["/history", "nav.history"],

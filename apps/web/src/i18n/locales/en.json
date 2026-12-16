@@ -1023,5 +1023,18 @@
   "ask.source.file": "File",
   "ask.source.loading": "Loading the source...",
   "ask.source.load_failed": "We could not load the full page.",
-  "ask.source.mark_failed": "We could not mark the exact words."
+  "ask.source.mark_failed": "We could not mark the exact words.",
+  "ask.title": "Ask about your files",
+  "ask.question.label": "Your question",
+  "ask.ask": "Ask",
+  "ask.askAgain": "Ask again",
+  "ask.stopButton": "Stop",
+  "ask.working": "Working on it... now: {{stop}}",
+  "ask.draft.checking": "Still checking this text.",
+  "ask.after": "After",
+  "ask.sources": "Sources",
+  "ask.showSource": "Show source {{n}}",
+  "ask.stopped": "You stopped this question.",
+  "ask.noFiles": "No files are ready yet, so the answer will not use your files.",
+  "ask.noFiles.link": "Go to files"
 }

@@ -15,6 +15,7 @@ import LoginPage from "./auth/LoginPage.tsx";
 import { safeRedirect } from "./auth/safeRedirect.ts";
 import DirectionSync from "./components/DirectionSync.tsx";
 import { UiPrefsProvider } from "./prefs/UiPrefs.tsx";
+import AskPage from "./ask/AskPage.tsx";
 import AssistantPage from "./assistant/AssistantPage.tsx";
 import CataloguePage from "./catalogue/CataloguePage.tsx";
 import ChunkingPage from "./chunking/ChunkingPage.tsx";
@@ -139,7 +140,11 @@ export function createAppRouter({
       path,
       component: () => <CalmStub titleKey={`nav.${key}`} bodyKey="stub.soon" labTo={labTo} />,
     });
-  const indexRoute = stub("/", "ask", "/assistant");
+  const indexRoute = createRoute({
+    getParentRoute: () => appRoute,
+    path: "/",
+    component: () => <AskPage client={client} />,
+  });
   const filesRoute = stub("/files", "files", "/documents");
   const costRoute = stub("/cost", "cost");
   const historyRoute = stub("/history", "history");
