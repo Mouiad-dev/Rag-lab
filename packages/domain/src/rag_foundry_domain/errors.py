@@ -402,3 +402,22 @@ class ExperimentError(IntakeError):
         if code not in self.CODES:
             raise ValueError("unknown experiment error code")
         super().__init__(code, code)
+
+
+class ControlsError(IntakeError):
+    """Content-free user controls errors."""
+
+    CODES = (
+        "unknown_control",
+        "invalid_control_value",
+        "overlap_too_large",
+        "forbidden",
+        "control_locked",
+        "not_user_overridable",
+        "above_project_limit",
+    )
+
+    def __init__(self, code: str) -> None:
+        if code not in self.CODES:
+            raise ValueError("unknown controls error code")
+        super().__init__(code, code)
