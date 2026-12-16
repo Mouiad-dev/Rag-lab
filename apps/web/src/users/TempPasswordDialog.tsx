@@ -14,6 +14,8 @@ export interface TempPasswordDialogProps {
   password: string | null;
   username: string;
   onDone: () => void;
+  /** Lets the opener choose where focus goes when the dialog closes. */
+  onCloseAutoFocus?: (event: Event) => void;
 }
 
 /**
@@ -24,6 +26,7 @@ export default function TempPasswordDialog({
   password,
   username,
   onDone,
+  onCloseAutoFocus,
 }: TempPasswordDialogProps) {
   const { t } = useTranslation();
   const [copied, setCopied] = useState(false);
@@ -43,7 +46,7 @@ export default function TempPasswordDialog({
 
   return (
     <Dialog open onOpenChange={() => undefined}>
-      <DialogContent dismissible={false}>
+      <DialogContent dismissible={false} onCloseAutoFocus={onCloseAutoFocus}>
         <div className="flex flex-col gap-1.5">
           <DialogTitle>{t("users.temp.title")}</DialogTitle>
           <DialogDescription>{t("users.temp.for", { username })}</DialogDescription>

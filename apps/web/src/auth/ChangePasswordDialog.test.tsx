@@ -112,9 +112,21 @@ test("renders in English with three password fields", () => {
 test("renders in Arabic right to left", async () => {
   await i18n.changeLanguage("ar");
   renderDialog();
-  expect(screen.getByRole("heading", { name: "تغيير كلمة المرور" })).toBeInTheDocument();
-  expect(screen.getByLabelText("كلمة المرور الحالية")).toBeInTheDocument();
-  expect(screen.getByLabelText("كلمة المرور الجديدة")).toBeInTheDocument();
+  expect(
+    screen.getByRole("heading", {
+      name: "\u062a\u063a\u064a\u064a\u0631 \u0643\u0644\u0645\u0629 \u0627\u0644\u0645\u0631\u0648\u0631",
+    }),
+  ).toBeInTheDocument();
+  expect(
+    screen.getByLabelText(
+      "\u0643\u0644\u0645\u0629 \u0627\u0644\u0645\u0631\u0648\u0631 \u0627\u0644\u062d\u0627\u0644\u064a\u0629",
+    ),
+  ).toBeInTheDocument();
+  expect(
+    screen.getByLabelText(
+      "\u0643\u0644\u0645\u0629 \u0627\u0644\u0645\u0631\u0648\u0631 \u0627\u0644\u062c\u062f\u064a\u062f\u0629",
+    ),
+  ).toBeInTheDocument();
   expect(screen.getByLabelText(ar["pw.again"])).toBeInTheDocument();
   expect(document.documentElement.dir).toBe("rtl");
 });

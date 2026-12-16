@@ -71,7 +71,11 @@ test("renders in English outside the shell", async () => {
 test("renders in Arabic right to left", async () => {
   await i18n.changeLanguage("ar");
   renderLogin(OK);
-  expect(await screen.findByRole("heading", { name: "تسجيل الدخول" })).toBeInTheDocument();
+  expect(
+    await screen.findByRole("heading", {
+      name: "\u062a\u0633\u062c\u064a\u0644 \u0627\u0644\u062f\u062e\u0648\u0644",
+    }),
+  ).toBeInTheDocument();
   expect(screen.getByLabelText(ar["login.username"])).toBeInTheDocument();
   expect(screen.getByLabelText(ar["login.password"])).toBeInTheDocument();
   expect(document.documentElement.dir).toBe("rtl");
@@ -132,7 +136,7 @@ test("safeRedirect table", () => {
     ["/" + "a".repeat(512), undefined],
     ["/" + "a".repeat(511), "/" + "a".repeat(511)],
     ["/	/evil", undefined],
-    ["/café", undefined],
+    ["/caf\u00e9", undefined],
     ["/%E2%80%AEx", undefined],
     ["/login?redirect=/x", undefined],
     ["/login/", undefined],

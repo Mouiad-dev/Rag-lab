@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
@@ -11,6 +11,7 @@ import { useMe } from "../components/useMe.ts";
 import { readProblem, type ApiProblem } from "./apiError.ts";
 import AddUserDialog, { type CreatedUser } from "./AddUserDialog.tsx";
 import TempPasswordDialog from "./TempPasswordDialog.tsx";
+import UserRowMenu from "./UserRowMenu.tsx";
 
 type UserView = components["schemas"]["UserView"];
 
@@ -32,6 +33,7 @@ export default function UsersPage({ client }: { client: ApiClient }) {
   const { t, i18n } = useTranslation();
   const queryClient = useQueryClient();
   const me = useMe(client);
+  const headingRef = useRef<HTMLHeadingElement>(null);
   const [adding, setAdding] = useState(false);
   // The one-time password lives only here (component state), never in a query or mutation cache.
   const [created, setCreated] = useState<CreatedUser | null>(null);
@@ -167,7 +169,26 @@ export default function UsersPage({ client }: { client: ApiClient }) {
                     ? t("users.never")
                     : fmt.format(new Date(u.last_login_at))}
                 </td>
-                <td className={TD} />
+                <td className={`${TD} text-end`}>
+                  {me.data !== undefined && (
+                    <UserRowMenu
+                      client={client}
+                      user={u}
+                      projectIds={me.data.project_ids}
+                      isSelf={me.data.actor_id === u.username}
+                      onChanged={() => {
+                        void queryClient.invalidateQueries({ queryKey: QUERY_KEY });
+                      }}
+                      onGone={() => {
+                        // The row disappears: refresh, then move focus to the page heading.
+                        void queryClient.invalidateQueries({ queryKey: QUERY_KEY }).then(() => {
+                          // After the closing dialog has finished handing focus back.
+                          setTimeout(() => headingRef.current?.focus(), 0);
+                        });
+                      }}
+                    />
+                  )}
+                </td>
               </tr>
             ))}
           </tbody>
@@ -180,7 +201,13 @@ export default function UsersPage({ client }: { client: ApiClient }) {
     <section className="flex flex-col gap-3.5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="m-0 text-[28px] font-extrabold">{t("users.title")}</h1>
+          <h1
+            ref={headingRef}
+            tabIndex={-1}
+            className="m-0 text-[28px] font-extrabold outline-none"
+          >
+            {t("users.title")}
+          </h1>
           <p className="m-0 text-muted-foreground">{t("users.lede")}</p>
         </div>
         {!notAdmin && addButton}
