@@ -1303,6 +1303,270 @@
         "title": "CompletedData",
         "type": "object"
       },
+      "ControlItemView": {
+        "additionalProperties": false,
+        "properties": {
+          "applies": {
+            "enum": [
+              "ask",
+              "tests_only",
+              "next_index"
+            ],
+            "title": "Applies",
+            "type": "string"
+          },
+          "can_change": {
+            "title": "Can Change",
+            "type": "boolean"
+          },
+          "choices": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 16,
+            "title": "Choices",
+            "type": "array"
+          },
+          "default": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Default"
+          },
+          "group": {
+            "maxLength": 32,
+            "minLength": 1,
+            "title": "Group",
+            "type": "string"
+          },
+          "id": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "switch",
+              "choice",
+              "money"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "locked": {
+            "title": "Locked",
+            "type": "boolean"
+          },
+          "max_usd": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Usd"
+          },
+          "project_only": {
+            "title": "Project Only",
+            "type": "boolean"
+          },
+          "project_value": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Value"
+          },
+          "runtime_value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Runtime Value"
+          },
+          "source": {
+            "enum": [
+              "default",
+              "unset",
+              "project",
+              "user"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
+          "user_value": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "User Value"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "required": [
+          "id",
+          "group",
+          "kind",
+          "value",
+          "default",
+          "choices",
+          "source",
+          "locked",
+          "project_value",
+          "user_value",
+          "project_only",
+          "applies",
+          "can_change"
+        ],
+        "title": "ControlItemView",
+        "type": "object"
+      },
+      "ControlWrite": {
+        "additionalProperties": false,
+        "properties": {
+          "locked": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Locked"
+          },
+          "target": {
+            "enum": [
+              "me",
+              "project"
+            ],
+            "title": "Target",
+            "type": "string"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "required": [
+          "target"
+        ],
+        "title": "ControlWrite",
+        "type": "object"
+      },
+      "ControlsView": {
+        "additionalProperties": false,
+        "properties": {
+          "can_admin": {
+            "title": "Can Admin",
+            "type": "boolean"
+          },
+          "contract_version": {
+            "const": "1.0",
+            "default": "1.0",
+            "title": "Contract Version",
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ControlItemView"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "can_admin",
+          "items"
+        ],
+        "title": "ControlsView",
+        "type": "object"
+      },
+      "ControlsWriteResult": {
+        "additionalProperties": false,
+        "properties": {
+          "can_admin": {
+            "title": "Can Admin",
+            "type": "boolean"
+          },
+          "contract_version": {
+            "const": "1.0",
+            "default": "1.0",
+            "title": "Contract Version",
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ControlItemView"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "reindex_needed": {
+            "title": "Reindex Needed",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "can_admin",
+          "items",
+          "reindex_needed"
+        ],
+        "title": "ControlsWriteResult",
+        "type": "object"
+      },
       "CreateTokenRequest": {
         "additionalProperties": false,
         "properties": {
@@ -7081,6 +7345,163 @@
           }
         },
         "summary": "Preview Chunking"
+      }
+    },
+    "/api/v1/projects/{project_id}/controls": {
+      "get": {
+        "operationId": "get_controls_api_v1_projects__project_id__controls_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlsView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Controls"
+      }
+    },
+    "/api/v1/projects/{project_id}/controls/{control_id}": {
+      "delete": {
+        "operationId": "delete_control_api_v1_projects__project_id__controls__control_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "control_id",
+            "required": true,
+            "schema": {
+              "title": "Control Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "target",
+            "required": false,
+            "schema": {
+              "default": "me",
+              "enum": [
+                "me",
+                "project"
+              ],
+              "title": "Target",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlsView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Control"
+      },
+      "put": {
+        "operationId": "put_control_api_v1_projects__project_id__controls__control_id__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "control_id",
+            "required": true,
+            "schema": {
+              "title": "Control Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ControlWrite"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlsWriteResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Put Control"
       }
     },
     "/api/v1/projects/{project_id}/documents": {

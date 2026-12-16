@@ -10,7 +10,6 @@ from pydantic import BaseModel, ConfigDict
 from rag_foundry_contracts.pipelines import RetrievalPipelineSpec
 from rag_foundry_domain import NotFoundError, Scope
 from rag_foundry_domain.controls import StoredControl, check_chunk_pair, resolve_controls
-from rag_foundry_domain.errors import ControlsError
 from rag_foundry_domain.indexing import IndexState
 from rag_foundry_domain.settings_store import RuntimeSettingsService
 from rag_foundry_indexing.playground import validate_pipeline
@@ -165,10 +164,7 @@ async def rebuild_index_version(
         size_value, overlap_value = eff.items["piece_size"].value, eff.items["piece_overlap"].value
         size = int(size_value) if size_value is not None else indexing.c05_chunk_size
         overlap = int(overlap_value) if overlap_value is not None else indexing.c05_chunk_overlap
-        try:
-            check_chunk_pair(size, overlap)
-        except ControlsError as exc:
-            raise api_error(422, exc.code, "chunk overlap is too large for the chunk size") from None
+        check_chunk_pair(size, overlap)
         spec = JobSpec(
             job_type=INDEX_BUILD_JOB_TYPE,
             scope=scope,

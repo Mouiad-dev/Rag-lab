@@ -518,6 +518,33 @@
       "check": "generic_get",
       "evidence": [],
       "gap": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/projects/{project_id}/controls",
+      "check": "generic_get",
+      "evidence": [
+        "tests/api/test_controls.py::test_out_of_scope_project_is_404"
+      ],
+      "gap": null
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/projects/{project_id}/controls/{control_id}",
+      "check": "write_body",
+      "evidence": [
+        "tests/api/test_controls.py::test_out_of_scope_project_is_404"
+      ],
+      "gap": null
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/projects/{project_id}/controls/{control_id}",
+      "check": "write_body",
+      "evidence": [
+        "tests/api/test_controls.py::test_out_of_scope_project_is_404"
+      ],
+      "gap": null
     }
   ]
 }

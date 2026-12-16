@@ -21,7 +21,15 @@ from rag_foundry_domain import (
     UnsupportedMediaTypeError,
     UploadTooLargeError,
 )
-from rag_foundry_domain.errors import IndexingError, PipelineError, PromptError, RunError, SettingsError, StoreError
+from rag_foundry_domain.errors import (
+    ControlsError,
+    IndexingError,
+    PipelineError,
+    PromptError,
+    RunError,
+    SettingsError,
+    StoreError,
+)
 from rag_foundry_providers.errors import BudgetError, ProviderError
 from starlette.exceptions import HTTPException
 
@@ -154,6 +162,23 @@ async def _indexing_error(_: Request, exc: Exception) -> JSONResponse:
     return error_response(422, exc.code, exc.code.replace("_", " "))
 
 
+_CONTROLS_STATUS = {
+    "unknown_control": (404, "This setting does not exist."),
+    "invalid_control_value": (422, "This value is not allowed for this setting."),
+    "overlap_too_large": (422, "The overlap is too large for the piece size."),
+    "not_user_overridable": (422, "Only an admin can change this setting."),
+    "above_project_limit": (422, "This value is above the project limit."),
+    "forbidden": (403, "You are not allowed to change this."),
+    "control_locked": (403, "An admin locked this setting."),
+}
+
+
+async def _controls_error(_: Request, exc: Exception) -> JSONResponse:
+    assert isinstance(exc, ControlsError)
+    status, message = _CONTROLS_STATUS.get(exc.code, (422, "This setting cannot be changed."))
+    return error_response(status, exc.code if exc.code in _CONTROLS_STATUS else "invalid_control_value", message)
+
+
 async def _budget_error(_: Request, __: Exception) -> JSONResponse:
     return error_response(409, "budget_exceeded", "run budget exceeded")
 
@@ -195,6 +220,7 @@ def register_error_handlers(app: FastAPI) -> None:
     app.add_exception_handler(AnchorError, _anchor_error)
     app.add_exception_handler(RunError, _run_error)
     app.add_exception_handler(IndexingError, _indexing_error)
+    app.add_exception_handler(ControlsError, _controls_error)
     app.add_exception_handler(BudgetError, _budget_error)
     app.add_exception_handler(ProviderError, _provider_error)
     app.add_exception_handler(SettingsError, _settings_error)

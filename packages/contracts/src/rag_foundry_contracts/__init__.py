@@ -1,5 +1,12 @@
 """Public, framework-neutral RAG Foundry contracts (v1)."""
 
+from rag_foundry_contracts.controls import (
+    CONTROLS_CONTRACT_VERSION,
+    ControlItemView,
+    ControlsView,
+    ControlsWriteResult,
+    ControlWrite,
+)
 from rag_foundry_contracts.pipelines import (
     MAX_SELECTORS,
     MAX_SPEC_BYTES,
@@ -58,6 +65,11 @@ from rag_foundry_contracts.source import (
 from rag_foundry_contracts.usage import USAGE_CONTRACT_VERSION, RunEstimateView, StepEstimateView
 
 __all__ = [
+    "CONTROLS_CONTRACT_VERSION",
+    "ControlItemView",
+    "ControlsView",
+    "ControlsWriteResult",
+    "ControlWrite",
     "REGIONS_CONTRACT_VERSION",
     "AnchorRegionResult",
     "AnchorRegionsRequest",

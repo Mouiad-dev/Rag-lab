@@ -100,6 +100,7 @@ BODIES: dict[tuple[str, str], dict] = {
     ("POST", P + "/runs:estimate"): {"question": "q"},
     ("POST", P + "/scout/proposals/{proposal_id}/decision"): {"decision": "defer"},
     ("POST", P + "/scout/runs:run-now"): {"dry_run": True},
+    ("PUT", P + "/controls/{control_id}"): {"target": "me", "value": True},
 }
 MULTIPART = {
     ("POST", P + "/documents"),
@@ -163,6 +164,7 @@ def _url(path: str, project: str) -> str:
         proposal_id=UUID_A,
         view_id=UUID_A,
         index_version_id=UUID_A,
+        control_id="paid_models",
         page_index=0,
     )
 
