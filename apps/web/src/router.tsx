@@ -30,6 +30,7 @@ import PipelinesPage from "./pipelines/PipelinesPage.tsx";
 import RetrievalPage from "./retrieval/RetrievalPage.tsx";
 import SettingsPage from "./settings/SettingsPage.tsx";
 import TasksPage from "./tasks/TasksPage.tsx";
+import UsersPage from "./users/UsersPage.tsx";
 
 // xyflow ships as its own chunk; only the overview page needs it.
 const FlowPage = lazy(() => import("./flow/FlowPage.tsx"));
@@ -145,7 +146,11 @@ export function createAppRouter({
   const accuracyRoute = stub("/accuracy", "accuracy", "/experiments");
   const controlsRoute = stub("/controls", "controls", "/settings");
   const inboxRoute = stub("/inbox", "inbox", "/tasks");
-  const usersRoute = stub("/users", "users");
+  const usersRoute = createRoute({
+    getParentRoute: () => appRoute,
+    path: "/users",
+    component: () => <UsersPage client={client} />,
+  });
   const devRoute = createRoute({
     getParentRoute: () => appRoute,
     path: "/dev",

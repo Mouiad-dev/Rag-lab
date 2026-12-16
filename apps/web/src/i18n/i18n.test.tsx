@@ -52,7 +52,17 @@ test("switching back to English restores ltr", async () => {
 });
 
 test("English and Arabic catalogues have identical keys", () => {
-  expect(Object.keys(ar).sort()).toEqual(Object.keys(en).sort());
+  const strip = (k: string) => k.replace(/_(zero|one|two|few|many|other)$/, "");
+  const base = (o: Record<string, string>) => [...new Set(Object.keys(o).map(strip))].sort();
+  expect(base(ar)).toEqual(base(en));
+  // Wherever English has a plural, Arabic needs all six forms.
+  const arKeys = new Set(Object.keys(ar));
+  for (const key of Object.keys(en).filter((k) => k.endsWith("_other"))) {
+    const stem = key.slice(0, -"_other".length);
+    for (const form of ["zero", "one", "two", "few", "many", "other"]) {
+      expect(arKeys.has(`${stem}_${form}`), `${stem}_${form}`).toBe(true);
+    }
+  }
 });
 
 test("Arabic catalogue has no mojibake and signout text contains Arabic", () => {
