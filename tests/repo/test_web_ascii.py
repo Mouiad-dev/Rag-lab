@@ -27,4 +27,5 @@ def test_arabic_locale_is_arabic_block_not_mojibake() -> None:
     values = json.loads((WEB / "src" / "i18n" / "locales" / "ar.json").read_text("utf-8"))
     non_ascii = [c for v in values.values() for c in v if ord(c) > 127]
     assert non_ascii, "ar.json has no Arabic letters"
-    assert all(0x0600 <= ord(c) <= 0x06FF for c in non_ascii)
+    # Arabic letters plus the Arabic quote marks U+00AB/U+00BB; mojibake lead chars (U+00D8/U+00D9) stay forbidden.
+    assert all(0x0600 <= ord(c) <= 0x06FF or ord(c) in (0xAB, 0xBB) for c in non_ascii)
