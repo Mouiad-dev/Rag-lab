@@ -20,12 +20,29 @@ The v1.2 Calm UI needs real username and password login while preserving the exi
 - **D9 Password and account changes.** Password change, admin reset and disable revoke the user's refresh families. Admin reset sets `must_change_password`; those sessions may call only `me`, `password` and `logout`.
 - **D10 Existing authentication.** Keep `ragf_` tokens, OIDC and dev mode unchanged. The authenticator chain order is Token, JwtSession, OIDC.
 
+## Built in P11.1-01..08
+
+- P11.1-01: Argon2id password service, password policy checks, dummy hash verification, temporary passwords, bundled common-password list (109 entries). Evidence: `tests/security/test_passwords.py` 10 passed.
+- P11.1-02: domain user and refresh-token repositories, with test doubles.
+- P11.1-03: SQL user repository and migration `0024_users_and_sessions`.
+- P11.1-04: JWT session authenticator (HS256, `RAG_FOUNDRY_JWT_SECRET`), authenticator chain Token, JwtSession, OIDC; `display_name` in `AuthContext` and `/me`.
+- P11.1-05: login, refresh and logout routes (`/api/v1/auth/login|refresh|logout`).
+- P11.1-06: change own password (`/api/v1/auth/password`, session only), must-change gate, optional `detail` object in the error envelope.
+- P11.1-07: admin users API (`/api/v1/admin/users*`: list, add, edit, reset, disable), project-scoped and audited, one-time temporary password, no self reset.
+- P11.1-08: `rag-foundry-auth` user commands (create-user, reset-password, disable-user, bootstrap `--username`); password from prompt or stdin only.
+
+Evidence and commands: `docs/evidence/P11.1/login.md`.
+
 ## Open items
 
 - Multi-tab refresh race: the web client must use single-flight refresh (P11.2).
 - The failed-auth limiter is per process.
 - Expired refresh-token rows are not purged yet.
 - The bundled common-password list is small and self-written.
+- The username vs token-actor collision checks run in separate transactions, so a race can still share a name in SQL (needs a unique index or lock).
+- No last-admin protection: one admin can demote or disable another.
+- CLI user commands are tested only with the in-memory store (no `-m db` CLI test).
+- `tests/storage/test_sql_uow_db.py::test_read_only_uow_rejects_every_repository_write` fails on compose testdb until P11.4-03 adds the SQL run-usage repository (migration 0025).
 
 ## Alternatives
 
