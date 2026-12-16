@@ -8,11 +8,12 @@ from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from decimal import Decimal
-from typing import Any
+from typing import Any, Literal
 
 from rag_foundry_contracts.run_events import StageName
 from rag_foundry_providers.ledger import UsageLedger
 from rag_foundry_providers.ports import EmbeddingModel
+from rag_foundry_providers.usage import Usage
 
 from rag_foundry_answering.events import AnswerSink, StageEvent
 
@@ -27,6 +28,13 @@ class _Frame:
     nested_usage: set[int] = field(default_factory=set)
 
 
+@dataclass(frozen=True)
+class StageUsage:
+    name: StageName
+    phase: Literal["finished", "failed"]
+    records: tuple[Usage, ...]
+
+
 @dataclass
 class StageHandle:
     items_found: int | None = None
@@ -35,6 +43,8 @@ class StageHandle:
 
 
 class StageRecorder:
+    """Measure stages and keep their usage records; emit events only when a sink is given."""
+
     def __init__(
         self,
         sink: AnswerSink | None,
@@ -45,22 +55,21 @@ class StageRecorder:
         self._sink = sink
         self._ledger = ledger
         self._clock = clock
+        self._summaries: list[StageUsage] = []
+        self._claimed: set[int] = set()
         self._current: contextvars.ContextVar[_Frame | None] = contextvars.ContextVar(
             f"stage_recorder_{id(self)}", default=None
         )
 
     @asynccontextmanager
     async def stage(self, name: StageName) -> AsyncIterator[StageHandle]:
-        if self._sink is None:
-            yield StageHandle()
-            return
-
         parent = self._current.get()
         frame = _Frame(name, self._clock(), len(self._ledger.records()), parent)
         token = self._current.set(frame)
         handle = StageHandle()
         try:
-            await self._sink(StageEvent(name, phase="started"))
+            if self._sink is not None:
+                await self._sink(StageEvent(name, phase="started"))
             try:
                 yield handle
             except Exception:
@@ -71,12 +80,20 @@ class StageRecorder:
         finally:
             self._current.reset(token)
 
-    async def _finish(self, frame: _Frame, handle: StageHandle, phase: str) -> None:
+    def summaries(self) -> tuple[StageUsage, ...]:
+        return tuple(self._summaries)
+
+    def unclaimed(self) -> tuple[Usage, ...]:
+        return tuple(record for index, record in enumerate(self._ledger.records()) if index not in self._claimed)
+
+    async def _finish(self, frame: _Frame, handle: StageHandle, phase: Literal["finished", "failed"]) -> None:
         ended_at = self._clock()
         records = self._ledger.records()
         usage_end = len(records)
         indices = set(range(frame.usage_start, usage_end)) - frame.nested_usage
         own_records = [records[index] for index in sorted(indices)]
+        self._claimed.update(indices)
+        self._summaries.append(StageUsage(frame.name, phase, tuple(own_records)))
         elapsed_ms = max(0, int((ended_at - frame.started_at - frame.nested_wall_s) * 1000))
 
         nested_end = usage_end
@@ -87,6 +104,8 @@ class StageRecorder:
             # Include all nested records, including any already excluded by this stage.
             frame.parent.nested_usage.update(range(frame.usage_start, nested_end))
 
+        if self._sink is None:
+            return
         profiles = {record.profile_id for record in own_records}
         cost = (
             None

@@ -129,10 +129,41 @@ def test_cancelled_error_emits_no_failed_event():
     asyncio.run(main())
 
 
-def test_sink_none_is_a_noop():
+def test_sink_none_emits_nothing_but_keeps_records():
     async def main():
-        recorder = StageRecorder(None, FakeLedger(), clock=lambda: pytest.fail("clock used"))
+        ledger = FakeLedger()
+        recorder = StageRecorder(None, ledger, clock=FakeClock(0, 1, 2, 3))
+        ledger.rows.append(usage("early", 9, 9, Decimal("0.9")))
         async with recorder.stage("retrieving") as handle:
             handle.items_found = 1
+            ledger.rows.append(usage("embed", 1, 2, Decimal("0.1")))
+        async with recorder.stage("generating"):
+            ledger.rows.append(usage("chat", 3, 4, Decimal("0.2")))
+        ledger.rows.append(usage("late", 5, 5, None))
+        summaries = recorder.summaries()
+        assert [(item.name, item.phase) for item in summaries] == [
+            ("retrieving", "finished"),
+            ("generating", "finished"),
+        ]
+        assert [r.profile_id for r in summaries[0].records] == ["embed"]
+        assert [r.profile_id for r in summaries[1].records] == ["chat"]
+        assert [r.profile_id for r in recorder.unclaimed()] == ["early", "late"]
+
+    asyncio.run(main())
+
+
+def test_failed_stage_keeps_records_and_nested_not_double_counted():
+    async def main():
+        ledger = FakeLedger()
+        recorder = StageRecorder(None, ledger, clock=FakeClock(0, 1, 2, 3))
+        with pytest.raises(ValueError):
+            async with recorder.stage("retrieving"):
+                async with recorder.stage("understanding"):
+                    ledger.rows.append(usage("a", 1, 1, Decimal("0.1")))
+                ledger.rows.append(usage("b", 1, 1, Decimal("0.1")))
+                raise ValueError("x")
+        got = [(s.name, s.phase, [r.profile_id for r in s.records]) for s in recorder.summaries()]
+        assert got == [("understanding", "finished", ["a"]), ("retrieving", "failed", ["b"])]
+        assert recorder.unclaimed() == ()
 
     asyncio.run(main())
