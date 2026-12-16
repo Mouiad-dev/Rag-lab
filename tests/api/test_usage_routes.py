@@ -89,6 +89,7 @@ def test_today_month_unknown_and_percents(env):
     body = env.client.get(_url("/summary")).json()
     assert body["today"] == {"cost_usd": "3", "questions": 3, "unknown_cost": 1}
     assert body["month"]["cost_usd"] == "8" and body["month"]["questions"] == 4
+    assert body["month"]["unknown_cost"] == 1
     assert body["per_question_usd"] == "1.5000000000"
     assert body["estimate_vs_real_percent"] == 38  # 3 / 8
     assert body["month"]["monthly_cap_usd"] is None and body["month"]["cap_percent"] is None

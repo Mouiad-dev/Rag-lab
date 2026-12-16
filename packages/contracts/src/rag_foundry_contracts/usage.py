@@ -53,6 +53,7 @@ class UsageTodayView(_Model):
 class UsageMonthView(_Model):
     cost_usd: UsdString
     questions: int = Field(ge=0)
+    unknown_cost: int = Field(ge=0)
     monthly_cap_usd: UsdString | None
     cap_spent_usd: UsdString
     cap_percent: int | None = Field(default=None, ge=0)

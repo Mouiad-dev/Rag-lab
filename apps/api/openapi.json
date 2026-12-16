@@ -5196,11 +5196,17 @@
             "minimum": 0.0,
             "title": "Questions",
             "type": "integer"
+          },
+          "unknown_cost": {
+            "minimum": 0.0,
+            "title": "Unknown Cost",
+            "type": "integer"
           }
         },
         "required": [
           "cost_usd",
           "questions",
+          "unknown_cost",
           "monthly_cap_usd",
           "cap_spent_usd"
         ],

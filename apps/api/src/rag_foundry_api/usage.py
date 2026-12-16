@@ -131,6 +131,7 @@ async def usage_summary(
         month=UsageMonthView(
             cost_usd=decimal_string(month.cost_usd),
             questions=month.questions,
+            unknown_cost=month.unknown_cost,
             monthly_cap_usd=_usd(cap),
             cap_spent_usd=decimal_string(cap_spent),
             cap_percent=_percent(cap_spent, cap) if cap is not None and cap > 0 else None,

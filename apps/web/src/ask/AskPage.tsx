@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { AlertCircleIcon } from "lucide-react";
@@ -10,6 +10,8 @@ import type { ApiClient } from "../api/client.ts";
 import { MAX_QUESTION_CODE_POINTS } from "../assistant/AssistantPage.tsx";
 import { ABSTENTION_REASONS, KNOWN_ERRORS, type RunResponse } from "../assistant/runState.ts";
 import { PROJECT_ID } from "../config.ts";
+import { estimateRun, useUsageSummary } from "../cost/costApi.ts";
+import { costLabel, formatCost, formatSpent, type CostLabel } from "../cost/money.ts";
 import { afterCost, currentStop, type FlowView } from "./flowState.ts";
 import { LiveFlow } from "./LiveFlow.tsx";
 import SourceDrawer from "./SourceDrawer.tsx";
@@ -102,6 +104,18 @@ function AfterCard({ flow }: { flow: FlowView }) {
   );
 }
 
+function BeforeCard({ label }: { label: CostLabel }) {
+  const { t } = useTranslation();
+  return (
+    <div data-testid="before-card" className="rounded-xl bg-background px-3.5 py-2">
+      <div className="text-xs text-muted-foreground">{t("ask.before")}</div>
+      <div className="text-base font-extrabold" data-testid="before-value">
+        {formatCost(label, t, { upTo: true })}
+      </div>
+    </div>
+  );
+}
+
 export interface AskPageProps {
   client: ApiClient;
   /** Slot before the After card (P11.4). */
@@ -116,6 +130,9 @@ export default function AskPage({ client, before }: AskPageProps) {
   const [question, setQuestion] = useState("");
   const [open, setOpen] = useState<number | null>(null);
   const chipRef = useRef<HTMLElement | null>(null);
+  const [beforeLabel, setBeforeLabel] = useState<CostLabel | null>(null);
+  const [capBlocked, setCapBlocked] = useState(false);
+  const [estimating, setEstimating] = useState(false);
 
   const versions = useQuery({
     queryKey: ["index-versions", projectId],
@@ -132,7 +149,7 @@ export default function AskPage({ client, before }: AskPageProps) {
 
   const length = Array.from(question).length;
   const tooLong = length > MAX_QUESTION_CODE_POINTS;
-  const canAsk = !busy && !versions.isPending && question.trim() !== "" && !tooLong;
+  const canAsk = !busy && !estimating && !versions.isPending && question.trim() !== "" && !tooLong;
   const hasRun = run.phase !== "idle";
 
   async function ask() {
@@ -148,6 +165,23 @@ export default function AskPage({ client, before }: AskPageProps) {
             index_version_id: firstReady.id,
           };
     setOpen(null);
+    setCapBlocked(false);
+    setEstimating(true);
+    let label: CostLabel = { kind: "unknown" };
+    try {
+      const estimate = await estimateRun(client, projectId, body);
+      if (estimate.blocked_by_cap) {
+        setBeforeLabel(null);
+        setCapBlocked(true);
+        return;
+      }
+      label = costLabel(estimate.total_max_usd);
+    } catch {
+      // The estimate is advice only; the server checks the cap again when the run starts.
+    } finally {
+      setEstimating(false);
+    }
+    setBeforeLabel(label);
     await stream.start(body);
   }
 
@@ -158,9 +192,20 @@ export default function AskPage({ client, before }: AskPageProps) {
     setOpen(index);
   }, []);
   const errorText = (code: string) =>
-    (KNOWN_ERRORS as readonly string[]).includes(code)
-      ? t(`assistant.error.${code}`)
-      : t("assistant.error.generic");
+    code === "monthly_cap_reached"
+      ? t("ask.cost.capReached")
+      : code === "cost_unbounded"
+        ? t("ask.cost.unbounded")
+        : (KNOWN_ERRORS as readonly string[]).includes(code)
+          ? t(`assistant.error.${code}`)
+          : t("assistant.error.generic");
+
+  const ended = run.phase === "completed" || run.phase === "failed" || run.phase === "cancelled";
+  const summary = useUsageSummary(client, projectId, { days: 7, who: "mine" }, { enabled: ended });
+  const refetchSummary = summary.refetch;
+  useEffect(() => {
+    if (ended) void refetchSummary();
+  }, [ended, run.runId, refetchSummary]);
 
   const placement = FLOW_PLACEMENT;
   const stopId = currentStop(flow);
@@ -227,6 +272,18 @@ export default function AskPage({ client, before }: AskPageProps) {
           </Button>
         )}
       </div>
+      {capBlocked && (
+        <div
+          role="alert"
+          data-testid="cap-message"
+          className="flex flex-col items-start gap-1 rounded-xl bg-warning px-3.5 py-2.5 text-warning-foreground"
+        >
+          <p>{t("ask.cost.capReached")}</p>
+          <Link to="/history" className="underline underline-offset-4">
+            {t("ask.cost.history")}
+          </Link>
+        </div>
+      )}
       {tooLong && (
         <p role="alert" className="text-sm text-destructive">
           {t("assistant.question.tooLong", { max: MAX_QUESTION_CODE_POINTS })}
@@ -345,6 +402,39 @@ export default function AskPage({ client, before }: AskPageProps) {
     </div>
   );
 
+  const todayUsd = summary.data?.today.cost_usd;
+  const monthUsd = summary.data?.month.cost_usd;
+  const showSummary =
+    ended &&
+    summary.isSuccess &&
+    !summary.isFetching &&
+    todayUsd !== undefined &&
+    monthUsd !== undefined;
+  const costLine = showSummary && (
+    <p
+      data-testid="cost-line"
+      className="flex flex-wrap items-center gap-x-3 text-[13px] text-muted-foreground"
+    >
+      <span>
+        {t("ask.cost.line", {
+          today:
+            (summary.data?.today.unknown_cost ?? 0) > 0
+              ? t("ask.flow.unknown")
+              : formatSpent(todayUsd),
+          month:
+            (summary.data?.month.unknown_cost ?? 0) > 0
+              ? t("ask.flow.unknown")
+              : formatSpent(monthUsd),
+        })}
+      </span>
+      {run.runId !== null && (
+        <Link to="/cost" search={{ run: run.runId }} className="underline underline-offset-4">
+          {t("ask.cost.details")}
+        </Link>
+      )}
+    </p>
+  );
+
   const flowNode = hasRun && (
     <LiveFlow
       flow={flow}
@@ -352,7 +442,7 @@ export default function AskPage({ client, before }: AskPageProps) {
       hints={techniqueId !== "" ? { search: techniqueId } : {}}
       costs={
         <>
-          {before}
+          {before ?? (beforeLabel !== null ? <BeforeCard label={beforeLabel} /> : null)}
           <AfterCard flow={flow} />
         </>
       }
@@ -375,6 +465,7 @@ export default function AskPage({ client, before }: AskPageProps) {
         {placement === "top" && flowNode}
         {heading}
         {answerCard}
+        {costLine}
         {placement === "bottom" && flowNode}
         {composer}
       </div>

@@ -62,12 +62,19 @@ export function streamReducer(state: StreamState, action: RunAction): StreamStat
   return run === state.run && flow === state.flow ? state : { run, flow };
 }
 
+/** Cost codes the start request can return (P11.4); Ask shows their plain messages. */
+const START_ERRORS = ["monthly_cap_reached", "cost_unbounded"] as const;
+
 function errorCode(error: unknown, status: number): string {
   if (typeof error === "object" && error !== null && "error" in error) {
     const inner = (error as { error: unknown }).error;
     if (typeof inner === "object" && inner !== null && "code" in inner) {
       const code = (inner as { code: unknown }).code;
-      if (typeof code === "string" && (KNOWN_ERRORS as readonly string[]).includes(code))
+      if (
+        typeof code === "string" &&
+        ((KNOWN_ERRORS as readonly string[]).includes(code) ||
+          (START_ERRORS as readonly string[]).includes(code))
+      )
         return code;
     }
   }

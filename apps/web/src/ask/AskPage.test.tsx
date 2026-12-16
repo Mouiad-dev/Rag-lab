@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import App from "../App.tsx";
 import { createApiClient } from "../api/client.ts";
 import i18n from "../i18n/index.ts";
+import ar from "../i18n/locales/ar.json";
 import en from "../i18n/locales/en.json";
 
 const cfg = vi.hoisted(() => ({ id: "33333333-3333-4333-8333-333333333333" }));
@@ -138,7 +139,44 @@ function readyVersion(state = "ready") {
   };
 }
 
-function setup(opts: { versions?: unknown[]; cancelReply?: () => Response } = {}) {
+function estimateBody(total: string | null, blocked = false) {
+  return {
+    blocked_by_cap: blocked,
+    contract_version: "1.0",
+    monthly_cap_usd: null,
+    paid_steps: 0,
+    steps: [],
+    total_max_usd: total,
+  };
+}
+
+function summaryBody(today: string, month: string, unknown = { today: 0, month: 0 }) {
+  return {
+    contract_version: "1.0",
+    daily: [],
+    days: 7,
+    month: {
+      cap_spent_usd: month,
+      cost_usd: month,
+      monthly_cap_usd: null,
+      questions: 2,
+      unknown_cost: unknown.month,
+    },
+    per_question_usd: null,
+    today: { cost_usd: today, questions: 1, unknown_cost: unknown.today },
+    who: "mine",
+  };
+}
+
+function setup(
+  opts: {
+    versions?: unknown[];
+    cancelReply?: () => Response;
+    estimate?: () => Response;
+    startReply?: () => Response;
+    summary?: () => Response;
+  } = {},
+) {
   const starts: unknown[] = [];
   const cancels: string[] = [];
   const stub: typeof globalThis.fetch = async (input, init) => {
@@ -146,9 +184,14 @@ function setup(opts: { versions?: unknown[]; cancelReply?: () => Response } = {}
     const path = new URL(req.url).pathname;
     if (path.endsWith("/health")) return json({ status: "ok", version: "1.0.0" });
     if (path.endsWith("/index-versions")) return json(opts.versions ?? [readyVersion()]);
+    if (path.endsWith("/runs:estimate"))
+      return (opts.estimate ?? (() => json(estimateBody("0"))))();
+    if (path.endsWith("/usage/summary")) {
+      return (opts.summary ?? (() => json(summaryBody("0.5000", "3.2500"))))();
+    }
     if (path.endsWith("/runs:stream")) {
       starts.push(await req.json());
-      return json({ run_id: RUN }, 202);
+      return (opts.startReply ?? (() => json({ run_id: RUN }, 202)))();
     }
     if (path.endsWith("/cancel")) {
       cancels.push(path);
@@ -483,4 +526,112 @@ test("a failed cancel shows the cancel error and the run keeps going", async () 
   expect(await screen.findByText(en["assistant.cancel.error"])).toBeInTheDocument();
   expect(screen.queryByText(en["ask.stopped"])).not.toBeInTheDocument();
   expect(screen.getByRole("button", { name: en["ask.stopButton"] })).toBeInTheDocument();
+});
+
+const before = () => screen.getByTestId("before-value").textContent;
+
+test.each([
+  ["0", "Free"],
+  [null, "unknown"],
+  ["0.01230", "up to $0.0123"],
+] as const)("Before for estimate %s shows %s before the first event", async (total, shown) => {
+  const live = liveStream();
+  stubSse(() => live.response);
+  setup({ estimate: () => json(estimateBody(total)) });
+  await ask();
+  await screen.findByTestId("before-card");
+  expect(before()).toBe(shown);
+  expect(screen.getByTestId("after-value")).toHaveTextContent(en["ask.flow.counting"]);
+});
+
+test("blocked_by_cap sends no run request and shows the cap message", async () => {
+  stubSse(() => liveStream().response);
+  const { starts } = setup({ estimate: () => json(estimateBody("1", true)) });
+  await ask();
+  const msg = await screen.findByTestId("cap-message");
+  expect(msg).toHaveTextContent(en["ask.cost.capReached"]);
+  expect(within(msg).getByRole("link", { name: en["ask.cost.history"] })).toBeInTheDocument();
+  expect(starts).toHaveLength(0);
+  expect(screen.queryByTestId("before-card")).not.toBeInTheDocument();
+});
+
+test("a failed estimate shows unknown and the run still starts", async () => {
+  stubSse(() => liveStream().response);
+  const { starts } = setup({ estimate: () => json({ error: { code: "x" } }, 500) });
+  await ask();
+  await screen.findByTestId("before-card");
+  expect(before()).toBe(en["ask.flow.unknown"]);
+  await waitFor(() => {
+    expect(starts).toHaveLength(1);
+  });
+});
+
+test.each([
+  ["monthly_cap_reached", "ask.cost.capReached"],
+  ["cost_unbounded", "ask.cost.unbounded"],
+] as const)("a run start 409 %s shows its plain message", async (code, key) => {
+  stubSse(() => liveStream().response);
+  setup({ startReply: () => json({ error: { code, message: "x" } }, 409) });
+  await ask();
+  expect(await screen.findByText(en[key])).toBeInTheDocument();
+  expect(screen.queryByText(en["assistant.error.generic"])).not.toBeInTheDocument();
+});
+
+test("today and month line shows after completion and links to the run", async () => {
+  stubSse(() => fixedStream(frame(1, "run_completed", { response: response("0") })));
+  setup();
+  await ask();
+  const line = await screen.findByTestId("cost-line");
+  expect(line).toHaveTextContent("Today: $0.5 \u00b7 This month: $3.25");
+  expect(within(line).getByRole("link", { name: en["ask.cost.details"] })).toBeInTheDocument();
+});
+
+test("month shows unknown when a run this month has no known cost", async () => {
+  stubSse(() => fixedStream(frame(1, "run_completed", { response: response("0") })));
+  setup({ summary: () => json(summaryBody("0.5", "3.25", { today: 0, month: 1 })) });
+  await ask();
+  const line = await screen.findByTestId("cost-line");
+  expect(line).toHaveTextContent(`Today: $0.5 \u00b7 This month: ${en["ask.flow.unknown"]}`);
+  expect(line).not.toHaveTextContent("$3.25");
+});
+
+test("the cost line is hidden when the summary fails", async () => {
+  stubSse(() => fixedStream(frame(1, "run_completed", { response: response("0") })));
+  setup({ summary: () => json({ error: { code: "x" } }, 500) });
+  await ask();
+  await waitFor(() => {
+    expect(after()).toBe(en["ask.flow.free"]);
+  });
+  expect(screen.queryByTestId("cost-line")).not.toBeInTheDocument();
+});
+
+test("Before card and cap message render in Arabic RTL", async () => {
+  await i18n.changeLanguage("ar");
+  const live = liveStream();
+  stubSse(() => live.response);
+  setup({ estimate: () => json(estimateBody("0.5")) });
+  const input = await screen.findByLabelText(ar["ask.question.label"]);
+  fireEvent.change(input, { target: { value: "x" } });
+  const button = await screen.findByRole("button", { name: ar["ask.ask"] });
+  await waitFor(() => {
+    expect(button).toBeEnabled();
+  });
+  fireEvent.click(button);
+  await screen.findByTestId("before-card");
+  expect(screen.getByTestId("before-card").textContent).toMatch(ARABIC);
+  expect(document.documentElement.getAttribute("dir")).toBe("rtl");
+});
+
+test("the cap message renders in Arabic", async () => {
+  await i18n.changeLanguage("ar");
+  stubSse(() => liveStream().response);
+  setup({ estimate: () => json(estimateBody("1", true)) });
+  const input = await screen.findByLabelText(ar["ask.question.label"]);
+  fireEvent.change(input, { target: { value: "x" } });
+  const button = await screen.findByRole("button", { name: ar["ask.ask"] });
+  await waitFor(() => {
+    expect(button).toBeEnabled();
+  });
+  fireEvent.click(button);
+  expect((await screen.findByTestId("cap-message")).textContent).toMatch(ARABIC);
 });

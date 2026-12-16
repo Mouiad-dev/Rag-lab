@@ -659,6 +659,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{project_id}/runs:estimate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Estimate Run */
+        post: operations["estimate_run_api_v1_projects__project_id__runs_estimate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project_id}/runs:stream": {
         parameters: {
             query?: never;
@@ -788,6 +805,57 @@ export interface paths {
         };
         /** Get Provider Settings */
         get: operations["get_provider_settings_api_v1_projects__project_id__settings_providers_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/usage/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Usage Runs */
+        get: operations["usage_runs_api_v1_projects__project_id__usage_runs_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/usage/runs/{run_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Usage Run */
+        get: operations["usage_run_api_v1_projects__project_id__usage_runs__run_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/usage/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Usage Summary */
+        get: operations["usage_summary_api_v1_projects__project_id__usage_summary_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1403,6 +1471,20 @@ export interface components {
             /** Temporary Password */
             temporary_password: string | null;
             user: components["schemas"]["UserView"];
+        };
+        /** DailyUsageView */
+        DailyUsageView: {
+            /** Cost Usd */
+            cost_usd: string;
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Questions */
+            questions: number;
+            /** Unknown Cost */
+            unknown_cost: number;
         };
         /** DecisionRequest */
         DecisionRequest: {
@@ -2213,6 +2295,25 @@ export interface components {
             markdown: string;
             report: components["schemas"]["ScoutReport"];
         };
+        /** RunEstimateView */
+        RunEstimateView: {
+            /** Blocked By Cap */
+            blocked_by_cap: boolean;
+            /**
+             * Contract Version
+             * @default 1.0
+             * @constant
+             */
+            contract_version: "1.0";
+            /** Monthly Cap Usd */
+            monthly_cap_usd: string | null;
+            /** Paid Steps */
+            paid_steps: number;
+            /** Steps */
+            steps: components["schemas"]["StepEstimateView"][];
+            /** Total Max Usd */
+            total_max_usd: string | null;
+        };
         /**
          * RunEvent
          * @description One streamed run event; the wire shape is the flat object (discriminated on ``type``).
@@ -2619,6 +2720,26 @@ export interface components {
             /** Run Id */
             run_id: string;
         };
+        /** StepEstimateView */
+        StepEstimateView: {
+            /** Local */
+            local?: boolean | null;
+            /** Max Input Tokens */
+            max_input_tokens?: number | null;
+            /** Max Output Tokens */
+            max_output_tokens?: number | null;
+            /** Max Usd */
+            max_usd: string | null;
+            /** Model Profile Id */
+            model_profile_id?: string | null;
+            /** Provider */
+            provider?: string | null;
+            /**
+             * Step
+             * @enum {string}
+             */
+            step: "understanding" | "retrieving" | "picking" | "generating" | "checking_citations";
+        };
         /** StrategyRequest */
         StrategyRequest: {
             /** Config */
@@ -2703,6 +2824,152 @@ export interface components {
             project_ids?: string[] | null;
             /** Role */
             role?: ("member" | "admin") | null;
+        };
+        /** UsageMonthView */
+        UsageMonthView: {
+            /** Cap Percent */
+            cap_percent?: number | null;
+            /** Cap Spent Usd */
+            cap_spent_usd: string;
+            /** Cost Usd */
+            cost_usd: string;
+            /** Monthly Cap Usd */
+            monthly_cap_usd: string | null;
+            /** Questions */
+            questions: number;
+            /** Unknown Cost */
+            unknown_cost: number;
+        };
+        /** UsageRunDetail */
+        UsageRunDetail: {
+            /** Actor */
+            actor: string;
+            /** Cost Usd */
+            cost_usd: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Estimated Max Usd */
+            estimated_max_usd: string | null;
+            /** Local */
+            local: boolean | null;
+            /** Model Profile Id */
+            model_profile_id: string | null;
+            /** Question */
+            question: string;
+            /** Run Id */
+            run_id: string;
+            /** Saved Percent */
+            saved_percent?: number | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "answered" | "abstained" | "ungrounded" | "failed" | "cancelled";
+            /** Steps */
+            steps: components["schemas"]["UsageStepView"][];
+            /** Technique Id */
+            technique_id: string;
+        };
+        /** UsageRunItem */
+        UsageRunItem: {
+            /** Actor */
+            actor: string;
+            /** Cost Usd */
+            cost_usd: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Estimated Max Usd */
+            estimated_max_usd: string | null;
+            /** Local */
+            local: boolean | null;
+            /** Model Profile Id */
+            model_profile_id: string | null;
+            /** Question */
+            question: string;
+            /** Run Id */
+            run_id: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "answered" | "abstained" | "ungrounded" | "failed" | "cancelled";
+            /** Technique Id */
+            technique_id: string;
+        };
+        /** UsageRunList */
+        UsageRunList: {
+            /** Items */
+            items: components["schemas"]["UsageRunItem"][];
+            /** Next Before */
+            next_before: string | null;
+            /** Next Before Id */
+            next_before_id: string | null;
+        };
+        /** UsageStepView */
+        UsageStepView: {
+            /** Cached Tokens */
+            cached_tokens: number;
+            /** Cost Usd */
+            cost_usd: string | null;
+            /** Estimated Max Usd */
+            estimated_max_usd: string | null;
+            /** Input Tokens */
+            input_tokens: number;
+            /** Local */
+            local: boolean | null;
+            /** Model Profile Id */
+            model_profile_id: string | null;
+            /** Output Tokens */
+            output_tokens: number;
+            /** Provider */
+            provider: string | null;
+            /**
+             * Step
+             * @enum {string}
+             */
+            step: "understanding" | "retrieving" | "picking" | "generating" | "checking_citations" | "other";
+        };
+        /** UsageSummaryView */
+        UsageSummaryView: {
+            /**
+             * Contract Version
+             * @default 1.0
+             * @constant
+             */
+            contract_version: "1.0";
+            /** Daily */
+            daily: components["schemas"]["DailyUsageView"][];
+            /**
+             * Days
+             * @enum {integer}
+             */
+            days: 7 | 30;
+            /** Estimate Vs Real Percent */
+            estimate_vs_real_percent?: number | null;
+            month: components["schemas"]["UsageMonthView"];
+            /** Per Question Usd */
+            per_question_usd: string | null;
+            today: components["schemas"]["UsageTodayView"];
+            /**
+             * Who
+             * @enum {string}
+             */
+            who: "mine" | "all";
+        };
+        /** UsageTodayView */
+        UsageTodayView: {
+            /** Cost Usd */
+            cost_usd: string;
+            /** Questions */
+            questions: number;
+            /** Unknown Cost */
+            unknown_cost: number;
         };
         /** UserView */
         UserView: {
@@ -4329,6 +4596,41 @@ export interface operations {
             };
         };
     };
+    estimate_run_api_v1_projects__project_id__runs_estimate_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RunRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunEstimateView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     start_run_api_v1_projects__project_id__runs_stream_post: {
         parameters: {
             query?: never;
@@ -4615,6 +4917,108 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ProviderSettingsResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    usage_runs_api_v1_projects__project_id__usage_runs_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+                before?: string | null;
+                before_id?: string | null;
+                who?: "mine" | "all";
+            };
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UsageRunList"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    usage_run_api_v1_projects__project_id__usage_runs__run_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UsageRunDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    usage_summary_api_v1_projects__project_id__usage_summary_get: {
+        parameters: {
+            query?: {
+                days?: number;
+                who?: "mine" | "all";
+            };
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UsageSummaryView"];
                 };
             };
             /** @description Validation Error */
