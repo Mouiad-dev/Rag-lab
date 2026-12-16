@@ -375,6 +375,13 @@
       "gap": null
     },
     {
+      "method": "POST",
+      "path": "/api/v1/projects/{project_id}/runs:estimate",
+      "check": "write_body",
+      "evidence": [],
+      "gap": null
+    },
+    {
       "method": "GET",
       "path": "/api/v1/projects/{project_id}/scout/proposals",
       "check": "generic_get",

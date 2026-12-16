@@ -97,6 +97,7 @@ BODIES: dict[tuple[str, str], dict] = {
     ("POST", P + "/retrieval:preview"): {"pipeline": SPEC, "query": "q"},
     ("POST", P + "/runs"): {"question": "q"},
     ("POST", P + "/runs:stream"): {"question": "q"},
+    ("POST", P + "/runs:estimate"): {"question": "q"},
     ("POST", P + "/scout/proposals/{proposal_id}/decision"): {"decision": "defer"},
     ("POST", P + "/scout/runs:run-now"): {"dry_run": True},
 }

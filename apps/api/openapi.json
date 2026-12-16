@@ -3611,6 +3611,66 @@
         "title": "RunDetail",
         "type": "object"
       },
+      "RunEstimateView": {
+        "additionalProperties": false,
+        "properties": {
+          "blocked_by_cap": {
+            "title": "Blocked By Cap",
+            "type": "boolean"
+          },
+          "contract_version": {
+            "const": "1.0",
+            "default": "1.0",
+            "title": "Contract Version",
+            "type": "string"
+          },
+          "monthly_cap_usd": {
+            "anyOf": [
+              {
+                "pattern": "^(0|[1-9][0-9]{0,11})(\\.[0-9]{1,40})?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Monthly Cap Usd"
+          },
+          "paid_steps": {
+            "minimum": 0.0,
+            "title": "Paid Steps",
+            "type": "integer"
+          },
+          "steps": {
+            "items": {
+              "$ref": "#/components/schemas/StepEstimateView"
+            },
+            "title": "Steps",
+            "type": "array"
+          },
+          "total_max_usd": {
+            "anyOf": [
+              {
+                "pattern": "^(0|[1-9][0-9]{0,11})(\\.[0-9]{1,40})?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total Max Usd"
+          }
+        },
+        "required": [
+          "steps",
+          "total_max_usd",
+          "paid_steps",
+          "monthly_cap_usd",
+          "blocked_by_cap"
+        ],
+        "title": "RunEstimateView",
+        "type": "object"
+      },
       "RunEvent": {
         "description": "One streamed run event; the wire shape is the flat object (discriminated on ``type``).",
         "discriminator": {
@@ -4733,6 +4793,101 @@
           "run_id"
         ],
         "title": "StartedRun",
+        "type": "object"
+      },
+      "StepEstimateView": {
+        "additionalProperties": false,
+        "properties": {
+          "local": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Local"
+          },
+          "max_input_tokens": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Input Tokens"
+          },
+          "max_output_tokens": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Output Tokens"
+          },
+          "max_usd": {
+            "anyOf": [
+              {
+                "pattern": "^(0|[1-9][0-9]{0,11})(\\.[0-9]{1,40})?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Usd"
+          },
+          "model_profile_id": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Profile Id"
+          },
+          "provider": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provider"
+          },
+          "step": {
+            "enum": [
+              "understanding",
+              "retrieving",
+              "picking",
+              "generating",
+              "checking_citations"
+            ],
+            "title": "Step",
+            "type": "string"
+          }
+        },
+        "required": [
+          "step",
+          "max_usd"
+        ],
+        "title": "StepEstimateView",
         "type": "object"
       },
       "StrategyRequest": {
@@ -7615,6 +7770,55 @@
           }
         },
         "summary": "Stream Events"
+      }
+    },
+    "/api/v1/projects/{project_id}/runs:estimate": {
+      "post": {
+        "operationId": "estimate_run_api_v1_projects__project_id__runs_estimate_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RunRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunEstimateView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Estimate Run"
       }
     },
     "/api/v1/projects/{project_id}/runs:stream": {

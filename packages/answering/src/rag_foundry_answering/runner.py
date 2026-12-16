@@ -200,11 +200,9 @@ class LocalRunner:
 
     async def _cap_verdict(self, scope: Scope, estimate: RunEstimate) -> tuple[Decimal | None, str | None]:
         """Return (monthly cap, error code or None). Only paid steps are ever checked against the cap."""
-        if estimate.paid_steps == 0:
-            return None, None
         cap = await self._cap_source.monthly_cap(scope)
-        if cap is None:
-            return None, None
+        if cap is None or estimate.paid_steps == 0:
+            return cap, None
         if estimate.total_max_usd is None:
             return cap, "cost_unbounded"
         async with self._uow(read_only=True) as uow:
