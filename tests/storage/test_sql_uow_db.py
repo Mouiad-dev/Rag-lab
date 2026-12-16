@@ -279,6 +279,14 @@ async def test_read_only_uow_rejects_every_repository_write():
                     "record": uow.run_usage.record(scope, make_new_run_usage("ro-usage"), NOW),
                     "purge_before": uow.run_usage.purge_before(NOW),
                 },
+                "controls": {
+                    "set_project": uow.controls.set_project(
+                        scope, "paid_models", True, locked=False, actor="test", now=NOW
+                    ),
+                    "clear_project": uow.controls.clear_project(scope, "paid_models"),
+                    "set_user": uow.controls.set_user(scope, "test", "paid_models", True, NOW),
+                    "clear_user": uow.controls.clear_user(scope, "test", "paid_models"),
+                },
                 "tokens": {
                     "create": uow.tokens.create(make_token(scope.tenant_id)),
                     "revoke": uow.tokens.revoke(scope.tenant_id, "00000000-0000-4000-8000-000000000001", "test", NOW),

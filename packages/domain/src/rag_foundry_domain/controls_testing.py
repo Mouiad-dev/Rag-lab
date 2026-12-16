@@ -200,6 +200,12 @@ async def check_invalid_writes_raise_without_writing(factory: ControlsRepoFactor
     assert await repo.user_values(scope, "actor-1") == ()
 
 
+async def check_clear_unknown_control_raises(factory: ControlsRepoFactory) -> None:
+    repo, scope = await factory(), make_scope()
+    await _raises_controls(repo.clear_project(scope, "nope"), "unknown_control")
+    await _raises_controls(repo.clear_user(scope, "actor-1", "nope"), "unknown_control")
+
+
 CONTROLS_REPOSITORY_CHECKS = (
     check_round_trip_bool_choice_money,
     check_version_increments_and_lock_kept,
@@ -207,4 +213,5 @@ CONTROLS_REPOSITORY_CHECKS = (
     check_actor_isolation,
     check_clear_returns_false_when_absent,
     check_invalid_writes_raise_without_writing,
+    check_clear_unknown_control_raises,
 )

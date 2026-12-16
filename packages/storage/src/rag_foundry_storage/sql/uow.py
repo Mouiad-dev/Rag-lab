@@ -17,6 +17,7 @@ from rag_foundry_storage.sql.auth_repository import (
     SqlAuthAuditRepository,
     SqlProjectAuthPolicyRepository,
 )
+from rag_foundry_storage.sql.controls_repository import SqlControlsRepository
 from rag_foundry_storage.sql.experiment_repository import SqlExperimentRunRepository
 from rag_foundry_storage.sql.extraction_repository import SqlExtractionRepository
 from rag_foundry_storage.sql.index_repository import SqlIndexRepository
@@ -68,6 +69,7 @@ class SqlUnitOfWork:
             "approvals": SqlApprovalRequestRepository(self._session),
             "experiments": SqlExperimentRunRepository(self._session),
             "run_usage": SqlRunUsageRepository(self._session),
+            "controls": SqlControlsRepository(self._session),
             "tokens": SqlApiTokenRepository(self._session),
             "auth_audit": SqlAuthAuditRepository(self._session),
             "auth_policies": SqlProjectAuthPolicyRepository(self._session),
@@ -125,6 +127,10 @@ class SqlUnitOfWork:
     @property
     def run_usage(self):
         return self._repo("run_usage")
+
+    @property
+    def controls(self):
+        return self._repo("controls")
 
     @property
     def tokens(self):
