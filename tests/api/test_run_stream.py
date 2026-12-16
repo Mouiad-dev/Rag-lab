@@ -10,6 +10,7 @@ import logging
 import os
 import sys
 import uuid
+from decimal import Decimal
 from types import SimpleNamespace
 
 import anyio
@@ -347,6 +348,11 @@ def test_answered_r02_stream_order_shape_and_no_nonce(built):  # noqa: F811
             ("checking_citations", "started"),
             ("checking_citations", "finished"),
         ]
+        finished = [
+            f["json"]["data"] for f in frames if f["event"] == "stage" and f["json"]["data"]["phase"] == "finished"
+        ]
+        assert all(isinstance(d["elapsed_ms"], int) for d in finished)
+        assert any(d["cost_usd"] == "0" for d in finished)  # the hub's decimal_string path
         streamed = frames[-1]["json"]["data"]["response"]
         assert RunResponse.model_validate(streamed).status == "answered"
         sync = await call(app, "POST", runs, json_body=body)
@@ -716,6 +722,28 @@ def test_replay_after_grace_reads_from_postgres():
             assert _seqs(by_query) == [7, 8]
             other = await call(app, "GET", f"/api/v1/projects/{uuid.uuid4()}/runs/{run_id}/events")
             assert other.status == 404
+
+            async def with_metrics(sink, run_id):
+                await sink(
+                    StageEvent("generating", phase="finished", elapsed_ms=90, input_tokens=100, cost_usd=Decimal("0"))
+                )
+                return _response(run_id)
+
+            metrics_runner = StubRunner(with_metrics)
+            metrics_app = _app(RunHub(db.uow, metrics_runner, grace_s=0))
+            metrics_id = (
+                await call(metrics_app, "POST", START, json_body={"question": "Q", "technique_id": "R01"})
+            ).json["run_id"]
+            await read_events(metrics_app, metrics_id)
+            await asyncio.sleep(0.05)
+            _, stored = await read_events(metrics_app, metrics_id)  # from Postgres: metrics survive the round trip
+            stage = next(f["json"]["data"] for f in stored if f["event"] == "stage")
+            assert (stage["phase"], stage["elapsed_ms"], stage["input_tokens"], stage["cost_usd"]) == (
+                "finished",
+                90,
+                100,
+                "0",
+            )
         finally:
             await db.dispose()
 

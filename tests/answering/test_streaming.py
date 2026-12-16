@@ -170,6 +170,22 @@ def test_event_order(built):
     assert evidence.evidence and evidence.evidence[0].marker == "S1"
 
 
+def test_chat_error_inside_generating_emits_failed_stage_then_propagates(built):
+    def boom(_request):
+        raise ConnectionError("provider down")
+
+    events = []
+
+    async def collect(event):
+        events.append(event)
+
+    with pytest.raises(ConnectionError):
+        asyncio.run(_call(built, boom, stream=True, sink=collect))
+    stages = [(e.name, e.phase) for e in events if isinstance(e, StageEvent)]
+    assert ("generating", "started") in stages and stages[-1] == ("generating", "failed")
+    assert ("generating", "finished") not in stages and ("checking_citations", "started") not in stages
+
+
 def test_no_evidence_abstain_emits_no_generating(built):
     version = built[4]
     empty = StaticRetriever(
