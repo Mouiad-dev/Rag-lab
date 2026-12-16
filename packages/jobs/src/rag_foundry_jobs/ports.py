@@ -51,6 +51,10 @@ class JobError(Exception):
             "unsupported_media",
             "page_set_source_not_found",
             "page_set_failed",
+            "index_source_not_found",
+            "non_local_model",
+            "provider_unavailable",
+            "index_build_failed",
         }
     )
 

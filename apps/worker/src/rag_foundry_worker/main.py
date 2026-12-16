@@ -14,12 +14,23 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from rag_foundry_answering.runner import retry_policy
 from rag_foundry_core.settings import Settings, load_settings
 from rag_foundry_domain import LOCAL_DEV_SCOPE
+from rag_foundry_domain.runtime_settings import RuntimeSettings, load_runtime_settings_file
+from rag_foundry_domain.settings_store import RuntimeSettingsService
+from rag_foundry_indexing import IndexService
+from rag_foundry_ingestion.anchor_service import AnchorService
 from rag_foundry_jobs.extraction import EXTRACTION_JOB_TYPE
+from rag_foundry_jobs.index_build import INDEX_BUILD_JOB_TYPE
 from rag_foundry_jobs.page_sets import PAGE_SET_JOB_TYPE
 from rag_foundry_jobs.ports import JobError
 from rag_foundry_jobs.registry import JobRegistry
+from rag_foundry_providers.adapters.ollama import ollama_embedding_profile
+from rag_foundry_providers.config import Endpoint
+from rag_foundry_providers.factories import default_adapter_registry
+from rag_foundry_providers.ledger import RecordingEmbeddingModel, UsageLedger
+from rag_foundry_providers.resilience import ResilientEmbeddingModel
 from rag_foundry_sandbox import ContainerSandbox, CredentialBroker
 from rag_foundry_sandbox.errors import SandboxError
 from rag_foundry_sandbox.ports import Sandbox
@@ -32,6 +43,7 @@ from rag_foundry_techniques.catalogue_path import resolve_catalogue_path
 from sqlalchemy.exc import OperationalError
 
 from rag_foundry_worker.extraction_job import ExtractionJobHandler, build_extraction_service
+from rag_foundry_worker.index_build_job import IndexBuildJobHandler, IndexBuildRuntime
 from rag_foundry_worker.jobs.postgres import PostgresJobEngine, SqlScopeGuard
 from rag_foundry_worker.page_set_job import PageSetJobHandler, build_page_set_service
 from rag_foundry_worker.scout_job import ScoutJobHandler, ScoutJobRuntime
@@ -132,6 +144,31 @@ async def _serve(settings: Settings, heartbeat_file: Path | None) -> None:
                 lambda: build_page_set_service(LocalObjectStore(settings.object_store_root), database.uow)
             ),
         )
+
+        async def index_build_runtime(ctx) -> IndexBuildRuntime:
+            store = LocalObjectStore(settings.object_store_root)
+            base, file_keys = (RuntimeSettings(), frozenset())
+            if settings.runtime_config_path is not None:
+                base, file_keys = load_runtime_settings_file(settings.runtime_config_path)
+            async with database.uow(read_only=True) as uow:
+                runtime = RuntimeSettingsService(base, file_keys=file_keys, repo=uow.settings)
+                idx = await runtime.indexing(ctx.scope)
+                run_settings = await runtime.run_settings(ctx.scope)
+            anchors = AnchorService(store, database.uow, provider_namespace=settings.provider_namespace)
+            embedder = ResilientEmbeddingModel(
+                RecordingEmbeddingModel(
+                    default_adapter_registry().build(
+                        ollama_embedding_profile(),
+                        Endpoint(id="ollama", adapter="ollama", base_url=settings.ollama_base_url, local=True),
+                    ),
+                    UsageLedger(),
+                ),
+                retry_policy(run_settings),
+            )
+            service = IndexService(store, database.uow, anchors, batch_size=idx.embed_batch_size)
+            return IndexBuildRuntime(database.uow, service, embedder)
+
+        registry.register(INDEX_BUILD_JOB_TYPE, IndexBuildJobHandler(index_build_runtime))
         catalogue = None
         scout_config = None
         if settings.scout_config_path is not None:

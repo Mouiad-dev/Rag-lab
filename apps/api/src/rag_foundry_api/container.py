@@ -25,6 +25,7 @@ from rag_foundry_ingestion.extraction import ExtractionService
 from rag_foundry_ingestion.intake import IntakeService
 from rag_foundry_ingestion.page_sets import PageSetService
 from rag_foundry_jobs.extraction import EXTRACTION_JOB_TYPE, ExtractionJobPayload
+from rag_foundry_jobs.index_build import INDEX_BUILD_JOB_TYPE, IndexBuildJobPayload
 from rag_foundry_jobs.page_sets import PAGE_SET_JOB_TYPE, PageSetJobPayload
 from rag_foundry_jobs.ports import JobError, JobQueue
 from rag_foundry_jobs.registry import validate_job_payload
@@ -125,6 +126,21 @@ def build_reranker(settings: Settings) -> tuple[bool, Callable[[], Reranker | No
     return True, lambda: shared
 
 
+def validate_job(job_type: str, payload: dict) -> None:
+    if job_type == SCOUT_JOB_TYPE:
+        validate_job_payload(ScoutRunPayload, payload)
+        return
+    if job_type == PAGE_SET_JOB_TYPE:
+        validate_job_payload(PageSetJobPayload, payload)
+        return
+    if job_type == INDEX_BUILD_JOB_TYPE:
+        validate_job_payload(IndexBuildJobPayload, payload)
+        return
+    if job_type != EXTRACTION_JOB_TYPE:
+        raise JobError("job_type_unknown", retryable=False)
+    validate_job_payload(ExtractionJobPayload, payload)
+
+
 @dataclass(frozen=True)
 class AppContainer:
     settings: Settings
@@ -209,18 +225,7 @@ async def open_container(
                 snap = await RuntimeSettingsService(base, file_keys=file_keys, repo=uow.settings).run_snapshot(scope)
             return snap.run
 
-        def validate(job_type: str, payload: dict) -> None:
-            if job_type == SCOUT_JOB_TYPE:
-                validate_job_payload(ScoutRunPayload, payload)
-                return
-            if job_type == PAGE_SET_JOB_TYPE:
-                validate_job_payload(PageSetJobPayload, payload)
-                return
-            if job_type != EXTRACTION_JOB_TYPE:
-                raise JobError("job_type_unknown", retryable=False)
-            validate_job_payload(ExtractionJobPayload, payload)
-
-        jobs = SqlJobQueue(SqlJobStore(database), validate) if settings.job_engine == "postgres" else None
+        jobs = SqlJobQueue(SqlJobStore(database), validate_job) if settings.job_engine == "postgres" else None
         extraction = ExtractionService(store, factory, extractors=EXTRACTORS, limits=ExtractionLimits())
         if settings.environment in ("dev", "test"):
             await ensure_local_scope(factory, LOCAL_DEV_SCOPE)
