@@ -186,7 +186,20 @@ test("documents but no ready index: line 1 says not ready, line 2 still shows", 
   expect(await screen.findByText(en["flow.how.notReady"])).toBeInTheDocument();
   expect(screen.getByRole("heading", { name: en["flow.how.line2"] })).toBeInTheDocument();
   expect(screen.getByText(en["ask.stop.check"])).toBeInTheDocument();
+  expect(screen.queryByText(/This is what really ran for/)).toBeNull();
 });
+
+test.each(["documents", "settings/providers"])(
+  "a failed %s request shows one error line",
+  async (failing) => {
+    setup("/flow", { failing: [failing] });
+    await page();
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(en["flow.how.error"]);
+    expect(screen.getAllByRole("alert")).toHaveLength(1);
+    expect(screen.queryByRole("heading", { name: en["flow.how.line2"] })).toBeNull();
+  },
+);
 
 test("a request error shows one error line and no zeros", async () => {
   setup("/flow", { failing: ["index-versions"] });
@@ -229,7 +242,7 @@ test("renders in Arabic with rtl", async () => {
   expect(await screen.findByRole("heading", { name: ar["flow.how.line1"] })).toBeInTheDocument();
   expect(screen.getByRole("heading", { name: ar["flow.how.line2"] })).toBeInTheDocument();
   expect(screen.getByText(ar["flow.how.split"])).toBeInTheDocument();
-  expect(/[؀-ۿ]/.test(document.body.textContent)).toBe(true);
+  expect(/[\u0600-\u06ff]/.test(document.body.textContent)).toBe(true);
 });
 
 test("/dev/overview still renders the old flow page", async () => {

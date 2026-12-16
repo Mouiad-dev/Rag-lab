@@ -146,7 +146,7 @@ export default function HowItWorksPage({ client }: { client: ApiClient }) {
   );
 
   let content;
-  if (documents.isError || versions.isError) {
+  if (documents.isError || versions.isError || settings.isError) {
     content = (
       <div role="alert" className="flex items-start gap-2 text-destructive">
         <AlertCircleIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
@@ -259,13 +259,15 @@ export default function HowItWorksPage({ client }: { client: ApiClient }) {
           tone={LINE2_TONE}
           columns="grid-cols-5"
         />
-        <p className="text-sm text-muted-foreground">
-          {t("flow.how.footer", { names: list })} {t("flow.how.changePre")}{" "}
-          <Link to="/dev" className="text-primary underline underline-offset-4">
-            {t("nav.dev")}
-          </Link>
-          .
-        </p>
+        {ready ? (
+          <p className="text-sm text-muted-foreground">
+            {t("flow.how.footer", { names: list })} {t("flow.how.changePre")}{" "}
+            <Link to="/dev" className="text-primary underline underline-offset-4">
+              {t("nav.dev")}
+            </Link>
+            .
+          </p>
+        ) : null}
       </>
     );
   }
