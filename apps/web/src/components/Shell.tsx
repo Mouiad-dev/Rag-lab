@@ -75,7 +75,7 @@ function ShellLayout({
           setDialogOpen(true);
         } else if (event.type === "auth-not-configured") {
           setNotice({ kind: "not-configured" });
-        } else {
+        } else if (event.type === "auth-rate-limited") {
           setNotice({ kind: "rate-limited", seconds: event.retryAfterSeconds });
         }
       }),

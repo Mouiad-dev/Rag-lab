@@ -5,7 +5,8 @@
 export type AuthEvent =
   | { type: "auth-required"; invalid: boolean; sentToken: string | null }
   | { type: "auth-not-configured" }
-  | { type: "auth-rate-limited"; retryAfterSeconds: number | null };
+  | { type: "auth-rate-limited"; retryAfterSeconds: number | null }
+  | { type: "signed-out" };
 
 type Listener = (event: AuthEvent) => void;
 
