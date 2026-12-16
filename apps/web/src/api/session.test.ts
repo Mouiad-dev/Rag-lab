@@ -8,7 +8,7 @@ import {
   type SessionLocks,
   type SessionOptions,
 } from "./session";
-import { clearToken, getToken, getTokenKind, setToken } from "./token";
+import { clearToken, getToken, getTokenKind, setSessionToken, setToken } from "./token";
 
 const BASE = "http://localhost";
 // Built at runtime so no token-shaped literal sits in the source.
@@ -516,5 +516,146 @@ describe("session", () => {
       await vi.advanceTimersByTimeAsync(0);
       expect(calls).toHaveLength(0);
     });
+  });
+});
+
+describe("changePassword", () => {
+  const NEW_PASSWORD = "another long passphrase";
+  let session: Session;
+
+  beforeEach(() => {
+    clearToken();
+  });
+
+  afterEach(() => {
+    session.dispose();
+    clearToken();
+  });
+
+  function run(respond: (call: Call) => Response) {
+    const f = fakeFetch(respond);
+    session = createSession({ baseUrl: BASE, fetch: f.fn, setTimer: () => () => undefined });
+    setSessionToken(jwt("old"), 900);
+    return f;
+  }
+
+  it("posts the body with bearer and CSRF, then refreshes once for a new token", async () => {
+    // A session token is only accepted via login or refresh; sign in first.
+    const f = fakeFetch((call) => {
+      if (call.url.endsWith("/login")) return jsonResponse(200, loginBody(jwt("first")));
+      if (call.url.endsWith("/auth/password")) return new Response(null, { status: 204 });
+      return jsonResponse(200, loginBody(jwt("second")));
+    });
+    session = createSession({ baseUrl: BASE, fetch: f.fn, setTimer: () => () => undefined });
+    await session.login({ username: "ana", password: PASSWORD, staySignedIn: false });
+    const result = await session.changePassword({
+      currentPassword: PASSWORD,
+      newPassword: NEW_PASSWORD,
+    });
+    expect(result).toEqual({ ok: true });
+    const post = f.calls.filter((c) => c.url === `${BASE}/api/v1/auth/password`);
+    expect(post).toHaveLength(1);
+    const headers = post[0]?.init.headers as Record<string, string>;
+    expect(headers["Authorization"]).toBe(`Bearer ${jwt("first")}`);
+    expect(headers["X-RAG-Foundry-CSRF"]).toBe("1");
+    expect(JSON.parse(String(post[0]?.init.body))).toEqual({
+      current_password: PASSWORD,
+      new_password: NEW_PASSWORD,
+    });
+    expect(f.calls.filter((c) => c.url.endsWith("/auth/refresh"))).toHaveLength(1);
+    expect(getToken()).toBe(jwt("second"));
+  });
+
+  it("maps 401 password_wrong, 422 policy, 429, 409 and others", async () => {
+    const answers: Response[] = [
+      jsonResponse(401, { error: { code: "password_wrong" } }),
+      jsonResponse(422, { error: { code: "password_policy", detail: { reason: "too_short" } } }),
+      jsonResponse(429, { error: { code: "auth_rate_limited" } }, { "Retry-After": "30" }),
+      jsonResponse(409, { error: { code: "password_change_session_only" } }),
+      jsonResponse(500, { error: { code: "boom" } }),
+    ];
+    const f = run(() => answers.shift() ?? jsonResponse(500, {}));
+    const input = { currentPassword: PASSWORD, newPassword: NEW_PASSWORD };
+    expect(await session.changePassword(input)).toEqual({ ok: false, reason: "wrong" });
+    expect(await session.changePassword(input)).toEqual({
+      ok: false,
+      reason: "policy",
+      detail: "too_short",
+    });
+    expect(await session.changePassword(input)).toEqual({
+      ok: false,
+      reason: "rate_limited",
+      retryAfterSeconds: 30,
+    });
+    expect(await session.changePassword(input)).toEqual({ ok: false, reason: "session_only" });
+    expect(await session.changePassword(input)).toEqual({ ok: false, reason: "unknown" });
+    // No refresh after a failure.
+    expect(f.calls.filter((c) => c.url.endsWith("/auth/refresh"))).toHaveLength(0);
+  });
+
+  it("a 401 other than password_wrong refreshes and retries the POST once", async () => {
+    let posts = 0;
+    const f = run((call) => {
+      if (call.url.endsWith("/auth/refresh")) return jsonResponse(200, loginBody(jwt("fresh")));
+      posts += 1;
+      return posts === 1
+        ? jsonResponse(401, { error: { code: "auth_invalid" } })
+        : new Response(null, { status: 204 });
+    });
+    const result = await session.changePassword({
+      currentPassword: PASSWORD,
+      newPassword: NEW_PASSWORD,
+    });
+    // 1 refresh before the retry, 1 after the 204.
+    expect(result).toEqual({ ok: true });
+    const urls = f.calls.map((c) => c.url.replace(`${BASE}/api/v1/auth/`, ""));
+    expect(urls).toEqual(["password", "refresh", "password", "refresh"]);
+    const retry = f.calls[2]?.init.headers as Record<string, string>;
+    expect(retry["Authorization"]).toBe(`Bearer ${jwt("fresh")}`);
+  });
+
+  it("a 401 whose refresh fails returns signed_out and raises auth-required", async () => {
+    const events: AuthEvent[] = [];
+    const off = onAuthEvent((e) => events.push(e));
+    const f = run((call) =>
+      call.url.endsWith("/auth/refresh")
+        ? jsonResponse(401, { error: { code: "refresh_invalid" } })
+        : jsonResponse(401, { error: { code: "auth_invalid" } }),
+    );
+    const result = await session.changePassword({
+      currentPassword: PASSWORD,
+      newPassword: NEW_PASSWORD,
+    });
+    off();
+    expect(result).toEqual({ ok: false, reason: "signed_out" });
+    expect(f.calls.filter((c) => c.url.endsWith("/auth/password"))).toHaveLength(1);
+    expect(events).toEqual([{ type: "auth-required", invalid: true, sentToken: jwt("old") }]);
+  });
+
+  it("a 204 whose refresh fails is ok with signedOut and raises auth-required", async () => {
+    const events: AuthEvent[] = [];
+    const off = onAuthEvent((e) => events.push(e));
+    run((call) =>
+      call.url.endsWith("/auth/refresh")
+        ? jsonResponse(401, { error: { code: "refresh_invalid" } })
+        : new Response(null, { status: 204 }),
+    );
+    const result = await session.changePassword({
+      currentPassword: PASSWORD,
+      newPassword: NEW_PASSWORD,
+    });
+    off();
+    expect(result).toEqual({ ok: true, signedOut: true });
+    expect(events).toEqual([{ type: "auth-required", invalid: false, sentToken: jwt("old") }]);
+  });
+
+  it("reports a network failure without throwing", async () => {
+    session = createSession({
+      baseUrl: BASE,
+      fetch: (() => Promise.reject(new TypeError("offline"))) as typeof fetch,
+    });
+    expect(
+      await session.changePassword({ currentPassword: PASSWORD, newPassword: NEW_PASSWORD }),
+    ).toEqual({ ok: false, reason: "network" });
   });
 });

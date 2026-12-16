@@ -22,6 +22,7 @@ function fakeSession(result: LoginResult) {
   const login = vi.fn<Session["login"]>(() => Promise.resolve(result));
   const session: Session = {
     login,
+    changePassword: () => Promise.resolve({ ok: false, reason: "unknown" }),
     refresh: () => Promise.resolve(false),
     logout: () => Promise.resolve(),
     dispose: () => undefined,

@@ -177,7 +177,7 @@ export async function subscribeEvents(opts: SubscribeOptions): Promise<void> {
       if (token !== null) headers["Authorization"] = `Bearer ${token}`;
       const response = await fetchImpl(url, { headers, signal });
       if (response.status >= 400 && response.status < 500) {
-        // 401/429 raise auth events (read from a clone) and never reconnect.
+        // 401/403/429 raise auth events (read from a clone) and never reconnect.
         await reportAuthResponse(response, token);
         response.body?.cancel().catch(() => undefined);
         onStatus("failed");

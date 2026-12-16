@@ -8,7 +8,9 @@ import { session as defaultSession, type Session } from "../api/session.ts";
 import { clearToken, getToken, getTokenKind, subscribe } from "../api/token.ts";
 import { safeRedirect } from "../auth/safeRedirect.ts";
 import { PROJECT_ID } from "../config.ts";
+import ChangePasswordDialog from "../auth/ChangePasswordDialog.tsx";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { InspectorProvider } from "../inspector/InspectorContext.tsx";
 import TopBar from "./TopBar.tsx";
 import { useMe } from "./useMe.ts";
@@ -45,6 +47,9 @@ function ShellLayout({
   const navigate = useNavigate();
   // One refresh and one navigation for any number of parallel 401s or a sign out.
   const busy = useRef(false);
+  const [pwOpen, setPwOpen] = useState(false);
+  // A 403 password_change_required from any page query.
+  const [pwRequired, setPwRequired] = useState(false);
 
   const goToLogin = async (reason?: "expired" | "token_invalid") => {
     // Only the current path (never an origin); safeRedirect drops anything unsafe.
@@ -97,6 +102,8 @@ function ShellLayout({
           void goToLogin().finally(() => {
             busy.current = false;
           });
+        } else if (event.type === "password-change-required") {
+          setPwRequired(true);
         } else if (event.type === "auth-not-configured") {
           setNotice({ kind: "not-configured" });
         } else if (event.type === "auth-rate-limited") {
@@ -114,6 +121,26 @@ function ShellLayout({
     meData !== undefined &&
     Array.isArray(meData.project_ids) &&
     !meData.project_ids.includes(PROJECT_ID);
+
+  // Never forced in dev, token or OIDC mode: only a username/password session has a password.
+  const isSession = meData?.mode === "session";
+  const pwForced = isSession && (meData.must_change_password || pwRequired);
+
+  const signOut = () => {
+    // Never ignored, even while a 401 is being handled.
+    busy.current = true;
+    void (async () => {
+      try {
+        await session.logout();
+        queryClient.clear();
+        setPwOpen(false);
+        setPwRequired(false);
+        await navigate({ to: "/login", search: {} });
+      } finally {
+        busy.current = false;
+      }
+    })();
+  };
 
   let noticeText: string | null = null;
   if (notice?.kind === "not-configured") noticeText = t("auth.not_configured");
@@ -152,20 +179,31 @@ function ShellLayout({
         onSignIn={() => {
           void goToLogin();
         }}
-        onSignOut={() => {
-          // Never ignored, even while a 401 is being handled.
-          busy.current = true;
-          void (async () => {
-            try {
-              await session.logout();
-              queryClient.clear();
-              await navigate({ to: "/login", search: {} });
-            } finally {
-              busy.current = false;
-            }
-          })();
-        }}
+        onSignOut={signOut}
+        extraItems={
+          isSession ? (
+            <DropdownMenuItem
+              onSelect={() => {
+                setPwOpen(true);
+              }}
+            >
+              {t("pw.menu")}
+            </DropdownMenuItem>
+          ) : undefined
+        }
       />
+      {isSession && (
+        <ChangePasswordDialog
+          open={pwForced || pwOpen}
+          forced={pwForced}
+          session={session}
+          onClose={() => {
+            setPwOpen(false);
+            setPwRequired(false);
+          }}
+          onSignOut={signOut}
+        />
+      )}
       <main
         id="main-content"
         ref={mainRef}

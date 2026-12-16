@@ -128,3 +128,23 @@ describe("auth event carries the sent token", () => {
     expect(events).toEqual([{ type: "auth-required", invalid: true, sentToken: token }]);
   });
 });
+
+describe("password change gate", () => {
+  it("emits password-change-required only for 403 password_change_required", async () => {
+    const events: AuthEvent[] = [];
+    const off = onAuthEvent((e) => events.push(e));
+    const make = (status: number, code: string) =>
+      createApiClient({
+        baseUrl: "http://localhost",
+        fetch: (async () =>
+          new Response(JSON.stringify({ error: { code } }), {
+            status,
+            headers: { "Content-Type": "application/json" },
+          })) as unknown as typeof fetch,
+      });
+    await make(403, "forbidden").GET("/health");
+    await make(403, "password_change_required").GET("/health");
+    off();
+    expect(events).toEqual([{ type: "password-change-required" }]);
+  });
+});

@@ -58,8 +58,29 @@ export interface LoginInput {
   staySignedIn: boolean;
 }
 
+export interface ChangePasswordInput {
+  currentPassword: string;
+  newPassword: string;
+}
+
+export type ChangePasswordResult =
+  | {
+      ok: true;
+      /** True when the password changed but the follow-up refresh failed: sign in again. */
+      signedOut?: true;
+    }
+  | {
+      ok: false;
+      reason:
+        "wrong" | "policy" | "rate_limited" | "session_only" | "signed_out" | "network" | "unknown";
+      /** Policy code for reason "policy" (for example too_short). */
+      detail?: string | null;
+      retryAfterSeconds?: number | null;
+    };
+
 export interface Session {
   login(input: LoginInput): Promise<LoginResult>;
+  changePassword(input: ChangePasswordInput): Promise<ChangePasswordResult>;
   refresh(): Promise<boolean>;
   logout(): Promise<void>;
   dispose(): void;
@@ -75,6 +96,16 @@ async function errorCode(response: Response): Promise<string | null> {
     const body = (await response.json()) as { error?: { code?: unknown } } | null;
     const code = body?.error?.code;
     return typeof code === "string" ? code : null;
+  } catch {
+    return null;
+  }
+}
+
+async function policyReason(response: Response): Promise<string | null> {
+  try {
+    const body = (await response.json()) as { error?: { detail?: { reason?: unknown } } } | null;
+    const reason = body?.error?.detail?.reason;
+    return typeof reason === "string" ? reason : null;
   } catch {
     return null;
   }
@@ -240,6 +271,58 @@ export function createSession(options: SessionOptions = {}): Session {
     return shared;
   }
 
+  /**
+   * The old access token is invalid after a 204 (ADR-0033 D4), so a refresh follows. If that
+   * refresh fails the password still changed: return ok with signedOut and raise the normal
+   * auth-required event so the app follows the sign-in-again path. A 401 that is not
+   * password_wrong (expired access token) refreshes and retries the POST once.
+   */
+  async function changePassword(
+    input: ChangePasswordInput,
+    retry = true,
+  ): Promise<ChangePasswordResult> {
+    const token = getToken();
+    const headers: Record<string, string> = {
+      [CSRF_HEADER]: "1",
+      "Content-Type": "application/json",
+    };
+    if (token !== null) headers["Authorization"] = `Bearer ${token}`;
+    let response: Response;
+    try {
+      response = await doFetch(`${baseUrl}/api/v1/auth/password`, {
+        method: "POST",
+        headers,
+        credentials: "same-origin",
+        cache: "no-store",
+        body: JSON.stringify({
+          current_password: input.currentPassword,
+          new_password: input.newPassword,
+        }),
+      });
+    } catch {
+      return { ok: false, reason: "network" };
+    }
+    if (response.status === 204) {
+      if (await refresh()) return { ok: true };
+      emitAuthEvent({ type: "auth-required", invalid: false, sentToken: token });
+      return { ok: true, signedOut: true };
+    }
+    if (response.status === 401) {
+      if ((await errorCode(response)) === "password_wrong") return { ok: false, reason: "wrong" };
+      if (retry && (await refresh())) return changePassword(input, false);
+      emitAuthEvent({ type: "auth-required", invalid: true, sentToken: token });
+      return { ok: false, reason: "signed_out" };
+    }
+    if (response.status === 422 && (await errorCode(response.clone())) === "password_policy") {
+      return { ok: false, reason: "policy", detail: await policyReason(response) };
+    }
+    if (response.status === 429) {
+      return { ok: false, reason: "rate_limited", retryAfterSeconds: retryAfter(response) };
+    }
+    if (response.status === 409) return { ok: false, reason: "session_only" };
+    return { ok: false, reason: "unknown" };
+  }
+
   async function logout(): Promise<void> {
     stopTimer();
     try {
@@ -292,7 +375,7 @@ export function createSession(options: SessionOptions = {}): Session {
     }
   }
 
-  return { login, refresh, logout, dispose };
+  return { login, changePassword: (input) => changePassword(input), refresh, logout, dispose };
 }
 
 export const session = createSession({
