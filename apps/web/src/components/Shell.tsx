@@ -15,12 +15,8 @@ import {
   SheetTitle,
   SheetTrigger,
 } from "@/components/ui/sheet";
-import { Toaster } from "@/components/ui/sonner";
-import { TooltipProvider } from "@/components/ui/tooltip";
 import { InspectorProvider } from "../inspector/InspectorContext.tsx";
-import { UiPrefsProvider } from "../prefs/UiPrefs.tsx";
 import AppSidebar from "./AppSidebar.tsx";
-import DirectionSync from "./DirectionSync.tsx";
 import SignInDialog from "./SignInDialog.tsx";
 import TopBar from "./TopBar.tsx";
 import { useMe } from "./useMe.ts";
@@ -29,15 +25,9 @@ type Notice = { kind: "not-configured" } | { kind: "rate-limited"; seconds: numb
 
 export default function Shell(props: { client?: ApiClient; children?: ReactNode }) {
   return (
-    <UiPrefsProvider>
-      <DirectionSync>
-        <TooltipProvider>
-          <InspectorProvider client={props.client}>
-            <ShellLayout {...props} />
-          </InspectorProvider>
-        </TooltipProvider>
-      </DirectionSync>
-    </UiPrefsProvider>
+    <InspectorProvider client={props.client}>
+      <ShellLayout {...props} />
+    </InspectorProvider>
   );
 }
 
@@ -190,7 +180,6 @@ function ShellLayout({
           }}
         />
       )}
-      <Toaster dir={dir} />
     </div>
   );
 }

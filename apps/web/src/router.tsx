@@ -7,7 +7,15 @@ import {
   redirect,
   type RouterHistory,
 } from "@tanstack/react-router";
+import { useTranslation } from "react-i18next";
+import { Toaster } from "@/components/ui/sonner";
+import { TooltipProvider } from "@/components/ui/tooltip";
 import { apiClient, type ApiClient } from "./api/client.ts";
+import { session as defaultSession, type Session } from "./api/session.ts";
+import LoginPage from "./auth/LoginPage.tsx";
+import { safeRedirect } from "./auth/safeRedirect.ts";
+import DirectionSync from "./components/DirectionSync.tsx";
+import { UiPrefsProvider } from "./prefs/UiPrefs.tsx";
 import AssistantPage from "./assistant/AssistantPage.tsx";
 import CataloguePage from "./catalogue/CataloguePage.tsx";
 import ChunkingPage from "./chunking/ChunkingPage.tsx";
@@ -29,6 +37,37 @@ export interface AppRouterOptions {
   client?: ApiClient;
   history?: RouterHistory;
   pollMs?: number;
+  session?: Session;
+}
+
+export interface LoginSearch {
+  redirect?: string;
+  reason?: "expired" | "token_invalid";
+}
+
+export { safeRedirect };
+
+export function validateLoginSearch(search: Record<string, unknown>): LoginSearch {
+  const out: LoginSearch = {};
+  const redirectTo = safeRedirect(search.redirect);
+  if (redirectTo !== undefined) out.redirect = redirectTo;
+  if (search.reason === "expired" || search.reason === "token_invalid") out.reason = search.reason;
+  return out;
+}
+
+function RootLayout() {
+  const { i18n } = useTranslation();
+  const dir = i18n.dir(i18n.resolvedLanguage);
+  return (
+    <UiPrefsProvider>
+      <DirectionSync>
+        <TooltipProvider>
+          <Outlet />
+          <Toaster dir={dir} />
+        </TooltipProvider>
+      </DirectionSync>
+    </UiPrefsProvider>
+  );
 }
 
 export interface VersionSearch {
@@ -71,23 +110,36 @@ export function createAppRouter({
   client = apiClient,
   history,
   pollMs = 1000,
+  session = defaultSession,
 }: AppRouterOptions = {}) {
-  const rootRoute = createRootRoute({
+  const rootRoute = createRootRoute({ component: RootLayout });
+  const appRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    id: "app",
     component: () => (
       <Shell client={client}>
         <Outlet />
       </Shell>
     ),
   });
-  const indexRoute = createRoute({
+  const loginRoute = createRoute({
     getParentRoute: () => rootRoute,
+    path: "/login",
+    validateSearch: validateLoginSearch,
+    component: function LoginRoute() {
+      const search = loginRoute.useSearch();
+      return <LoginPage session={session} redirect={search.redirect} reason={search.reason} />;
+    },
+  });
+  const indexRoute = createRoute({
+    getParentRoute: () => appRoute,
     path: "/",
     beforeLoad: () => {
       throw redirect({ to: "/flow" });
     },
   });
   const flowRoute = createRoute({
-    getParentRoute: () => rootRoute,
+    getParentRoute: () => appRoute,
     path: "/flow",
     component: () => (
       <Suspense fallback={<LoadingState />}>
@@ -96,12 +148,12 @@ export function createAppRouter({
     ),
   });
   const documentsRoute = createRoute({
-    getParentRoute: () => rootRoute,
+    getParentRoute: () => appRoute,
     path: "/documents",
     component: () => <DocumentsPage client={client} />,
   });
   const versionRoute = createRoute({
-    getParentRoute: () => rootRoute,
+    getParentRoute: () => appRoute,
     path: "/documents/$documentId/versions/$versionId",
     validateSearch: validateVersionSearch,
     component: function VersionRoute() {
@@ -126,7 +178,7 @@ export function createAppRouter({
     },
   });
   const chunkingRoute = createRoute({
-    getParentRoute: () => rootRoute,
+    getParentRoute: () => appRoute,
     path: "/chunking",
     validateSearch: (
       search: Record<string, unknown>,
@@ -144,12 +196,12 @@ export function createAppRouter({
     },
   });
   const settingsRoute = createRoute({
-    getParentRoute: () => rootRoute,
+    getParentRoute: () => appRoute,
     path: "/settings",
     component: () => <SettingsPage client={client} />,
   });
   const pipelinesRoute = createRoute({
-    getParentRoute: () => rootRoute,
+    getParentRoute: () => appRoute,
     path: "/pipelines",
     validateSearch: (search: Record<string, unknown>): { pipelineId?: string } =>
       typeof search.pipelineId === "string" && search.pipelineId !== ""
@@ -170,7 +222,7 @@ export function createAppRouter({
     },
   });
   const retrievalRoute = createRoute({
-    getParentRoute: () => rootRoute,
+    getParentRoute: () => appRoute,
     path: "/retrieval",
     validateSearch: (search: Record<string, unknown>): { pipelineId?: string } =>
       typeof search.pipelineId === "string" && search.pipelineId !== ""
@@ -191,22 +243,22 @@ export function createAppRouter({
     },
   });
   const tasksRoute = createRoute({
-    getParentRoute: () => rootRoute,
+    getParentRoute: () => appRoute,
     path: "/tasks",
     component: () => <TasksPage client={client} />,
   });
   const assistantRoute = createRoute({
-    getParentRoute: () => rootRoute,
+    getParentRoute: () => appRoute,
     path: "/assistant",
     component: () => <AssistantPage client={client} />,
   });
   const experimentsRoute = createRoute({
-    getParentRoute: () => rootRoute,
+    getParentRoute: () => appRoute,
     path: "/experiments",
     component: () => <ExperimentsPage client={client} />,
   });
   const catalogueRoute = createRoute({
-    getParentRoute: () => rootRoute,
+    getParentRoute: () => appRoute,
     path: "/catalogue",
     validateSearch: (search: Record<string, unknown>): { id?: string } => {
       const id = parseId(search.id);
@@ -218,24 +270,27 @@ export function createAppRouter({
     },
   });
   const scoutRoute = createRoute({
-    getParentRoute: () => rootRoute,
+    getParentRoute: () => appRoute,
     path: "/scout",
     component: () => <ScoutPage client={client} />,
   });
   const routeTree = rootRoute.addChildren([
-    indexRoute,
-    flowRoute,
-    documentsRoute,
-    versionRoute,
-    chunkingRoute,
-    settingsRoute,
-    pipelinesRoute,
-    retrievalRoute,
-    tasksRoute,
-    assistantRoute,
-    experimentsRoute,
-    catalogueRoute,
-    scoutRoute,
+    loginRoute,
+    appRoute.addChildren([
+      indexRoute,
+      flowRoute,
+      documentsRoute,
+      versionRoute,
+      chunkingRoute,
+      settingsRoute,
+      pipelinesRoute,
+      retrievalRoute,
+      tasksRoute,
+      assistantRoute,
+      experimentsRoute,
+      catalogueRoute,
+      scoutRoute,
+    ]),
   ]);
   return createRouter({ routeTree, ...(history ? { history } : {}) });
 }
