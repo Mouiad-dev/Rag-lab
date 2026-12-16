@@ -14,6 +14,7 @@ from rag_foundry_answering.runner import LocalRunner, ollama_model_factory
 from rag_foundry_chunking import register_builtin_plugins
 from rag_foundry_core.settings import Settings
 from rag_foundry_domain import LOCAL_DEV_SCOPE, Scope
+from rag_foundry_domain.controls_service import ControlsMonthlyCap
 from rag_foundry_domain.errors import RunError
 from rag_foundry_domain.run_usage import MonthlyCapSource, NoMonthlyCap
 from rag_foundry_domain.runtime_settings import RunSettings, RuntimeSettings
@@ -204,7 +205,7 @@ async def open_container(
         store = LocalObjectStore(settings.object_store_root)
         intake = IntakeService(store, factory, max_bytes=settings.max_upload_bytes)
         anchors = AnchorService(store, factory, provider_namespace=settings.provider_namespace)
-        cap_source = NoMonthlyCap()
+        cap_source = ControlsMonthlyCap(factory)
         runs = LocalRunner(
             factory,
             anchors,

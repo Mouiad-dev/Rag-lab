@@ -354,6 +354,58 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{project_id}/controls": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Controls */
+        get: operations["get_controls_api_v1_projects__project_id__controls_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/controls/estimate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Next Question Estimate */
+        get: operations["get_next_question_estimate_api_v1_projects__project_id__controls_estimate_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/controls/{control_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Put Control */
+        put: operations["put_control_api_v1_projects__project_id__controls__control_id__put"];
+        post?: never;
+        /** Delete Control */
+        delete: operations["delete_control_api_v1_projects__project_id__controls__control_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project_id}/documents": {
         parameters: {
             query?: never;
@@ -452,6 +504,26 @@ export interface paths {
         get: operations["list_index_versions_api_v1_projects__project_id__index_versions_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/index-versions/{index_version_id}:rebuild": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Rebuild Index Version
+         * @description Enqueue an index.build job with the project's effective chunk pair (ADR-0037 D11). No model call here.
+         */
+        post: operations["rebuild_index_version_api_v1_projects__project_id__index_versions__index_version_id__rebuild_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1401,6 +1473,88 @@ export interface components {
         CompletedData: {
             response: components["schemas"]["RunResponse"];
         };
+        /** ControlItemView */
+        ControlItemView: {
+            /**
+             * Applies
+             * @enum {string}
+             */
+            applies: "ask" | "tests_only" | "next_index";
+            /** Can Change */
+            can_change: boolean;
+            /** Choices */
+            choices: string[];
+            /** Default */
+            default: boolean | string | null;
+            /** Group */
+            group: string;
+            /** Id */
+            id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "switch" | "choice" | "money";
+            /** Locked */
+            locked: boolean;
+            /** Max Usd */
+            max_usd?: string | null;
+            /** Project Only */
+            project_only: boolean;
+            /** Project Value */
+            project_value: boolean | string | null;
+            /** Runtime Value */
+            runtime_value?: string | null;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "default" | "unset" | "project" | "user";
+            /** User Value */
+            user_value: boolean | string | null;
+            /** Value */
+            value: boolean | string | null;
+        };
+        /** ControlWrite */
+        ControlWrite: {
+            /** Locked */
+            locked?: boolean | null;
+            /**
+             * Target
+             * @enum {string}
+             */
+            target: "me" | "project";
+            /** Value */
+            value?: boolean | string | null;
+        };
+        /** ControlsView */
+        ControlsView: {
+            /** Can Admin */
+            can_admin: boolean;
+            /**
+             * Contract Version
+             * @default 1.0
+             * @constant
+             */
+            contract_version: "1.0";
+            /** Items */
+            items: components["schemas"]["ControlItemView"][];
+        };
+        /** ControlsWriteResult */
+        ControlsWriteResult: {
+            /** Can Admin */
+            can_admin: boolean;
+            /**
+             * Contract Version
+             * @default 1.0
+             * @constant
+             */
+            contract_version: "1.0";
+            /** Items */
+            items: components["schemas"]["ControlItemView"][];
+            /** Reindex Needed */
+            reindex_needed: boolean;
+        };
         /** CreateTokenRequest */
         CreateTokenRequest: {
             /** Actor Id */
@@ -1849,6 +2003,21 @@ export interface components {
             roles: string[];
             /** Tenant Id */
             tenant_id: string;
+        };
+        /** NextQuestionEstimateView */
+        NextQuestionEstimateView: {
+            /**
+             * Contract Version
+             * @default 1.0
+             * @constant
+             */
+            contract_version: "1.0";
+            /**
+             * Data Location
+             * @enum {string}
+             */
+            data_location: "this_computer" | "online";
+            estimate: components["schemas"]["RunEstimateView"];
         };
         /** PageInfo */
         PageInfo: {
@@ -2299,16 +2468,20 @@ export interface components {
         RunEstimateView: {
             /** Blocked By Cap */
             blocked_by_cap: boolean;
+            /** Blocked Reason */
+            blocked_reason?: ("paid_calls_off" | "file_text_not_allowed" | "cost_unbounded" | "question_cap_reached" | "monthly_cap_reached") | null;
             /**
              * Contract Version
-             * @default 1.0
-             * @constant
+             * @default 1.1
+             * @enum {string}
              */
-            contract_version: "1.0";
+            contract_version: "1.0" | "1.1";
             /** Monthly Cap Usd */
             monthly_cap_usd: string | null;
             /** Paid Steps */
             paid_steps: number;
+            /** Question Cap Usd */
+            question_cap_usd?: string | null;
             /** Steps */
             steps: components["schemas"]["StepEstimateView"][];
             /** Total Max Usd */
@@ -3860,6 +4033,140 @@ export interface operations {
             };
         };
     };
+    get_controls_api_v1_projects__project_id__controls_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ControlsView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_next_question_estimate_api_v1_projects__project_id__controls_estimate_get: {
+        parameters: {
+            query?: {
+                index_version_id?: string | null;
+            };
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NextQuestionEstimateView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    put_control_api_v1_projects__project_id__controls__control_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                control_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ControlWrite"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ControlsWriteResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_control_api_v1_projects__project_id__controls__control_id__delete: {
+        parameters: {
+            query?: {
+                target?: "me" | "project";
+            };
+            header?: never;
+            path: {
+                project_id: string;
+                control_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ControlsView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_documents_api_v1_projects__project_id__documents_get: {
         parameters: {
             query?: {
@@ -4110,6 +4417,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["IndexVersionView"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    rebuild_index_version_api_v1_projects__project_id__index_versions__index_version_id__rebuild_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                index_version_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobAccepted"];
                 };
             };
             /** @description Validation Error */

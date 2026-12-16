@@ -48,7 +48,7 @@ class RunSlotLike(Protocol):
 class HubRunner(Protocol):
     """Satisfied by `LocalRunner`. Any gated tool source built for a run must use the `actor` it receives."""
 
-    async def precheck(self, scope: Scope, request: RunRequest) -> None: ...
+    async def precheck(self, scope: Scope, request: RunRequest, *, actor: str | None = None) -> None: ...
 
     def reserve(self) -> Any: ...
 
@@ -143,7 +143,7 @@ class RunHub:
     async def start(self, scope: Scope, request: RunRequest, *, actor: str) -> str:
         if not isinstance(actor, str) or not actor:
             raise ValueError("actor_required")
-        await self._runner.precheck(scope, request)
+        await self._runner.precheck(scope, request, actor=actor)
         slot = self._runner.reserve()
         key = None
         try:

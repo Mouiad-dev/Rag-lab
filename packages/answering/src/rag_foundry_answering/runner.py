@@ -286,6 +286,16 @@ class LocalRunner:
             gate.code,
         )
 
+    def model_profiles(self):
+        """The (chat, embedding) profiles the model factory yields; no model call."""
+        chat, embedder = self._model_factory(
+            UsageLedger(),
+            RunBudget(Decimal("0"), max_calls=2 * self._base.run.max_attempts),
+            retry_policy(self._base.run),
+            self._base.answer.max_output_tokens,
+        )
+        return chat.profile, embedder.profile
+
     async def estimate_next(self, scope: Scope, *, actor: str | None, index_version_id: str | None) -> EstimateResult:
         """Upper bound of the next question at the longest allowed length; R02 when an index is given."""
         if index_version_id is None:

@@ -529,6 +529,15 @@
       "gap": null
     },
     {
+      "method": "GET",
+      "path": "/api/v1/projects/{project_id}/controls/estimate",
+      "check": "generic_get",
+      "evidence": [
+        "tests/api/test_controls_estimate.py::test_estimate_for_project_out_of_scope_is_404_and_writes_nothing"
+      ],
+      "gap": null
+    },
+    {
       "method": "PUT",
       "path": "/api/v1/projects/{project_id}/controls/{control_id}",
       "check": "write_body",

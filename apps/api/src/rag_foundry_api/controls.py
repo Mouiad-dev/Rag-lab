@@ -5,14 +5,21 @@ from __future__ import annotations
 from typing import Annotated, Literal
 
 from fastapi import FastAPI, Query
-from rag_foundry_contracts.controls import ControlItemView, ControlsView, ControlsWriteResult, ControlWrite
+from rag_foundry_contracts.controls import (
+    ControlItemView,
+    ControlsView,
+    ControlsWriteResult,
+    ControlWrite,
+    NextQuestionEstimateView,
+)
 from rag_foundry_domain.controls import CONTROLS
 from rag_foundry_domain.controls_service import ControlsService, ControlState
 from rag_foundry_domain.settings_store import RuntimeSettingsService
 
 from rag_foundry_api.auth import Auth
-from rag_foundry_api.deps import ClockDep, RuntimeDep, UowDep
+from rag_foundry_api.deps import ClockDep, RunsDep, RuntimeDep, UowDep
 from rag_foundry_api.errors import api_error
+from rag_foundry_api.runs import estimate_view
 
 
 def _text(value: float | int | None) -> str | None:
@@ -122,8 +129,31 @@ async def delete_control(
     return ControlsView(can_admin=is_admin, items=_items(states))
 
 
+async def get_next_question_estimate(
+    project_id: str,
+    auth: Auth,
+    runner: RunsDep,
+    uow: UowDep,
+    index_version_id: Annotated[str | None, Query(min_length=1, max_length=64)] = None,
+) -> NextQuestionEstimateView:
+    scope = auth.scope_for(project_id)
+    if runner is None or uow is None:
+        raise api_error(503, "storage_unavailable", "storage is not configured")
+    result = await runner.estimate_next(scope, actor=auth.actor_id, index_version_id=index_version_id)
+    chat, embed = runner.model_profiles()
+    # `paid_calls_off` is the gate's refusal for exactly this case: a non-local profile while paid models are off.
+    nonlocal_profile = chat.capabilities.local is not True or embed.capabilities.local is not True
+    online = nonlocal_profile and result.blocked_reason != "paid_calls_off"
+    return NextQuestionEstimateView(
+        estimate=estimate_view(result), data_location="online" if online else "this_computer"
+    )
+
+
 def register_controls_routes(app: FastAPI) -> None:
     base = "/api/v1/projects/{project_id}/controls"
     app.add_api_route(base, get_controls, methods=["GET"], response_model=ControlsView)
+    app.add_api_route(
+        base + "/estimate", get_next_question_estimate, methods=["GET"], response_model=NextQuestionEstimateView
+    )
     app.add_api_route(base + "/{control_id}", put_control, methods=["PUT"], response_model=ControlsWriteResult)
     app.add_api_route(base + "/{control_id}", delete_control, methods=["DELETE"], response_model=ControlsView)

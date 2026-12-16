@@ -2742,6 +2742,34 @@
         "title": "MeView",
         "type": "object"
       },
+      "NextQuestionEstimateView": {
+        "additionalProperties": false,
+        "properties": {
+          "contract_version": {
+            "const": "1.0",
+            "default": "1.0",
+            "title": "Contract Version",
+            "type": "string"
+          },
+          "data_location": {
+            "enum": [
+              "this_computer",
+              "online"
+            ],
+            "title": "Data Location",
+            "type": "string"
+          },
+          "estimate": {
+            "$ref": "#/components/schemas/RunEstimateView"
+          }
+        },
+        "required": [
+          "estimate",
+          "data_location"
+        ],
+        "title": "NextQuestionEstimateView",
+        "type": "object"
+      },
       "PageInfo": {
         "properties": {
           "has_geometry": {
@@ -3915,9 +3943,30 @@
             "title": "Blocked By Cap",
             "type": "boolean"
           },
+          "blocked_reason": {
+            "anyOf": [
+              {
+                "enum": [
+                  "paid_calls_off",
+                  "file_text_not_allowed",
+                  "cost_unbounded",
+                  "question_cap_reached",
+                  "monthly_cap_reached"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Blocked Reason"
+          },
           "contract_version": {
-            "const": "1.0",
-            "default": "1.0",
+            "default": "1.1",
+            "enum": [
+              "1.0",
+              "1.1"
+            ],
             "title": "Contract Version",
             "type": "string"
           },
@@ -3937,6 +3986,18 @@
             "minimum": 0.0,
             "title": "Paid Steps",
             "type": "integer"
+          },
+          "question_cap_usd": {
+            "anyOf": [
+              {
+                "pattern": "^(0|[1-9][0-9]{0,11})(\\.[0-9]{1,40})?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Question Cap Usd"
           },
           "steps": {
             "items": {
@@ -7384,6 +7445,63 @@
           }
         },
         "summary": "Get Controls"
+      }
+    },
+    "/api/v1/projects/{project_id}/controls/estimate": {
+      "get": {
+        "operationId": "get_next_question_estimate_api_v1_projects__project_id__controls_estimate_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "index_version_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Index Version Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NextQuestionEstimateView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Next Question Estimate"
       }
     },
     "/api/v1/projects/{project_id}/controls/{control_id}": {

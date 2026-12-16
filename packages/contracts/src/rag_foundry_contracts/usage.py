@@ -8,7 +8,8 @@ from pydantic import Field, field_validator
 from rag_foundry_contracts.run_events import StageName, UsdString
 from rag_foundry_contracts.source import _Model
 
-USAGE_CONTRACT_VERSION = "1.0"
+USAGE_CONTRACT_VERSION = "1.1"  # 1.1 is additive: question_cap_usd and blocked_reason on the estimate
+_ACCEPTED_VERSIONS = ("1.0", USAGE_CONTRACT_VERSION)
 
 
 class StepEstimateView(_Model):
@@ -22,17 +23,28 @@ class StepEstimateView(_Model):
 
 
 class RunEstimateView(_Model):
-    contract_version: Literal["1.0"] = USAGE_CONTRACT_VERSION
+    contract_version: Literal["1.0", "1.1"] = USAGE_CONTRACT_VERSION
     steps: tuple[StepEstimateView, ...]
     total_max_usd: UsdString | None
     paid_steps: int = Field(ge=0)
     monthly_cap_usd: UsdString | None
     blocked_by_cap: bool
+    question_cap_usd: UsdString | None = None
+    blocked_reason: (
+        Literal[
+            "paid_calls_off",
+            "file_text_not_allowed",
+            "cost_unbounded",
+            "question_cap_reached",
+            "monthly_cap_reached",
+        ]
+        | None
+    ) = None
 
     @field_validator("contract_version")
     @classmethod
     def _check_version(cls, value: str) -> str:
-        if value != USAGE_CONTRACT_VERSION:
+        if value not in _ACCEPTED_VERSIONS:
             raise ValueError("unsupported usage contract version")
         return value
 
@@ -60,7 +72,7 @@ class UsageMonthView(_Model):
 
 
 class UsageSummaryView(_Model):
-    contract_version: Literal["1.0"] = USAGE_CONTRACT_VERSION
+    contract_version: Literal["1.0"] = "1.0"
     days: Literal[7, 30]
     who: Literal["mine", "all"]
     today: UsageTodayView

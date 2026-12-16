@@ -25,7 +25,10 @@ async def estimate_run(project_id: str, body: RunRequest, auth: Auth, service: R
     scope = auth.scope_for(project_id)
     if service is None:
         raise api_error(503, "storage_unavailable", "storage is not configured")
-    result = await service.estimate(scope, body)
+    return estimate_view(await service.estimate(scope, body, actor=auth.actor_id))
+
+
+def estimate_view(result) -> RunEstimateView:
     estimate = result.estimate
     return RunEstimateView(
         steps=tuple(
@@ -44,6 +47,8 @@ async def estimate_run(project_id: str, body: RunRequest, auth: Auth, service: R
         paid_steps=estimate.paid_steps,
         monthly_cap_usd=_usd(result.monthly_cap_usd),
         blocked_by_cap=result.blocked_by_cap,
+        question_cap_usd=_usd(result.question_cap_usd),
+        blocked_reason=result.blocked_reason,
     )
 
 

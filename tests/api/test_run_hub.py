@@ -81,7 +81,7 @@ class StubRunner:
         await sink(StageEvent("checking_citations"))
         return _response(run_id)
 
-    async def precheck(self, scope, request):
+    async def precheck(self, scope, request, *, actor=None):
         if self.precheck_error:
             raise self.precheck_error
 

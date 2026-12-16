@@ -10,6 +10,7 @@ import logging
 import os
 import sys
 import uuid
+from datetime import UTC, datetime
 from decimal import Decimal
 from types import SimpleNamespace
 
@@ -224,7 +225,7 @@ class StubRunner:
         await sink(StageEvent("checking_citations"))
         return _response(run_id)
 
-    async def precheck(self, scope, request):
+    async def precheck(self, scope, request, *, actor=None):
         return None
 
     def reserve(self):
@@ -781,3 +782,26 @@ def test_guard_propagates_mixed_group_after_start():
 def test_guard_propagates_before_response_start():
     with pytest.raises(ExceptionGroup):
         asyncio.run(_guard_case(False, [anyio.BrokenResourceError()]))
+
+
+def test_user_level_control_refusal_is_409_before_any_run_starts():
+    async def main():
+        chat = StreamingChat(lambda _r: ("x", "stop"))
+        paid = chat.profile.model_copy(
+            update={
+                "capabilities": chat.profile.capabilities.model_copy(update={"local": False}),
+                "cost_per_mtok_in": Decimal(1),
+                "cost_per_mtok_out": Decimal(2),
+            }
+        )
+        chat.profile = paid
+        hub, uow, runner = _local(chat)
+        now = datetime(2026, 12, 1, tzinfo=UTC)
+        await uow.controls.set_project(LOCAL_DEV_SCOPE, "paid_models", True, locked=False, actor="admin", now=now)
+        await uow.controls.set_user(LOCAL_DEV_SCOPE, "local-dev", "paid_models", False, now)
+        app = _app(hub, runner)
+        streamed = await call(app, "POST", START, json_body={"question": "Q", "technique_id": "R01"})
+        assert (streamed.status, streamed.json["error"]["code"]) == (409, "paid_calls_off")
+        assert uow.run_events._events == {} and not hub._live and runner._active == 0 and not chat.requests
+
+    asyncio.run(main())

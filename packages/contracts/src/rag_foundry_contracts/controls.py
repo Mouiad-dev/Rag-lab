@@ -5,6 +5,7 @@ from typing import Literal
 from pydantic import Field, StrictBool, StrictStr
 
 from rag_foundry_contracts.source import _Model
+from rag_foundry_contracts.usage import RunEstimateView
 
 CONTROLS_CONTRACT_VERSION = "1.0"
 
@@ -43,3 +44,9 @@ class ControlWrite(_Model):
 
 class ControlsWriteResult(ControlsView):
     reindex_needed: bool
+
+
+class NextQuestionEstimateView(_Model):
+    contract_version: Literal["1.0"] = CONTROLS_CONTRACT_VERSION
+    estimate: RunEstimateView
+    data_location: Literal["this_computer", "online"]

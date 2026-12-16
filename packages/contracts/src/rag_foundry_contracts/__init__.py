@@ -6,6 +6,7 @@ from rag_foundry_contracts.controls import (
     ControlsView,
     ControlsWriteResult,
     ControlWrite,
+    NextQuestionEstimateView,
 )
 from rag_foundry_contracts.pipelines import (
     MAX_SELECTORS,
@@ -68,6 +69,7 @@ __all__ = [
     "CONTROLS_CONTRACT_VERSION",
     "ControlItemView",
     "ControlsView",
+    "NextQuestionEstimateView",
     "ControlsWriteResult",
     "ControlWrite",
     "REGIONS_CONTRACT_VERSION",
