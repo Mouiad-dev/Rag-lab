@@ -90,23 +90,46 @@ const json = (body: unknown, status = 200) =>
 
 interface Mock {
   puts: { id: string; body: Record<string, unknown> }[];
+  deletes: { id: string; target: string | null }[];
   render: () => void;
 }
 
 function setup(
-  opts: { putError?: { status: number; code: string }; getError?: number } = {},
+  opts: {
+    putError?: { status: number; code: string };
+    getError?: number;
+    admin?: boolean;
+    userOverride?: boolean;
+    projectChoice?: boolean;
+    lockedSwitch?: boolean;
+  } = {},
 ): Mock {
   const items = makeItems();
+  if (opts.projectChoice) {
+    const item = items.find((entry) => entry.id === "sources_to_read")!;
+    item.value = "8";
+    item.user_value = "8";
+    item.project_value = "5";
+    item.source = "user";
+  }
+  if (opts.lockedSwitch) items[0]!.locked = true;
+  if (opts.userOverride) {
+    const item = items[0]!;
+    item.user_value = true;
+    item.value = true;
+    item.source = "user";
+  }
   const puts: Mock["puts"] = [];
+  const deletes: Mock["deletes"] = [];
   const fetch = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
     const req = input instanceof Request ? input : new Request(input, init);
     const url = req.url;
     if (req.method === "GET" && url === BASE) {
       if (opts.getError) return json({ error: { code: "boom", message: "x" } }, opts.getError);
-      return json({ can_admin: false, contract_version: "1.0", items });
+      return json({ can_admin: opts.admin ?? false, contract_version: "1.0", items });
     }
     if (req.method === "PUT" && url.startsWith(`${BASE}/`)) {
-      const id = url.slice(BASE.length + 1);
+      const id = url.slice(BASE.length + 1).split("?")[0] ?? "";
       const body = (await req.json()) as Record<string, unknown>;
       puts.push({ id, body });
       if (opts.putError) {
@@ -117,11 +140,35 @@ function setup(
       }
       const item = items.find((i) => i.id === id);
       if (item) {
-        item.value = body.value as Item["value"];
-        item.user_value = item.value;
-        item.source = "user";
+        if (body.value !== undefined) {
+          item.value = body.value as Item["value"];
+          if (body.target === "me") {
+            item.user_value = item.value;
+            item.source = "user";
+          } else {
+            item.project_value = item.value;
+            item.source = "project";
+          }
+        }
+        if (body.locked !== undefined) item.locked = body.locked as boolean;
       }
-      return json({ can_admin: false, contract_version: "1.0", items, reindex_needed: false });
+      return json({
+        can_admin: opts.admin ?? false,
+        contract_version: "1.0",
+        items,
+        reindex_needed: false,
+      });
+    }
+    if (req.method === "DELETE" && url.startsWith(`${BASE}/`)) {
+      const id = url.slice(BASE.length + 1).split("?")[0] ?? "";
+      deletes.push({ id, target: new URL(url).searchParams.get("target") });
+      const item = items.find((i) => i.id === id);
+      if (item) {
+        item.user_value = null;
+        item.value = item.project_value ?? item.default;
+        item.source = item.project_value === null ? "default" : "project";
+      }
+      return json({ can_admin: opts.admin ?? false, contract_version: "1.0", items });
     }
     return json({ error: { code: "not_found", message: "x" } }, 404);
   };
@@ -131,6 +178,7 @@ function setup(
   });
   return {
     puts,
+    deletes,
     render: () =>
       render(
         <QueryClientProvider client={queryClient}>
@@ -171,6 +219,93 @@ test("renders in Arabic with rtl direction", async () => {
     /\p{Script=Arabic}/u,
   );
   expect(screen.getByText(ar["controls.item.paid_models.label"])).toBeVisible();
+});
+
+test("a member never sees admin target or lock controls", async () => {
+  setup().render();
+  await screen.findAllByRole("heading", { level: 2 });
+  expect(screen.queryByRole("radiogroup", { name: en["controls.change_for"] })).toBeNull();
+  expect(screen.queryByRole("button", { name: en["controls.lock"] })).toBeNull();
+});
+
+test("an admin can edit project values and lock a row", async () => {
+  const mock = setup({ admin: true });
+  mock.render();
+  const radios = await screen.findByRole("radiogroup", { name: en["controls.change_for"] });
+  fireEvent.click(within(radios).getByRole("radio", { name: en["controls.everyone"] }));
+  const group = screen.getByRole("group", { name: en["controls.item.sources_to_read.label"] });
+  fireEvent.click(within(group).getByRole("button", { name: "8" }));
+  await waitFor(() => expect(mock.puts).toHaveLength(1));
+  expect(mock.puts[0]).toEqual({ id: "sources_to_read", body: { target: "project", value: "8" } });
+  expect(screen.getByText(en["controls.footer_everyone"])).toBeVisible();
+
+  const row = screen.getByTestId("control-row-paid_models");
+  const lock = within(row).getByRole("button", { name: en["controls.lock"] });
+  fireEvent.click(lock);
+  await waitFor(() => expect(mock.puts).toHaveLength(2));
+  expect(mock.puts[1]).toEqual({ id: "paid_models", body: { target: "project", locked: true } });
+  expect(within(row).getByRole("button", { name: en["controls.lock"] })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  expect(within(row).getByText(en["controls.hint.locked"])).toBeVisible();
+});
+
+test("Everyone mode shows the project choice even when the admin has an override", async () => {
+  setup({ admin: true, projectChoice: true }).render();
+  const radios = await screen.findByRole("radiogroup", { name: en["controls.change_for"] });
+  fireEvent.click(within(radios).getByRole("radio", { name: en["controls.everyone"] }));
+  const group = screen.getByRole("group", { name: en["controls.item.sources_to_read.label"] });
+  expect(within(group).getByRole("button", { name: "5" })).toHaveAttribute("aria-pressed", "true");
+  expect(within(group).getByRole("button", { name: "8" })).toHaveAttribute("aria-pressed", "false");
+});
+
+test("a locked control remains editable in Everyone mode and writes to the project", async () => {
+  const mock = setup({ admin: true, lockedSwitch: true });
+  mock.render();
+  const radios = await screen.findByRole("radiogroup", { name: en["controls.change_for"] });
+  fireEvent.click(within(radios).getByRole("radio", { name: en["controls.everyone"] }));
+  const control = screen.getByRole("switch", { name: en["controls.item.paid_models.label"] });
+  expect(control).toBeEnabled();
+  fireEvent.click(control);
+  await waitFor(() => expect(mock.puts).toHaveLength(1));
+  expect(mock.puts[0]).toEqual({
+    id: "paid_models",
+    body: { target: "project", value: true },
+  });
+});
+
+test("the target radio group moves focus and selection with arrow keys", async () => {
+  setup({ admin: true }).render();
+  const radios = await screen.findByRole("radiogroup", { name: en["controls.change_for"] });
+  const me = within(radios).getByRole("radio", { name: en["controls.me"] });
+  const everyone = within(radios).getByRole("radio", { name: en["controls.everyone"] });
+  expect(me).toHaveAttribute("tabindex", "0");
+  expect(everyone).toHaveAttribute("tabindex", "-1");
+  me.focus();
+  fireEvent.keyDown(me, { key: "ArrowRight" });
+  expect(everyone).toHaveFocus();
+  expect(everyone).toHaveAttribute("aria-checked", "true");
+  expect(everyone).toHaveAttribute("tabindex", "0");
+  fireEvent.keyDown(everyone, { key: "ArrowUp" });
+  expect(me).toHaveFocus();
+  expect(me).toHaveAttribute("aria-checked", "true");
+});
+
+test("Use project value deletes the personal override", async () => {
+  const mock = setup({ userOverride: true });
+  mock.render();
+  const useProject = await screen.findByRole("button", { name: en["controls.use_project"] });
+  fireEvent.click(useProject);
+  await waitFor(() => expect(mock.deletes).toEqual([{ id: "paid_models", target: "me" }]));
+});
+
+test("the admin target selector renders in Arabic", async () => {
+  await i18n.changeLanguage("ar");
+  setup({ admin: true }).render();
+  const radios = await screen.findByRole("radiogroup", { name: ar["controls.change_for"] });
+  expect(within(radios).getByRole("radio", { name: ar["controls.me"] })).toBeVisible();
+  expect(within(radios).getByRole("radio", { name: ar["controls.everyone"] })).toBeVisible();
 });
 
 test("clicking a switch sends PUT for me and shows it on", async () => {

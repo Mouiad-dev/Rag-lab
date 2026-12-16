@@ -74,10 +74,15 @@ export async function deleteControl(
   return data;
 }
 
-export function useControls(client: ApiClient, projectId: string) {
+export function useControls(
+  client: ApiClient,
+  projectId: string,
+  options?: { retry?: boolean | number },
+) {
   return useQuery({
     queryKey: controlsKey(projectId),
     queryFn: () => getControls(client, projectId),
+    ...(options?.retry !== undefined ? { retry: options.retry } : {}),
   });
 }
 
@@ -102,7 +107,7 @@ function applyLocal(view: ControlsView, args: ControlWriteArgs): ControlsView {
           next.project_value = args.value;
           if (next.source !== "user") next.source = "project";
         }
-        next.value = args.value;
+        if (args.target === "me" || next.source !== "user") next.value = args.value;
       }
       if (args.locked !== undefined && args.locked !== null) next.locked = args.locked;
       return next;
@@ -142,6 +147,20 @@ export function useSetControl(client: ApiClient, projectId: string) {
         items: result.items,
       });
     },
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: key });
+      void queryClient.invalidateQueries({ queryKey: controlsEstimateKey(projectId) });
+    },
+  });
+}
+
+export function useDeleteControl(client: ApiClient, projectId: string) {
+  const queryClient = useQueryClient();
+  const key = controlsKey(projectId);
+  return useMutation<ControlsView, ControlsApiError, { id: string; target: ControlTarget }>({
+    mutationFn: ({ id, target }) => deleteControl(client, projectId, id, target),
+    onSuccess: (view) => queryClient.setQueryData<ControlsView>(key, view),
+    onError: (error) => toast.error(controlErrorMessage(error)),
     onSettled: () => {
       void queryClient.invalidateQueries({ queryKey: key });
       void queryClient.invalidateQueries({ queryKey: controlsEstimateKey(projectId) });

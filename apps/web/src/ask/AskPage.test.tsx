@@ -175,6 +175,8 @@ function setup(
     estimate?: () => Response;
     startReply?: () => Response;
     summary?: () => Response;
+    controls?: unknown;
+    controlsError?: boolean;
   } = {},
 ) {
   const starts: unknown[] = [];
@@ -183,6 +185,10 @@ function setup(
     const req = input instanceof Request ? input : new Request(input, init);
     const path = new URL(req.url).pathname;
     if (path.endsWith("/health")) return json({ status: "ok", version: "1.0.0" });
+    if (path.endsWith("/controls")) {
+      if (opts.controlsError) return json({ error: { code: "controls_failed" } }, 500);
+      return json(opts.controls ?? { can_admin: false, contract_version: "1.0", items: [] });
+    }
     if (path.endsWith("/index-versions")) return json(opts.versions ?? [readyVersion()]);
     if (path.endsWith("/runs:estimate"))
       return (opts.estimate ?? (() => json(estimateBody("0"))))();
@@ -300,6 +306,42 @@ test("stops go waiting, running, done and After shows counting then Free", async
   expect(screen.getAllByRole("button", { name: "Show source 1" })[0]?.textContent).toBe("1");
   expect(screen.getByRole("button", { name: en["ask.askAgain"] })).toBeInTheDocument();
   expect(window.sessionStorage.getItem(`rf.ask.${PROJECT_A}`)).toBeNull();
+});
+
+test("Ask uses the sources_to_read control as k", async () => {
+  stubSse(() => liveStream().response);
+  const { starts } = setup({
+    controls: {
+      can_admin: false,
+      contract_version: "1.0",
+      items: [{ id: "sources_to_read", value: "8" }],
+    },
+  });
+  await ask();
+  await waitFor(() => expect(starts).toHaveLength(1));
+  expect(starts[0]).toMatchObject({ k: 8 });
+});
+
+test("Ask uses ASK_K when the controls query fails", async () => {
+  stubSse(() => liveStream().response);
+  const { starts } = setup({ controlsError: true });
+  await ask();
+  await waitFor(() => expect(starts).toHaveLength(1));
+  expect(starts[0]).toMatchObject({ k: 5 });
+});
+
+test.each(["0", "2.5"])("Ask uses ASK_K when sources_to_read is %s", async (value) => {
+  stubSse(() => liveStream().response);
+  const { starts } = setup({
+    controls: {
+      can_admin: false,
+      contract_version: "1.0",
+      items: [{ id: "sources_to_read", value }],
+    },
+  });
+  await ask();
+  await waitFor(() => expect(starts).toHaveLength(1));
+  expect(starts[0]).toMatchObject({ k: 5 });
 });
 
 test.each([

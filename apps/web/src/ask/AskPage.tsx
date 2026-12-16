@@ -10,6 +10,7 @@ import type { ApiClient } from "../api/client.ts";
 import { MAX_QUESTION_CODE_POINTS } from "../assistant/AssistantPage.tsx";
 import { ABSTENTION_REASONS, KNOWN_ERRORS, type RunResponse } from "../assistant/runState.ts";
 import { PROJECT_ID } from "../config.ts";
+import { useControls } from "../controls/controlsApi.ts";
 import { estimateRun, useUsageSummary } from "../cost/costApi.ts";
 import { costLabel, formatCost, formatSpent, type CostLabel } from "../cost/money.ts";
 import { afterCost, currentStop, type FlowView } from "./flowState.ts";
@@ -126,6 +127,7 @@ export default function AskPage({ client, before }: AskPageProps) {
   const { t } = useTranslation();
   const projectId = PROJECT_ID;
   const stream = useRunStream(client, projectId);
+  const controls = useControls(client, projectId, { retry: 1 });
   const { run, flow, busy, asked, techniqueId } = stream;
   const [question, setQuestion] = useState("");
   const [open, setOpen] = useState<number | null>(null);
@@ -149,17 +151,27 @@ export default function AskPage({ client, before }: AskPageProps) {
 
   const length = Array.from(question).length;
   const tooLong = length > MAX_QUESTION_CODE_POINTS;
-  const canAsk = !busy && !estimating && !versions.isPending && question.trim() !== "" && !tooLong;
+  const canAsk =
+    !busy &&
+    !estimating &&
+    !versions.isPending &&
+    !controls.isPending &&
+    question.trim() !== "" &&
+    !tooLong;
+  const sourcesToRead = controls.data?.items?.find((item) => item.id === "sources_to_read")?.value;
+  const parsedK = typeof sourcesToRead === "string" ? Number(sourcesToRead) : sourcesToRead;
+  const k =
+    typeof parsedK === "number" && Number.isInteger(parsedK) && parsedK > 0 ? parsedK : ASK_K;
   const hasRun = run.phase !== "idle";
 
   async function ask() {
     if (!canAsk) return;
     const body: RunBody =
       firstReady === undefined
-        ? { contract_version: "1.1", k: ASK_K, question, technique_id: "R01" }
+        ? { contract_version: "1.1", k, question, technique_id: "R01" }
         : {
             contract_version: "1.1",
-            k: ASK_K,
+            k,
             question,
             technique_id: "R02",
             index_version_id: firstReady.id,

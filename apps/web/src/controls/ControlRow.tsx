@@ -46,26 +46,37 @@ export interface ControlRowProps {
   item: ControlItem;
   error: string | null;
   onSet: (value: ControlValue) => void;
+  projectMode?: boolean;
+  onLock?: (locked: boolean) => void;
+  onUseProject?: () => void;
 }
 
-export default function ControlRow({ item, error, onSet }: ControlRowProps) {
+export default function ControlRow({
+  item,
+  error,
+  onSet,
+  projectMode = false,
+  onLock,
+  onUseProject,
+}: ControlRowProps) {
   const { t } = useTranslation();
   const [draft, setDraft] = useState<string | null>(null);
   const [badMoney, setBadMoney] = useState(false);
   const label = t(`controls.item.${item.id}.label`);
   const effect = t(`controls.item.${item.id}.effect`);
   const adminOnly = item.project_only && !item.can_change && !item.locked;
-  const disabled = item.locked || !item.can_change;
+  const disabled = projectMode ? false : item.locked || !item.can_change;
+  const value = projectMode ? (item.project_value ?? item.default) : item.value;
   const unsetChoice =
     item.kind === "choice" &&
-    item.value === null &&
+    value === null &&
     item.runtime_value !== null &&
     item.runtime_value !== undefined;
 
   function saveMoney() {
     if (draft === null) return;
     const text = draft.trim();
-    if (text === item.value) {
+    if (text === value) {
       setDraft(null);
       setBadMoney(false);
       return;
@@ -79,7 +90,7 @@ export default function ControlRow({ item, error, onSet }: ControlRowProps) {
     onSet(text);
   }
 
-  const shown = draft ?? (typeof item.value === "string" ? item.value : "");
+  const shown = draft ?? (typeof value === "string" ? value : "");
   const message = badMoney ? t("controls.error.invalid_control_value") : error;
   const hints: string[] = [];
   if (item.applies === "tests_only") hints.push(t("controls.hint.tests_only"));
@@ -88,7 +99,10 @@ export default function ControlRow({ item, error, onSet }: ControlRowProps) {
   if (adminOnly) hints.push(t("controls.hint.admin_only"));
 
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border py-2.5 first:border-t-0">
+    <div
+      data-testid={`control-row-${item.id}`}
+      className="flex flex-wrap items-center justify-between gap-3 border-t border-border py-2.5 first:border-t-0"
+    >
       <div className="min-w-0 flex-1 text-start">
         <div className="text-sm font-bold">{label}</div>
         <div className="text-xs text-muted-foreground">{effect}</div>
@@ -103,22 +117,42 @@ export default function ControlRow({ item, error, onSet }: ControlRowProps) {
             {h}
           </div>
         ))}
+        {projectMode && onLock ? (
+          <button
+            type="button"
+            aria-pressed={item.locked}
+            aria-label={t("controls.lock")}
+            onClick={() => onLock(!item.locked)}
+            className="mt-1 text-xs font-semibold text-primary underline underline-offset-2"
+          >
+            {t(item.locked ? "controls.unlock" : "controls.lock")}
+          </button>
+        ) : null}
+        {item.user_value !== null && !item.locked && onUseProject ? (
+          <button
+            type="button"
+            onClick={onUseProject}
+            className="mt-1 text-xs font-semibold text-primary underline underline-offset-2"
+          >
+            {t("controls.use_project")}
+          </button>
+        ) : null}
       </div>
       {item.kind === "switch" ? (
         <button
           type="button"
           role="switch"
-          aria-checked={item.value === true}
+          aria-checked={value === true}
           aria-label={label}
           disabled={disabled}
-          onClick={() => onSet(item.value !== true)}
+          onClick={() => onSet(value !== true)}
           className={SWITCH_TRACK}
         >
           <span
             aria-hidden="true"
             className={cn(
               "absolute top-0.5 size-5 rounded-full bg-white shadow transition-all",
-              item.value === true ? "start-[22px]" : "start-0.5",
+              value === true ? "start-[22px]" : "start-0.5",
             )}
           />
         </button>
@@ -129,9 +163,9 @@ export default function ControlRow({ item, error, onSet }: ControlRowProps) {
             <button
               key={c}
               type="button"
-              aria-pressed={item.value === c}
+              aria-pressed={value === c}
               disabled={disabled}
-              onClick={() => item.value !== c && onSet(c)}
+              onClick={() => value !== c && onSet(c)}
               className="min-h-8 rounded-full px-3 text-sm font-semibold outline-none focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-50 aria-pressed:bg-primary aria-pressed:text-primary-foreground"
             >
               {choiceLabel(t, item.id, c)}

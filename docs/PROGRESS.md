@@ -112,7 +112,7 @@ P8.5 open items: live run; hand-labelled dedup precision set (ADR-0003 asked for
 | P11.2 | Calm web foundation | done 2026-12-16 (P11.2-01..08; web `npm.cmd test` 435 passed, typecheck, lint, format:check exit 0; `tasks.py check` exit 0, 5149 passed, 214 skipped; manual two-tab sign-out check not run, covered by P11.8 e2e; open items in History) | [P11 v1.2](plan/ROADMAP.md) |
 | P11.3 | Live run events and Ask page | built 2026-12-16 (specs 01-08, each reviewed per spec; step not yet reviewed as a whole; web `npm.cmd test` 502 passed, typecheck, lint, format:check, build exit 0; `tasks.py check` exit 0, 5155 passed, 214 skipped; manual browser check not run) | [P11 v1.2](plan/ROADMAP.md) |
 | P11.4 | Cost | built 2026-12-16 (P11.4-00..13, each spec reviewed; `tasks.py check` exit 0, 5215 passed, 218 skipped; `-m db` 214 passed, 3 skipped, 0 failed; web `npm.cmd test` 550 passed; cap cannot trigger for API runs until P11.5; no paid call; manual browser check not run) | [cost.md](evidence/P11.4/cost.md) |
-| P11.5 | Controls | in progress 2026-12-16 (P11.5-00..10 committed, each reviewed; 07: `tasks.py check` exit 0, 5340 passed, 223 skipped; 10: web 560 passed; 11..13 next) | [P11 v1.2](plan/ROADMAP.md) |
+| P11.5 | Controls | in progress 2026-12-16 (P11.5-00..11 committed, each reviewed; 07: `tasks.py check` exit 0, 5340 passed, 223 skipped; 10: web 560 passed; 11: web 571 passed; 12..13 next) | [P11 v1.2](plan/ROADMAP.md) |
 | P11.6 | Accuracy | not started | [P11 v1.2](plan/ROADMAP.md) |
 | P11.7 | For dev, Files and Inbox | not started | [P11 v1.2](plan/ROADMAP.md) |
 | P11.8 | Finish | not started | [P11 v1.2](plan/ROADMAP.md) |
