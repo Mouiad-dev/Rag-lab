@@ -202,6 +202,37 @@ async def check_daily_zero_fill_and_utc_boundary(factory: RunUsageRepoFactory) -
     daily = await repo.daily(scope, actor=None, start=date(2026, 1, 1), days=3)
     assert [row.day for row in daily] == [date(2026, 1, i) for i in (1, 2, 3)]
     assert [(r.questions, r.unknown_cost) for r in daily] == [(1, 0), (1, 1), (0, 0)]
+    assert [r.cost_usd for r in daily] == [Decimal("0.000000123"), Decimal(0), Decimal(0)]
+
+
+async def check_aggregates_respect_actor_and_scope(factory: RunUsageRepoFactory) -> None:
+    repo, scope, other = await factory(), make_scope(), make_scope()
+    day = date(2026, 1, 1)
+    await repo.record(scope, make_new_run_usage("mine", cost_usd=Decimal("1")), BASE_TIME)
+    await repo.record(
+        scope,
+        make_new_run_usage("theirs", actor="another", cost_usd=Decimal("2"), estimated_max_usd=Decimal("4")),
+        BASE_TIME,
+    )
+    await repo.record(
+        other,
+        make_new_run_usage("foreign", cost_usd=Decimal("8"), estimated_max_usd=Decimal("16")),
+        BASE_TIME,
+    )
+    until = BASE_TIME + timedelta(days=1)
+    (mine_day,) = await repo.daily(scope, actor="actor-1", start=day, days=1)
+    assert (mine_day.cost_usd, mine_day.questions) == (Decimal("1"), 1)
+    (all_day,) = await repo.daily(scope, actor=None, start=day, days=1)
+    assert (all_day.cost_usd, all_day.questions) == (Decimal("3"), 2)
+    (none_day,) = await repo.daily(scope, actor="stranger", start=day, days=1)
+    assert (none_day.cost_usd, none_day.questions) == (Decimal(0), 0)
+    mine = await repo.totals(scope, actor="actor-1", since=BASE_TIME, until=until)
+    assert (mine.cost_usd, mine.questions, mine.ratio_max_usd) == (Decimal("1"), 1, Decimal("0.000000500"))
+    everyone = await repo.totals(scope, actor=None, since=BASE_TIME, until=until)
+    assert (everyone.cost_usd, everyone.questions) == (Decimal("3"), 2)
+    assert await repo.cap_spent(scope, since=BASE_TIME) == Decimal("3")
+    assert await repo.cap_spent(other, since=BASE_TIME) == Decimal("8")
+    assert await repo.cap_spent(scope, since=until) == Decimal(0)
 
 
 async def check_totals_unknown_cost_and_ratio(factory: RunUsageRepoFactory) -> None:
@@ -254,6 +285,7 @@ RUN_USAGE_REPOSITORY_CHECKS = (
     check_list_paging,
     check_daily_zero_fill_and_utc_boundary,
     check_totals_unknown_cost_and_ratio,
+    check_aggregates_respect_actor_and_scope,
     check_cap_spent_coalesces,
     check_purge_before_all_tenants,
 )
