@@ -136,6 +136,21 @@ def test_paid_profile_bounds_are_decimal_strings_and_sum():
     _no_side_effects(runner)
 
 
+def _allow_paid(runner):
+    import asyncio
+    import sys
+    from datetime import UTC, datetime
+
+    from rag_foundry_domain import LOCAL_DEV_SCOPE as scope
+
+    now = datetime(2026, 12, 1, tzinfo=UTC)
+    controls = runner.test_uow.controls
+    factory = asyncio.SelectorEventLoop if sys.platform == "win32" else None
+    with asyncio.Runner(loop_factory=factory) as loop:
+        loop.run(controls.set_project(scope, "paid_models", True, locked=False, actor="admin", now=now))
+        loop.run(controls.set_project(scope, "max_cost_per_question_usd", "10", locked=False, actor="admin", now=now))
+
+
 def _run_estimate(runner):
     import asyncio
     import sys
@@ -157,6 +172,7 @@ def test_paid_profile_without_output_rate_is_null():
 
 def test_cap_below_bound_is_blocked_but_200():
     runner = _runner(chat_profile=_paid(fake_chat_profile()), cap_source=Cap(Decimal("0.000001")))
+    _allow_paid(runner)
     response = _estimate(_client(runner))
     assert response.status_code == 200
     data = response.json()

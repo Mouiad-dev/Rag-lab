@@ -181,12 +181,11 @@ def test_nonlocal_chat_rejected_before_calls(built):
     chat.profile = chat.profile.model_copy(
         update={"capabilities": chat.profile.capabilities.model_copy(update={"local": False})}
     )
+    runner = _runner(env.index, env.anchors, model_factory=_factory(chat, LexicalTestEmbedder()))
+    # Paid gates come first (ADR-0037 D8); with them open, the local-only run path still refuses.
+    _allow_paid(runner, env.scope)
     with pytest.raises(RunError, match="non_local_model"):
-        _run(
-            _runner(env.index, env.anchors, model_factory=_factory(chat, LexicalTestEmbedder())).run(
-                env.scope, RunRequest(question="Q", technique_id="R01")
-            )
-        )
+        _run(runner.run(env.scope, RunRequest(question="Q", technique_id="R01")))
     assert not chat.requests
 
 
@@ -765,6 +764,23 @@ class _Cap:
         return self.cap
 
 
+def _set(runner, scope, control_id, value, *, locked=False, actor=None):
+    from datetime import UTC, datetime
+
+    now = datetime(2026, 12, 1, tzinfo=UTC)
+    if actor is None:
+        _run(runner.test_uow.controls.set_project(scope, control_id, value, locked=locked, actor="admin", now=now))
+    else:
+        _run(runner.test_uow.controls.set_user(scope, actor, control_id, value, now))
+
+
+def _allow_paid(runner, scope, question_cap="10", send_text=True):
+    _set(runner, scope, "paid_models", True)
+    _set(runner, scope, "max_cost_per_question_usd", question_cap)
+    if send_text:
+        _set(runner, scope, "send_file_text_online", True)
+
+
 def _saved(runner, scope, run_id):
     return _run(runner.test_uow.run_usage.get(scope, run_id))
 
@@ -874,6 +890,7 @@ def test_paid_profile_over_cap_is_refused_before_any_model_call(built):
     env, _version = built
     chat = _paid(ScriptedChatModel(lambda _request: ("answer", "stop")))
     runner = _slot_runner(env, chat, cap_source=_Cap(Decimal("0.000001")))
+    _allow_paid(runner, env.scope)
     estimate = _run(runner.estimate(env.scope, _r01()))
     assert estimate.blocked_by_cap is True and estimate.monthly_cap_usd == Decimal("0.000001")
     with pytest.raises(RunError, match="monthly_cap_reached"):
@@ -887,6 +904,7 @@ def test_paid_profile_without_cap_keeps_non_local_rejection(built):
     env, _version = built
     chat = _paid(ScriptedChatModel(lambda _request: ("answer", "stop")))
     runner = _slot_runner(env, chat)  # NoMonthlyCap
+    _allow_paid(runner, env.scope)
     with pytest.raises(RunError, match="non_local_model"):
         _run(runner.run(env.scope, _r01()))
     assert not chat.requests
@@ -896,8 +914,130 @@ def test_paid_profile_without_output_rate_under_cap_is_unbounded(built):
     env, _version = built
     chat = _paid(ScriptedChatModel(lambda _request: ("answer", "stop")), out_rate=None)
     runner = _slot_runner(env, chat, cap_source=_Cap(Decimal(100)))
+    _allow_paid(runner, env.scope)
     with pytest.raises(RunError, match="cost_unbounded"):
         _run(runner.precheck(env.scope, _r01()))
     with pytest.raises(RunError, match="cost_unbounded"):
         _run(runner.run(env.scope, _r01()))
     assert not chat.requests
+
+
+# ---- P11.5-05: controls change the run and gate paid steps ----
+
+
+def test_creativity_control_sets_temperature_and_changes_settings_hash(built):
+    env, _version = built
+    chat = ScriptedChatModel(lambda _request: ("answer", "stop"))
+    runner = _slot_runner(env, chat)
+    base = _run(runner.run(env.scope, _r01()))
+    _set(runner, env.scope, "creativity", "more")
+    changed = _run(runner.run(env.scope, _r01()))
+    assert chat.requests[1].temperature == 0.7
+    assert changed.pins.settings_sha256 != base.pins.settings_sha256
+
+
+def test_user_sources_to_read_beats_project(built):
+    env, version = built
+    runner = _slot_runner(env)
+    _set(runner, env.scope, "sources_to_read", "3")
+    _set(runner, env.scope, "sources_to_read", "8", actor="alice")
+    request = RunRequest(question="Q", index_version_id=version.id, min_score=0.0)
+    assert _run(runner._plan(env.scope, request, "alice")).k == 8
+    assert _run(runner._plan(env.scope, request, "bob")).k == 3
+    assert _run(runner._plan(env.scope, request)).k == 3
+    explicit = RunRequest(question="Q", index_version_id=version.id, k=4)
+    assert _run(runner._plan(env.scope, explicit, "alice")).k == 4
+
+
+def test_locked_k_refuses_explicit_other_k(built):
+    env, version = built
+    runner = _slot_runner(env)
+    _set(runner, env.scope, "sources_to_read", "5", locked=True)
+    with pytest.raises(RunError, match="control_locked"):
+        _run(runner.precheck(env.scope, RunRequest(question="Q", index_version_id=version.id, k=3)))
+    _run(runner.precheck(env.scope, RunRequest(question="Q", index_version_id=version.id, k=5)))
+
+
+def test_max_wait_only_shortens_the_runtime_deadline(built):
+    env, _version = built
+    runner = _slot_runner(env)  # runtime deadline is 300 s
+    _set(runner, env.scope, "max_wait", "120")
+    assert _run(runner._plan(env.scope, _r01())).snap.run.deadline_s == 120.0
+    low = _slot_runner(env, base=RuntimeSettings(run=RunSettings(deadline_s=20.0)))
+    _set(low, env.scope, "max_wait", "60")
+    assert _run(low._plan(env.scope, _r01())).snap.run.deadline_s == 20.0
+
+
+def _paid_runner(env, **kwargs):
+    chat = _paid(ScriptedChatModel(lambda _request: ("answer", "stop")))
+    return _slot_runner(env, chat, **kwargs), chat
+
+
+def test_paid_off_refuses_before_any_model_call(built):
+    env, version = built
+    runner, chat = _paid_runner(env)
+    with pytest.raises(RunError, match="paid_calls_off"):
+        _run(runner.run(env.scope, _r01()))
+    assert not chat.requests
+    assert _run(runner.estimate(env.scope, _r01())).blocked_reason == "paid_calls_off"
+
+
+def test_send_file_text_off_refuses_r02_before_any_model_call(built):
+    env, version = built
+    runner, chat = _paid_runner(env)
+    _allow_paid(runner, env.scope, send_text=False)
+    request = RunRequest(question="Q", index_version_id=version.id, min_score=0.0)
+    with pytest.raises(RunError, match="file_text_not_allowed"):
+        _run(runner.run(env.scope, request))
+    assert not chat.requests
+    result = _run(runner.estimate(env.scope, request))
+    assert result.blocked_reason == "file_text_not_allowed" and result.blocked_by_cap is False
+
+
+def test_question_cap_below_bound_refuses_then_month_cap_zero_refuses(built):
+    from rag_foundry_domain.controls_service import ControlsMonthlyCap
+
+    env, _version = built
+    runner, chat = _paid_runner(env)
+    _allow_paid(runner, env.scope, question_cap="0.000001")
+    with pytest.raises(RunError, match="question_cap_reached"):
+        _run(runner.run(env.scope, _r01()))
+    result = _run(runner.estimate(env.scope, _r01()))
+    assert result.blocked_by_cap is True and result.question_cap_usd == Decimal("0.000001")
+    _set(runner, env.scope, "max_cost_per_question_usd", "10")
+    runner._cap_source = ControlsMonthlyCap(runner.test_uow)
+    _set(runner, env.scope, "max_cost_per_month_usd", "0")
+    with pytest.raises(RunError, match="monthly_cap_reached"):
+        _run(runner.run(env.scope, _r01()))
+    assert not chat.requests
+
+
+def test_paid_budget_limit_is_the_smaller_of_question_and_month_room(built):
+    env, _version = built
+    seen = []
+
+    def factory(ledger, budget, _retry, _tokens):
+        seen.append(budget)
+        chat = _paid(ScriptedChatModel(lambda _request: ("answer", "stop")))
+        return RecordingChatModel(chat, ledger), RecordingEmbeddingModel(LexicalTestEmbedder(), ledger)
+
+    runner = _runner(env.index, env.anchors, model_factory=factory, cap_source=_Cap(Decimal("5")))
+    _allow_paid(runner, env.scope, question_cap="2")
+    plan = _run(runner._plan(env.scope, _r01()))
+    gate = _run(runner._gate(env.scope, plan))
+    assert gate.code is None and runner._budget_limit(plan, gate) == Decimal("2")
+    runner._cap_source = _Cap(Decimal("1.5"))
+    gate = _run(runner._gate(env.scope, plan))
+    assert runner._budget_limit(plan, gate) == Decimal("1.5")
+    local = _run(_slot_runner(env)._plan(env.scope, _r01()))
+    assert _slot_runner(env)._budget_limit(local, gate) == Decimal("0")
+
+
+def test_estimate_next_local_is_zero_and_picks_technique(built):
+    env, version = built
+    runner = _slot_runner(env)
+    r01 = _run(runner.estimate_next(env.scope, actor="alice", index_version_id=None))
+    assert r01.estimate.total_max_usd == 0 and r01.blocked_reason is None
+    r02 = _run(runner.estimate_next(env.scope, actor="alice", index_version_id=version.id))
+    assert r02.estimate.total_max_usd == 0 and r02.blocked_reason is None
+    assert r01.estimate.step("understanding") is None and r02.estimate.step("understanding") is not None

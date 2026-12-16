@@ -9,8 +9,9 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from decimal import Decimal
 
-from rag_foundry_contracts.runs import RunRequest, RunResponse
+from rag_foundry_contracts.runs import MAX_QUESTION_CHARS, RunRequest, RunResponse
 from rag_foundry_domain import Scope
+from rag_foundry_domain.controls import EffectiveControls, StoredControl, apply_to_snapshot, resolve_controls
 from rag_foundry_domain.errors import IndexingError, RunError
 from rag_foundry_domain.indexing import IndexState
 from rag_foundry_domain.prompts import CachedPromptTemplateStore, PromptTemplateCache, active_template
@@ -51,6 +52,12 @@ class EstimateResult:
     estimate: RunEstimate
     monthly_cap_usd: Decimal | None
     blocked_by_cap: bool
+    question_cap_usd: Decimal = Decimal("0")
+    blocked_reason: str | None = None
+
+
+_CAP_CODES = frozenset({"cost_unbounded", "question_cap_reached", "monthly_cap_reached"})
+_NEXT_QUESTION = "\U0001d465" * MAX_QUESTION_CHARS  # 4 UTF-8 bytes per character: the upper bound of one question
 
 
 @dataclass(frozen=True)
@@ -60,6 +67,18 @@ class _Plan:
     snap: object
     prompts: RunPrompts
     estimate: RunEstimate
+    k: int
+    controls: EffectiveControls
+    any_nonlocal: bool
+    chat_nonlocal: bool
+    technique_id: str
+
+
+@dataclass(frozen=True)
+class _Gate:
+    code: str | None
+    month_cap: Decimal | None
+    month_spent: Decimal
 
 
 _NO_CAP = NoMonthlyCap()
@@ -158,13 +177,15 @@ class LocalRunner:
             raise RunError("index_version_not_allowed")
         return retriever_cls
 
-    async def _plan(self, scope: Scope, request: RunRequest) -> _Plan:
+    async def _plan(self, scope: Scope, request: RunRequest, actor: str | None = None) -> _Plan:
         """Read-only planning step: checks, ready version, settings, templates and the cost upper bound."""
         retriever_cls = self._check_request(request)
         version = None
         async with self._uow(read_only=True) as uow:
             if request.technique_id == "R02":
                 version = await self._ready_version(uow, scope, request)
+            project = await uow.controls.project_values(scope)
+            user = await uow.controls.user_values(scope, actor) if actor is not None else ()
             snap = await RuntimeSettingsService(self._base, file_keys=self._file_keys, repo=uow.settings).run_snapshot(
                 scope
             )
@@ -174,6 +195,17 @@ class LocalRunner:
                 await active_template(prompts, "ungrounded"),
             )
             longest = await uow.indexes.max_chunk_chars(scope, version.id) if version is not None else 0
+        eff = resolve_controls(
+            [StoredControl(r.control_id, r.value, r.locked) for r in project],
+            [StoredControl(r.control_id, r.value) for r in user],
+        )
+        snap = apply_to_snapshot(snap, eff)
+        k = request.k
+        if eff.k is not None:
+            if "k" not in request.model_fields_set:
+                k = eff.k
+            elif eff.items["sources_to_read"].locked and request.k != eff.k:
+                raise RunError("control_locked")
         validate_template(run_prompts.grounded, "grounded")
         validate_template(run_prompts.ungrounded, "ungrounded")
         # Throwaway ledger and budget: the models are only asked for their profiles, never called.
@@ -190,40 +222,84 @@ class LocalRunner:
             embed_profile=embedder.profile,
             grounded=run_prompts.grounded,
             ungrounded=run_prompts.ungrounded,
-            k=request.k,
+            k=k,
             max_evidence_chars=snap.answer.max_evidence_chars,
             longest_chunk_chars=longest,
             max_output_tokens=snap.answer.max_output_tokens,
             max_attempts=snap.run.max_attempts,
         )
-        return _Plan(retriever_cls, version, snap, run_prompts, estimate)
+        chat_nonlocal = chat.profile.capabilities.local is not True
+        any_nonlocal = chat_nonlocal or embedder.profile.capabilities.local is not True
+        return _Plan(
+            retriever_cls,
+            version,
+            snap,
+            run_prompts,
+            estimate,
+            k,
+            eff,
+            any_nonlocal,
+            chat_nonlocal,
+            request.technique_id,
+        )
 
-    async def _cap_verdict(self, scope: Scope, estimate: RunEstimate) -> tuple[Decimal | None, str | None]:
-        """Return (monthly cap, error code or None). Only paid steps are ever checked against the cap."""
+    async def _gate(self, scope: Scope, plan: _Plan) -> _Gate:
+        """First refusal in ADR-0037 D8 order; nothing here calls a model."""
+        eff, estimate = plan.controls, plan.estimate
         cap = await self._cap_source.monthly_cap(scope)
-        if cap is None or estimate.paid_steps == 0:
-            return cap, None
-        if estimate.total_max_usd is None:
-            return cap, "cost_unbounded"
-        async with self._uow(read_only=True) as uow:
-            spent = await uow.run_usage.cap_spent(scope, since=month_start(self._clock()))
-        return cap, ("monthly_cap_reached" if spent + estimate.total_max_usd > cap else None)
+        spent = Decimal("0")
+        code: str | None = None
+        if plan.any_nonlocal and not eff.paid_models:
+            code = "paid_calls_off"
+        elif plan.chat_nonlocal and plan.technique_id == "R02" and not eff.send_file_text_online:
+            code = "file_text_not_allowed"
+        elif estimate.paid_steps > 0:
+            if estimate.total_max_usd is None:
+                code = "cost_unbounded"
+            elif estimate.total_max_usd > eff.question_cap_usd:
+                code = "question_cap_reached"
+            elif cap is not None:
+                async with self._uow(read_only=True) as uow:
+                    spent = await uow.run_usage.cap_spent(scope, since=month_start(self._clock()))
+                if spent + estimate.total_max_usd > cap:
+                    code = "monthly_cap_reached"
+        return _Gate(code, cap, spent)
 
-    async def _check_cap(self, scope: Scope, estimate: RunEstimate) -> None:
-        _cap, code = await self._cap_verdict(scope, estimate)
-        if code is not None:
-            raise RunError(code)
+    @staticmethod
+    def _budget_limit(plan: _Plan, gate: _Gate) -> Decimal:
+        if plan.estimate.paid_steps == 0:
+            return Decimal("0")
+        limit = plan.controls.question_cap_usd
+        if gate.month_cap is not None:
+            limit = min(limit, max(gate.month_cap - gate.month_spent, Decimal("0")))
+        return limit
 
-    async def estimate(self, scope: Scope, request: RunRequest) -> EstimateResult:
+    async def estimate(self, scope: Scope, request: RunRequest, *, actor: str | None = None) -> EstimateResult:
         """Upper bound of one run; no model call."""
-        plan = await self._plan(scope, request)
-        cap, code = await self._cap_verdict(scope, plan.estimate)
-        return EstimateResult(plan.estimate, cap, code is not None)
+        plan = await self._plan(scope, request, actor)
+        gate = await self._gate(scope, plan)
+        return EstimateResult(
+            plan.estimate,
+            gate.month_cap,
+            gate.code in _CAP_CODES,
+            plan.controls.question_cap_usd,
+            gate.code,
+        )
 
-    async def precheck(self, scope: Scope, request: RunRequest) -> None:
-        """Raise the errors `run` would raise for the technique, index and monthly cap, before any run starts."""
-        plan = await self._plan(scope, request)
-        await self._check_cap(scope, plan.estimate)
+    async def estimate_next(self, scope: Scope, *, actor: str | None, index_version_id: str | None) -> EstimateResult:
+        """Upper bound of the next question at the longest allowed length; R02 when an index is given."""
+        if index_version_id is None:
+            request = RunRequest(question=_NEXT_QUESTION, technique_id="R01")
+        else:
+            request = RunRequest(question=_NEXT_QUESTION, technique_id="R02", index_version_id=index_version_id)
+        return await self.estimate(scope, request, actor=actor)
+
+    async def precheck(self, scope: Scope, request: RunRequest, *, actor: str | None = None) -> None:
+        """Raise the errors `run` would raise for the technique, index, controls and caps, before any run starts."""
+        plan = await self._plan(scope, request, actor)
+        gate = await self._gate(scope, plan)
+        if gate.code is not None:
+            raise RunError(gate.code)
 
     @staticmethod
     async def _ready_version(uow, scope: Scope, request: RunRequest):
@@ -285,15 +361,17 @@ class LocalRunner:
             raise RuntimeError("run slot already released")
         slot = slot if slot is not None else self.reserve()
         try:
-            plan = await self._plan(scope, request)
+            plan = await self._plan(scope, request, actor)
             retriever_cls, version, snap, run_prompts = plan.retriever_cls, plan.version, plan.snap, plan.prompts
-            await self._check_cap(scope, plan.estimate)
+            gate = await self._gate(scope, plan)
+            if gate.code is not None:
+                raise RunError(gate.code)
             run_id = run_id or str(uuid.uuid4())
             run_retry = retry_policy(snap.run)
             ledger = UsageLedger()
             stages = StageRecorder(sink, ledger)  # sink may be None: records are kept for the usage rows
             budget = RunBudget(
-                Decimal("0"), max_calls=2 * snap.run.max_attempts
+                self._budget_limit(plan, gate), max_calls=2 * snap.run.max_attempts
             )  # fixed: ADR-0014 D3, two model calls per attempt
             chat, embedder = self._model_factory(ledger, budget, run_retry, snap.answer.max_output_tokens)
             if chat.profile.capabilities.local is not True or embedder.profile.capabilities.local is not True:
@@ -312,7 +390,7 @@ class LocalRunner:
                 retriever = NoRetrieval(NoRetrievalConfig())
             else:
                 retriever = DenseRetriever(
-                    DenseConfig(k=request.k),
+                    DenseConfig(k=plan.k),
                     scope=scope,
                     index_version=version,
                     index=per_call_indexes(self._uow),
@@ -340,7 +418,7 @@ class LocalRunner:
                             chat=chat,
                             ledger=ledger,
                             config=AnswerConfig(
-                                k=request.k,
+                                k=plan.k,
                                 min_score=min_score,
                                 max_output_tokens=snap.answer.max_output_tokens,
                                 temperature=snap.answer.temperature,

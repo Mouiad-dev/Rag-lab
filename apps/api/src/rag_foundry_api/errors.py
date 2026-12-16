@@ -120,6 +120,14 @@ async def _anchor_error(_: Request, exc: Exception) -> JSONResponse:
     return error_response(422, exc.code, exc.code.replace("_", " "))
 
 
+_RUN_CONTROL_MESSAGES = {
+    "paid_calls_off": "Paid online models are off, so this question cannot use them.",
+    "file_text_not_allowed": "Sending file text to online models is off.",
+    "question_cap_reached": "This question could cost more than your limit per question.",
+    "control_locked": "An admin locked this setting.",
+}
+
+
 async def _run_error(_: Request, exc: Exception) -> JSONResponse:
     assert isinstance(exc, RunError)
     if exc.code == "too_many_runs":
@@ -134,6 +142,8 @@ async def _run_error(_: Request, exc: Exception) -> JSONResponse:
         return error_response(
             409, exc.code, "The most this question could cost is not known, so paid steps are stopped."
         )
+    if exc.code in _RUN_CONTROL_MESSAGES:
+        return error_response(409, exc.code, _RUN_CONTROL_MESSAGES[exc.code])
     return error_response(422, exc.code, exc.code.replace("_", " "))
 
 

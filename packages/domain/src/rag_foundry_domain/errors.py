@@ -262,6 +262,10 @@ class RunError(IntakeError):
         "selfrag_output_invalid",
         "monthly_cap_reached",
         "cost_unbounded",
+        "paid_calls_off",
+        "file_text_not_allowed",
+        "question_cap_reached",
+        "control_locked",
     )
 
     def __init__(self, code: str) -> None:
