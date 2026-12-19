@@ -55,6 +55,10 @@ class JobError(Exception):
             "non_local_model",
             "provider_unavailable",
             "index_build_failed",
+            "test_set_not_found",
+            "test_set_changed",
+            "binding_failed",
+            "experiment_failed",
         }
     )
 

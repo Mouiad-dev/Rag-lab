@@ -21,6 +21,7 @@ from rag_foundry_domain.runtime_settings import RuntimeSettings, load_runtime_se
 from rag_foundry_domain.settings_store import RuntimeSettingsService
 from rag_foundry_indexing import IndexService
 from rag_foundry_ingestion.anchor_service import AnchorService
+from rag_foundry_jobs.experiment_run import EXPERIMENT_RUN_JOB_TYPE
 from rag_foundry_jobs.extraction import EXTRACTION_JOB_TYPE
 from rag_foundry_jobs.index_build import INDEX_BUILD_JOB_TYPE
 from rag_foundry_jobs.page_sets import PAGE_SET_JOB_TYPE
@@ -42,6 +43,7 @@ from rag_foundry_techniques.catalogue import load_catalogue
 from rag_foundry_techniques.catalogue_path import resolve_catalogue_path
 from sqlalchemy.exc import OperationalError
 
+from rag_foundry_worker.experiment_run_job import ExperimentRunJobHandler, ExperimentRunRuntime
 from rag_foundry_worker.extraction_job import ExtractionJobHandler, build_extraction_service
 from rag_foundry_worker.index_build_job import IndexBuildJobHandler, IndexBuildRuntime
 from rag_foundry_worker.jobs.postgres import PostgresJobEngine, SqlScopeGuard
@@ -169,6 +171,40 @@ async def _serve(settings: Settings, heartbeat_file: Path | None) -> None:
             return IndexBuildRuntime(database.uow, service, embedder)
 
         registry.register(INDEX_BUILD_JOB_TYPE, IndexBuildJobHandler(index_build_runtime))
+
+        async def experiment_run_runtime(ctx) -> ExperimentRunRuntime:
+            store = LocalObjectStore(settings.object_store_root)
+            base, file_keys = (RuntimeSettings(), frozenset())
+            if settings.runtime_config_path is not None:
+                base, file_keys = load_runtime_settings_file(settings.runtime_config_path)
+            async with database.uow(read_only=True) as uow:
+                runtime_settings = RuntimeSettingsService(base, file_keys=file_keys, repo=uow.settings)
+                run_settings = await runtime_settings.run_settings(ctx.scope)
+            embedder = ResilientEmbeddingModel(
+                RecordingEmbeddingModel(
+                    default_adapter_registry().build(
+                        ollama_embedding_profile(),
+                        Endpoint(id="ollama", adapter="ollama", base_url=settings.ollama_base_url, local=True),
+                    ),
+                    UsageLedger(),
+                ),
+                retry_policy(run_settings),
+            )
+            from rag_foundry_techniques.registry import TechniqueRegistry
+
+            technique_registry = TechniqueRegistry(
+                load_catalogue(resolve_catalogue_path(settings.techniques_catalogue_path))
+            )
+            return ExperimentRunRuntime(
+                database.uow,
+                store,
+                embedder,
+                technique_registry,
+                settings.test_sets_dir,
+                Path.cwd() if (Path.cwd() / ".git").exists() else None,
+            )
+
+        registry.register(EXPERIMENT_RUN_JOB_TYPE, ExperimentRunJobHandler(experiment_run_runtime))
         catalogue = None
         scout_config = None
         if settings.scout_config_path is not None:
