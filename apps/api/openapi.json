@@ -14,6 +14,161 @@
         "title": "AbstentionReason",
         "type": "string"
       },
+      "AccuracyOverviewView": {
+        "additionalProperties": false,
+        "properties": {
+          "contract_version": {
+            "const": "1.0",
+            "default": "1.0",
+            "title": "Contract Version",
+            "type": "string"
+          },
+          "latest": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AccuracyTestView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "trend": {
+            "items": {
+              "$ref": "#/components/schemas/TrendPointView"
+            },
+            "title": "Trend",
+            "type": "array"
+          },
+          "unreadable": {
+            "title": "Unreadable",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "latest",
+          "trend",
+          "unreadable"
+        ],
+        "title": "AccuracyOverviewView",
+        "type": "object"
+      },
+      "AccuracyTestView": {
+        "additionalProperties": false,
+        "properties": {
+          "abstention_correctness": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Abstention Correctness"
+          },
+          "citation_accuracy": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Citation Accuracy"
+          },
+          "dataset_id": {
+            "title": "Dataset Id",
+            "type": "string"
+          },
+          "dataset_version": {
+            "title": "Dataset Version",
+            "type": "string"
+          },
+          "end_to_end_ms": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End To End Ms"
+          },
+          "experiment_id": {
+            "title": "Experiment Id",
+            "type": "string"
+          },
+          "faithfulness": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Faithfulness"
+          },
+          "recorded_at": {
+            "format": "date-time",
+            "title": "Recorded At",
+            "type": "string"
+          },
+          "recorded_by": {
+            "title": "Recorded By",
+            "type": "string"
+          },
+          "review": {
+            "items": {
+              "$ref": "#/components/schemas/ReviewRowView"
+            },
+            "title": "Review",
+            "type": "array"
+          },
+          "split": {
+            "title": "Split",
+            "type": "string"
+          },
+          "techniques": {
+            "items": {
+              "$ref": "#/components/schemas/TechniqueScoreView"
+            },
+            "title": "Techniques",
+            "type": "array"
+          },
+          "ttft_ms": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ttft Ms"
+          }
+        },
+        "required": [
+          "experiment_id",
+          "recorded_at",
+          "recorded_by",
+          "dataset_id",
+          "dataset_version",
+          "split",
+          "techniques",
+          "review",
+          "faithfulness",
+          "citation_accuracy",
+          "abstention_correctness",
+          "ttft_ms",
+          "end_to_end_ms"
+        ],
+        "title": "AccuracyTestView",
+        "type": "object"
+      },
       "AnchorRegionResult": {
         "additionalProperties": false,
         "properties": {
@@ -3832,6 +3987,47 @@
         "title": "RetrievalPreviewResponse",
         "type": "object"
       },
+      "ReviewRowView": {
+        "additionalProperties": false,
+        "properties": {
+          "case_id": {
+            "title": "Case Id",
+            "type": "string"
+          },
+          "first_relevant_rank": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Relevant Rank"
+          },
+          "technique_label": {
+            "title": "Technique Label",
+            "type": "string"
+          },
+          "verdict": {
+            "enum": [
+              "not_found",
+              "error",
+              "found_late"
+            ],
+            "title": "Verdict",
+            "type": "string"
+          }
+        },
+        "required": [
+          "case_id",
+          "technique_label",
+          "verdict",
+          "first_relevant_rank"
+        ],
+        "title": "ReviewRowView",
+        "type": "object"
+      },
       "RunCancelledEvent": {
         "additionalProperties": false,
         "properties": {
@@ -5323,6 +5519,88 @@
         "title": "StrategyResult",
         "type": "object"
       },
+      "TechniqueScoreView": {
+        "additionalProperties": false,
+        "properties": {
+          "hit_rate_at_5": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hit Rate At 5"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "mrr": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mrr"
+          },
+          "n_answerable": {
+            "title": "N Answerable",
+            "type": "integer"
+          },
+          "n_cases": {
+            "title": "N Cases",
+            "type": "integer"
+          },
+          "n_errors": {
+            "title": "N Errors",
+            "type": "integer"
+          },
+          "ndcg_at_5": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ndcg At 5"
+          },
+          "recall_at_5": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recall At 5"
+          },
+          "technique_id": {
+            "title": "Technique Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "label",
+          "technique_id",
+          "n_cases",
+          "n_answerable",
+          "n_errors",
+          "hit_rate_at_5",
+          "recall_at_5",
+          "ndcg_at_5",
+          "mrr"
+        ],
+        "title": "TechniqueScoreView",
+        "type": "object"
+      },
       "TemporaryPasswordView": {
         "additionalProperties": false,
         "properties": {
@@ -5427,6 +5705,43 @@
           "revoked_at"
         ],
         "title": "TokenView",
+        "type": "object"
+      },
+      "TrendPointView": {
+        "additionalProperties": false,
+        "properties": {
+          "experiment_id": {
+            "title": "Experiment Id",
+            "type": "string"
+          },
+          "hit_rate_at_5": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hit Rate At 5"
+          },
+          "recorded_at": {
+            "format": "date-time",
+            "title": "Recorded At",
+            "type": "string"
+          },
+          "technique_label": {
+            "title": "Technique Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "experiment_id",
+          "recorded_at",
+          "technique_label",
+          "hit_rate_at_5"
+        ],
+        "title": "TrendPointView",
         "type": "object"
       },
       "UpdateUserRequest": {
@@ -6999,6 +7314,61 @@
           }
         },
         "summary": "Get Version"
+      }
+    },
+    "/api/v1/projects/{project_id}/accuracy": {
+      "get": {
+        "operationId": "get_accuracy_api_v1_projects__project_id__accuracy_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "dataset_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Dataset Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccuracyOverviewView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Accuracy"
       }
     },
     "/api/v1/projects/{project_id}/anchors:regions": {

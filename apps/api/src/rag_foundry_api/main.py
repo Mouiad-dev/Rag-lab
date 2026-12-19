@@ -13,6 +13,7 @@ from rag_foundry_core import __version__
 from rag_foundry_core.settings import Settings, load_settings
 from rag_foundry_domain.runtime_settings import RuntimeSettings, load_runtime_settings_file
 
+from rag_foundry_api.accuracy import register_accuracy_routes
 from rag_foundry_api.admin_tokens import register_admin_token_routes
 from rag_foundry_api.admin_users import register_admin_user_routes
 from rag_foundry_api.anchors import register_anchor_routes
@@ -104,6 +105,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     register_pipeline_routes(app)
     register_saved_pipeline_routes(app)
     register_experiment_routes(app)
+    register_accuracy_routes(app)
     register_usage_routes(app)
     register_approval_routes(app)
     register_retrieval_routes(app)

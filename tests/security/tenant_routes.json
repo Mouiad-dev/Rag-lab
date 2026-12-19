@@ -143,6 +143,15 @@
     },
     {
       "method": "GET",
+      "path": "/api/v1/projects/{project_id}/accuracy",
+      "check": "generic_get",
+      "evidence": [
+        "tests/api/test_accuracy_routes.py::test_cross_project_and_out_of_scope_isolation"
+      ],
+      "gap": null
+    },
+    {
+      "method": "GET",
       "path": "/api/v1/projects/{project_id}/approval-policy",
       "check": "generic_get",
       "evidence": [

@@ -1,5 +1,13 @@
 """Public, framework-neutral RAG Foundry contracts (v1)."""
 
+from rag_foundry_contracts.accuracy import (
+    ACCURACY_CONTRACT_VERSION,
+    AccuracyOverviewView,
+    AccuracyTestView,
+    ReviewRowView,
+    TechniqueScoreView,
+    TrendPointView,
+)
 from rag_foundry_contracts.controls import (
     CONTROLS_CONTRACT_VERSION,
     ControlItemView,
@@ -118,4 +126,10 @@ __all__ = [
     "USAGE_CONTRACT_VERSION",
     "StepEstimateView",
     "RunEstimateView",
+    "ACCURACY_CONTRACT_VERSION",
+    "AccuracyOverviewView",
+    "AccuracyTestView",
+    "ReviewRowView",
+    "TechniqueScoreView",
+    "TrendPointView",
 ]
