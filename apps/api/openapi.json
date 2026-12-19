@@ -18,8 +18,8 @@
         "additionalProperties": false,
         "properties": {
           "contract_version": {
-            "const": "1.0",
-            "default": "1.0",
+            "const": "1.1",
+            "default": "1.1",
             "title": "Contract Version",
             "type": "string"
           },
@@ -5615,6 +5615,156 @@
         "title": "TemporaryPasswordView",
         "type": "object"
       },
+      "TestRunEstimateView": {
+        "additionalProperties": false,
+        "properties": {
+          "blocked_reason": {
+            "anyOf": [
+              {
+                "enum": [
+                  "paid_calls_off",
+                  "cost_unbounded",
+                  "monthly_cap_reached",
+                  "test_runs_local_only"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Blocked Reason"
+          },
+          "contract_version": {
+            "const": "1.1",
+            "default": "1.1",
+            "title": "Contract Version",
+            "type": "string"
+          },
+          "dataset_id": {
+            "title": "Dataset Id",
+            "type": "string"
+          },
+          "dataset_version": {
+            "title": "Dataset Version",
+            "type": "string"
+          },
+          "embedding_profile_id": {
+            "title": "Embedding Profile Id",
+            "type": "string"
+          },
+          "index_version_id": {
+            "title": "Index Version Id",
+            "type": "string"
+          },
+          "local": {
+            "title": "Local",
+            "type": "boolean"
+          },
+          "monthly_cap_usd": {
+            "anyOf": [
+              {
+                "pattern": "^(0|[1-9][0-9]{0,11})(\\.[0-9]{1,40})?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Monthly Cap Usd"
+          },
+          "n_questions": {
+            "title": "N Questions",
+            "type": "integer"
+          },
+          "technique_id": {
+            "title": "Technique Id",
+            "type": "string"
+          },
+          "total_max_usd": {
+            "anyOf": [
+              {
+                "pattern": "^(0|[1-9][0-9]{0,11})(\\.[0-9]{1,40})?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total Max Usd"
+          }
+        },
+        "required": [
+          "dataset_id",
+          "dataset_version",
+          "index_version_id",
+          "technique_id",
+          "n_questions",
+          "embedding_profile_id",
+          "local",
+          "total_max_usd",
+          "monthly_cap_usd",
+          "blocked_reason"
+        ],
+        "title": "TestRunEstimateView",
+        "type": "object"
+      },
+      "TestRunRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "dataset_id": {
+            "title": "Dataset Id",
+            "type": "string"
+          },
+          "index_version_id": {
+            "title": "Index Version Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "dataset_id",
+          "index_version_id"
+        ],
+        "title": "TestRunRequest",
+        "type": "object"
+      },
+      "TestSetView": {
+        "additionalProperties": false,
+        "properties": {
+          "dataset_id": {
+            "title": "Dataset Id",
+            "type": "string"
+          },
+          "dataset_version": {
+            "title": "Dataset Version",
+            "type": "string"
+          },
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "languages": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Languages",
+            "type": "array"
+          },
+          "n_questions": {
+            "title": "N Questions",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "dataset_id",
+          "dataset_version",
+          "description",
+          "n_questions",
+          "languages"
+        ],
+        "title": "TestSetView",
+        "type": "object"
+      },
       "TextRange": {
         "additionalProperties": false,
         "description": "Zero-based, half-open range of Unicode code points in canonical block text.\n\nNot UTF-8 bytes and not UTF-16 code units.",
@@ -7369,6 +7519,98 @@
           }
         },
         "summary": "Get Accuracy"
+      }
+    },
+    "/api/v1/projects/{project_id}/accuracy/test-sets": {
+      "get": {
+        "operationId": "list_test_sets_api_v1_projects__project_id__accuracy_test_sets_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/TestSetView"
+                  },
+                  "title": "Response List Test Sets Api V1 Projects  Project Id  Accuracy Test Sets Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Test Sets"
+      }
+    },
+    "/api/v1/projects/{project_id}/accuracy/tests:estimate": {
+      "post": {
+        "operationId": "estimate_test_run_route_api_v1_projects__project_id__accuracy_tests_estimate_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TestRunRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TestRunEstimateView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Estimate Test Run Route"
       }
     },
     "/api/v1/projects/{project_id}/anchors:regions": {

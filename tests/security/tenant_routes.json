@@ -563,6 +563,24 @@
         "tests/api/test_controls.py::test_out_of_scope_project_is_404"
       ],
       "gap": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/projects/{project_id}/accuracy/test-sets",
+      "check": "generic_get",
+      "evidence": [
+        "tests/security/test_tenant_routes.py::test_generic_get_other_project_is_identical_404"
+      ],
+      "gap": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/projects/{project_id}/accuracy/tests:estimate",
+      "check": "write_body",
+      "evidence": [
+        "tests/security/test_tenant_routes.py::test_write_route_other_project_is_identical_404"
+      ],
+      "gap": null
     }
   ]
 }

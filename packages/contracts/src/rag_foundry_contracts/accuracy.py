@@ -3,9 +3,10 @@
 from datetime import datetime
 from typing import Literal
 
+from rag_foundry_contracts.run_events import UsdString
 from rag_foundry_contracts.source import _Model
 
-ACCURACY_CONTRACT_VERSION = "1.0"
+ACCURACY_CONTRACT_VERSION = "1.1"
 
 
 class TechniqueScoreView(_Model):
@@ -51,7 +52,36 @@ class TrendPointView(_Model):
 
 
 class AccuracyOverviewView(_Model):
-    contract_version: Literal["1.0"] = ACCURACY_CONTRACT_VERSION
+    contract_version: Literal["1.1"] = ACCURACY_CONTRACT_VERSION
     latest: AccuracyTestView | None
     trend: list[TrendPointView]
     unreadable: int
+
+
+class TestSetView(_Model):
+    dataset_id: str
+    dataset_version: str
+    description: str
+    n_questions: int
+    languages: tuple[str, ...]
+
+
+class TestRunRequest(_Model):
+    __test__ = False
+
+    dataset_id: str
+    index_version_id: str
+
+
+class TestRunEstimateView(_Model):
+    contract_version: Literal["1.1"] = ACCURACY_CONTRACT_VERSION
+    dataset_id: str
+    dataset_version: str
+    index_version_id: str
+    technique_id: str
+    n_questions: int
+    embedding_profile_id: str
+    local: bool
+    total_max_usd: UsdString | None
+    monthly_cap_usd: UsdString | None
+    blocked_reason: Literal["paid_calls_off", "cost_unbounded", "monthly_cap_reached", "test_runs_local_only"] | None

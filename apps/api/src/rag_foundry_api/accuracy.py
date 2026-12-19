@@ -3,20 +3,36 @@
 from __future__ import annotations
 
 import json
+from datetime import UTC, datetime
+from decimal import Decimal
 from typing import Any
 
-from fastapi import FastAPI, Query
+from fastapi import FastAPI, Query, Request
 from rag_foundry_contracts.accuracy import (
     AccuracyOverviewView,
     AccuracyTestView,
     ReviewRowView,
     TechniqueScoreView,
+    TestRunEstimateView,
+    TestRunRequest,
+    TestSetView,
     TrendPointView,
 )
+from rag_foundry_contracts.run_events import UsdString
+from rag_foundry_core.settings import load_settings
+from rag_foundry_domain import NotFoundError
+from rag_foundry_domain.controls import StoredControl, resolve_controls
+from rag_foundry_domain.controls_service import ControlsMonthlyCap
 from rag_foundry_domain.experiments import ExperimentRun, ExperimentRunSummary
+from rag_foundry_domain.indexing import IndexState
+from rag_foundry_evaluation.test_sets import TestSetStore
+from rag_foundry_providers.adapters.ollama import ollama_embedding_profile
+from rag_foundry_providers.budget import worst_case_embed_cost
+from rag_foundry_providers.errors import UnboundedCostError
 
 from rag_foundry_api.auth import Auth
 from rag_foundry_api.deps import UowDep
+from rag_foundry_api.errors import api_error
 from rag_foundry_api.experiments import _require_uow
 
 
@@ -138,10 +154,154 @@ async def get_accuracy(
     return AccuracyOverviewView(latest=readable[-1][1] if readable else None, trend=trend, unreadable=unreadable)
 
 
+def _test_sets(request: Request) -> TestSetStore:
+    configured = getattr(request.app.state, "test_set_store", None)
+    if isinstance(configured, TestSetStore):
+        return configured
+    settings = getattr(request.app.state, "settings", None)
+    if settings is None:
+        settings = load_settings()
+    return TestSetStore(settings.test_sets_dir)
+
+
+def _test_embedding_profile(request: Request):
+    return getattr(request.app.state, "test_run_embedding_profile", None) or ollama_embedding_profile()
+
+
+def _scope_or_404(auth: Auth, project_id: str):
+    try:
+        return auth.scope_for(project_id)
+    except (NotFoundError, ValueError):
+        raise api_error(404, "not_found", "not found") from None
+
+
+async def list_test_sets(project_id: str, request: Request, auth: Auth) -> list[TestSetView]:
+    scope = _scope_or_404(auth, project_id)
+    return [TestSetView(**item.model_dump()) for item in _test_sets(request).list(scope)]
+
+
+def _money(value: Decimal | None) -> UsdString | None:
+    return None if value is None else format(value, "f")  # type: ignore[return-value]
+
+
+def estimate_test_run(
+    dataset,
+    *,
+    index_version_id: str = "",
+    technique_id: str,
+    embedding_profile,
+    paid_calls_on: bool,
+    monthly_cap_usd: Decimal | None,
+    cap_spent_usd: Decimal,
+) -> TestRunEstimateView:
+    """Pure upper-bound estimate and gates for the retrieval-only test runner."""
+    cases = tuple(case for case in dataset.cases if case.split in ("dev", "validation"))
+    texts = [case.question for case in cases]
+    local = embedding_profile.capabilities.local is True
+    bound: Decimal | None
+    if local or technique_id == "R03":
+        bound = Decimal("0")
+    else:
+        try:
+            bound = worst_case_embed_cost(embedding_profile, texts)
+        except UnboundedCostError:
+            bound = None
+
+    blocked: str | None = None
+    if not local and not paid_calls_on:
+        blocked = "paid_calls_off"
+    elif bound is None:
+        blocked = "cost_unbounded"
+    elif bound > 0 and monthly_cap_usd is not None and cap_spent_usd + bound > monthly_cap_usd:
+        blocked = "monthly_cap_reached"
+    elif not local:
+        blocked = "test_runs_local_only"
+    return TestRunEstimateView(
+        dataset_id=dataset.dataset_id,
+        dataset_version=dataset.dataset_version,
+        index_version_id=index_version_id,
+        technique_id=technique_id,
+        n_questions=len(cases),
+        embedding_profile_id=embedding_profile.id,
+        local=local,
+        total_max_usd=_money(bound),
+        monthly_cap_usd=_money(monthly_cap_usd),
+        blocked_reason=blocked,
+    )
+
+
+async def estimate_test_run_route(
+    project_id: str,
+    body: TestRunRequest,
+    request: Request,
+    auth: Auth,
+    uow: UowDep,
+) -> TestRunEstimateView:
+    scope = _scope_or_404(auth, project_id)
+    if "admin" not in auth.roles:
+        raise api_error(403, "forbidden", "admin role required")
+    store = _test_sets(request)
+    try:
+        dataset = store.get(scope, body.dataset_id)
+    except KeyError:
+        raise api_error(404, "test_set_not_found", "test set not found") from None
+    factory = _require_uow(uow)
+    try:
+        async with factory(read_only=True) as unit:
+            version = await unit.indexes.get_index_version(scope, body.index_version_id)
+    except NotFoundError:
+        raise api_error(404, "not_found", "not found") from None
+    if version.state is not IndexState.READY:
+        raise api_error(409, "not_ready", "index version is not ready")
+    profile = _test_embedding_profile(request)
+    if version.embedding_profile_id != profile.id:
+        raise api_error(409, "embedding_profile_mismatch", "embedding profile does not match index")
+
+    async with factory(read_only=True) as unit:
+        projects = await unit.controls.project_values(scope)
+        users = await unit.controls.user_values(scope, auth.actor_id)
+        effective = resolve_controls(
+            [StoredControl(c.control_id, c.value, c.locked) for c in projects],
+            [StoredControl(c.control_id, c.value, c.locked) for c in users],
+        )
+        spent = Decimal("0")
+    cap = await ControlsMonthlyCap(factory).monthly_cap(scope)
+    search_by = effective.items["search_by"].value or "meaning"
+    technique_id = {"meaning": "R02", "words": "R03", "both": "R06"}[str(search_by)]
+    # Local profiles and the lexical technique have a zero cost bound: no cap check, no usage query.
+    if cap is not None and profile.capabilities.local is not True and technique_id != "R03":
+        now = datetime.now(UTC)
+        month_start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+        async with factory(read_only=True) as unit:
+            spent = await unit.run_usage.cap_spent(scope, since=month_start)
+    estimate = estimate_test_run(
+        dataset,
+        index_version_id=body.index_version_id,
+        technique_id=technique_id,
+        embedding_profile=profile,
+        paid_calls_on=bool(effective.items["paid_models"].value),
+        monthly_cap_usd=cap,
+        cap_spent_usd=spent,
+    )
+    return estimate
+
+
 def register_accuracy_routes(app: FastAPI) -> None:
     app.add_api_route(
         "/api/v1/projects/{project_id}/accuracy",
         get_accuracy,
         methods=["GET"],
         response_model=AccuracyOverviewView,
+    )
+    app.add_api_route(
+        "/api/v1/projects/{project_id}/accuracy/test-sets",
+        list_test_sets,
+        methods=["GET"],
+        response_model=list[TestSetView],
+    )
+    app.add_api_route(
+        "/api/v1/projects/{project_id}/accuracy/tests:estimate",
+        estimate_test_run_route,
+        methods=["POST"],
+        response_model=TestRunEstimateView,
     )
