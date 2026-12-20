@@ -561,6 +561,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{project_id}/files": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Files */
+        get: operations["list_files_api_v1_projects__project_id__files_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project_id}/index-versions": {
         parameters: {
             query?: never;
@@ -1952,6 +1969,45 @@ export interface components {
             code: string;
             /** Retryable */
             retryable: boolean;
+        };
+        /** FileRowView */
+        FileRowView: {
+            /**
+             * Added At
+             * Format: date-time
+             */
+            added_at: string;
+            /** Document Id */
+            document_id: string;
+            /** Latest Version Id */
+            latest_version_id: string;
+            /** Media Type */
+            media_type: string;
+            /** Name */
+            name: string;
+            /** Page Count */
+            page_count: number | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "ready" | "not_read";
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Version Count */
+            version_count: number;
+        };
+        /** FilesPageView */
+        FilesPageView: {
+            /** Items */
+            items: components["schemas"]["FileRowView"][];
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
         };
         /** Finding */
         Finding: {
@@ -4738,6 +4794,40 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ExperimentDetailView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_files_api_v1_projects__project_id__files_get: {
+        parameters: {
+            query?: {
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FilesPageView"];
                 };
             };
             /** @description Validation Error */

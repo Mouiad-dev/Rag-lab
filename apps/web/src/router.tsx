@@ -4,6 +4,7 @@ import {
   createRootRoute,
   createRoute,
   createRouter,
+  redirect,
   type RouterHistory,
 } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
@@ -25,7 +26,7 @@ import AccuracyPage from "./accuracy/AccuracyPage.tsx";
 import ChunkingPage from "./chunking/ChunkingPage.tsx";
 import HowItWorksPage from "./flow/HowItWorksPage.tsx";
 import CalmStub from "./components/CalmStub.tsx";
-import DevHome from "./dev/DevHome.tsx";
+import DevLayout from "./dev/DevLayout.tsx";
 import { LoadingState } from "./components/states.tsx";
 import Shell from "./components/Shell.tsx";
 import DocumentsPage from "./documents/DocumentsPage.tsx";
@@ -114,6 +115,31 @@ export function validateVersionSearch(search: Record<string, unknown>): VersionS
   return out;
 }
 
+export interface ChunkingSearch {
+  documentId?: string;
+  versionId?: string;
+  viewId?: string;
+}
+
+export function validateChunkingSearch(search: Record<string, unknown>): ChunkingSearch {
+  const out: ChunkingSearch = {};
+  if (typeof search.documentId === "string") out.documentId = search.documentId;
+  if (typeof search.versionId === "string") out.versionId = search.versionId;
+  if (typeof search.viewId === "string") out.viewId = search.viewId;
+  return out;
+}
+
+export function validatePipelineSearch(search: Record<string, unknown>): { pipelineId?: string } {
+  return typeof search.pipelineId === "string" && search.pipelineId !== ""
+    ? { pipelineId: search.pipelineId }
+    : {};
+}
+
+export function validateCatalogueSearch(search: Record<string, unknown>): { id?: string } {
+  const id = parseId(search.id);
+  return id === undefined ? {} : { id };
+}
+
 export function createAppRouter({
   client = apiClient,
   history,
@@ -184,24 +210,10 @@ export function createAppRouter({
     path: "/users",
     component: () => <UsersPage client={client} />,
   });
-  const devRoute = createRoute({
-    getParentRoute: () => appRoute,
-    path: "/dev",
-    component: () => <DevHome client={client} />,
-  });
   const flowRoute = createRoute({
     getParentRoute: () => appRoute,
     path: "/flow",
     component: () => <HowItWorksPage client={client} />,
-  });
-  const devOverviewRoute = createRoute({
-    getParentRoute: () => appRoute,
-    path: "/dev/overview",
-    component: () => (
-      <Suspense fallback={<LoadingState />}>
-        <FlowPage client={client} />
-      </Suspense>
-    ),
   });
   const documentsRoute = createRoute({
     getParentRoute: () => appRoute,
@@ -236,15 +248,7 @@ export function createAppRouter({
   const chunkingRoute = createRoute({
     getParentRoute: () => appRoute,
     path: "/chunking",
-    validateSearch: (
-      search: Record<string, unknown>,
-    ): { documentId?: string; versionId?: string; viewId?: string } => {
-      const out: { documentId?: string; versionId?: string; viewId?: string } = {};
-      if (typeof search.documentId === "string") out.documentId = search.documentId;
-      if (typeof search.versionId === "string") out.versionId = search.versionId;
-      if (typeof search.viewId === "string") out.viewId = search.viewId;
-      return out;
-    },
+    validateSearch: validateChunkingSearch,
     component: function ChunkingRoute() {
       const search = chunkingRoute.useSearch();
       const key = `${search.documentId ?? ""}|${search.versionId ?? ""}|${search.viewId ?? ""}`;
@@ -259,10 +263,7 @@ export function createAppRouter({
   const pipelinesRoute = createRoute({
     getParentRoute: () => appRoute,
     path: "/pipelines",
-    validateSearch: (search: Record<string, unknown>): { pipelineId?: string } =>
-      typeof search.pipelineId === "string" && search.pipelineId !== ""
-        ? { pipelineId: search.pipelineId }
-        : {},
+    validateSearch: validatePipelineSearch,
     component: function PipelinesRoute() {
       const search = pipelinesRoute.useSearch();
       const navigate = pipelinesRoute.useNavigate();
@@ -280,10 +281,7 @@ export function createAppRouter({
   const retrievalRoute = createRoute({
     getParentRoute: () => appRoute,
     path: "/retrieval",
-    validateSearch: (search: Record<string, unknown>): { pipelineId?: string } =>
-      typeof search.pipelineId === "string" && search.pipelineId !== ""
-        ? { pipelineId: search.pipelineId }
-        : {},
+    validateSearch: validatePipelineSearch,
     component: function RetrievalRoute() {
       const search = retrievalRoute.useSearch();
       const navigate = retrievalRoute.useNavigate();
@@ -316,10 +314,7 @@ export function createAppRouter({
   const catalogueRoute = createRoute({
     getParentRoute: () => appRoute,
     path: "/catalogue",
-    validateSearch: (search: Record<string, unknown>): { id?: string } => {
-      const id = parseId(search.id);
-      return id === undefined ? {} : { id };
-    },
+    validateSearch: validateCatalogueSearch,
     component: function CatalogueRoute() {
       const search = catalogueRoute.useSearch();
       return <CataloguePage client={client} selectedId={search.id} />;
@@ -329,6 +324,107 @@ export function createAppRouter({
     getParentRoute: () => appRoute,
     path: "/scout",
     component: () => <ScoutPage client={client} />,
+  });
+  const devRoute = createRoute({
+    getParentRoute: () => appRoute,
+    path: "/dev",
+    component: () => <DevLayout client={client} />,
+  });
+  const devIndexRoute = createRoute({
+    getParentRoute: () => devRoute,
+    path: "/",
+    beforeLoad: () => {
+      throw redirect({ to: "/dev/keys", replace: true });
+    },
+  });
+  const devKeysRoute = createRoute({
+    getParentRoute: () => devRoute,
+    path: "/keys",
+    component: () => <CalmStub titleKey="dev.tabs.keys" bodyKey="stub.soon" />,
+  });
+  const devModelsRoute = createRoute({
+    getParentRoute: () => devRoute,
+    path: "/models",
+    component: () => <SettingsPage client={client} />,
+  });
+  const devOverviewRoute = createRoute({
+    getParentRoute: () => devRoute,
+    path: "/overview",
+    component: () => (
+      <Suspense fallback={<LoadingState />}>
+        <FlowPage client={client} />
+      </Suspense>
+    ),
+  });
+  const devAssistantRoute = createRoute({
+    getParentRoute: () => devRoute,
+    path: "/assistant",
+    component: () => <AssistantPage client={client} />,
+  });
+  const devPipelinesRoute = createRoute({
+    getParentRoute: () => devRoute,
+    path: "/pipelines",
+    validateSearch: validatePipelineSearch,
+    component: function DevPipelinesRoute() {
+      const search = devPipelinesRoute.useSearch();
+      const navigate = devPipelinesRoute.useNavigate();
+      return (
+        <PipelinesPage
+          client={client}
+          pipelineId={search.pipelineId}
+          onOpen={(id) => {
+            void navigate({ search: id === undefined ? {} : { pipelineId: id } });
+          }}
+        />
+      );
+    },
+  });
+  const devRetrievalRoute = createRoute({
+    getParentRoute: () => devRoute,
+    path: "/retrieval",
+    validateSearch: validatePipelineSearch,
+    component: function DevRetrievalRoute() {
+      const search = devRetrievalRoute.useSearch();
+      const navigate = devRetrievalRoute.useNavigate();
+      return (
+        <RetrievalPage
+          client={client}
+          pipelineId={search.pipelineId}
+          onPick={(id) => {
+            void navigate({ search: id === undefined ? {} : { pipelineId: id } });
+          }}
+        />
+      );
+    },
+  });
+  const devChunkingRoute = createRoute({
+    getParentRoute: () => devRoute,
+    path: "/chunking",
+    validateSearch: validateChunkingSearch,
+    component: function DevChunkingRoute() {
+      const search = devChunkingRoute.useSearch();
+      const key = `${search.documentId ?? ""}|${search.versionId ?? ""}|${search.viewId ?? ""}`;
+      return <ChunkingPage key={key} client={client} initial={search} />;
+    },
+  });
+  const devCatalogueRoute = createRoute({
+    getParentRoute: () => devRoute,
+    path: "/catalogue",
+    validateSearch: validateCatalogueSearch,
+    component: function DevCatalogueRoute() {
+      const search = devCatalogueRoute.useSearch();
+      return <CataloguePage client={client} selectedId={search.id} />;
+    },
+  });
+  const devScoutRoute = createRoute({
+    getParentRoute: () => devRoute,
+    path: "/scout",
+    component: () => <ScoutPage client={client} />,
+  });
+  const devExperimentsRoute = createRoute({
+    getParentRoute: () => devRoute,
+    path: "/experiments",
+    component: () => <ExperimentsPage client={client} />,
   });
   const routeTree = rootRoute.addChildren([
     loginRoute,
@@ -341,9 +437,20 @@ export function createAppRouter({
       controlsRoute,
       inboxRoute,
       usersRoute,
-      devRoute,
+      devRoute.addChildren([
+        devIndexRoute,
+        devKeysRoute,
+        devModelsRoute,
+        devOverviewRoute,
+        devAssistantRoute,
+        devPipelinesRoute,
+        devRetrievalRoute,
+        devChunkingRoute,
+        devCatalogueRoute,
+        devScoutRoute,
+        devExperimentsRoute,
+      ]),
       flowRoute,
-      devOverviewRoute,
       documentsRoute,
       versionRoute,
       chunkingRoute,

@@ -70,20 +70,6 @@ const PILLS: [string, string][] = [
   ["/controls", "Controls"],
 ];
 
-const OLD_ROUTES: [string, string][] = [
-  ["/dev/overview", "Overview"],
-  ["/documents", "Documents"],
-  ["/chunking", "Chunking"],
-  ["/pipelines", "Pipelines and indexes"],
-  ["/retrieval", "Retrieval"],
-  ["/assistant", "Assistant"],
-  ["/experiments", "Experiments"],
-  ["/tasks", "Tasks"],
-  ["/catalogue", "Catalogue"],
-  ["/scout", "Scout"],
-  ["/settings", "Settings"],
-];
-
 test("the Pages nav has the 6 Calm links, For dev links to /dev, no sidebar", async () => {
   renderApp("/files");
   const nav = await screen.findByRole("navigation", { name: "Pages" });
@@ -138,14 +124,11 @@ test("a stub shows the plain line and the lab link", async () => {
   expect(screen.getByRole("link", { name: en["stub.lab"] })).toHaveAttribute("href", "/documents");
 });
 
-test("/dev links reach all 11 old routes", async () => {
+test("/dev shows the 10 tab links under the title", async () => {
   renderApp("/dev");
   await screen.findByRole("heading", { level: 1, name: "For dev" });
-  const main = screen.getByRole("main");
-  for (const [href, name] of OLD_ROUTES) {
-    expect(within(main).getByRole("link", { name })).toHaveAttribute("href", href);
-  }
-  expect(within(main).getAllByRole("link")).toHaveLength(11);
+  const nav = screen.getByRole("navigation", { name: en["dev.tabs.label"] });
+  expect(within(nav).getAllByRole("link")).toHaveLength(10);
 });
 
 test("/documents and /catalogue still render inside the Shell", async () => {
