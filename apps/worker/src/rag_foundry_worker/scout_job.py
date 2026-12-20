@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import uuid
-from collections.abc import Callable, Sequence
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from decimal import Decimal
@@ -12,10 +12,12 @@ from pathlib import Path
 from typing import Any
 
 from pydantic import SecretStr
+from rag_foundry_domain.credentials import CredentialError
 from rag_foundry_jobs.ports import JobContext, JobError
 from rag_foundry_providers.budget import RunBudget
 from rag_foundry_providers.capabilities import Capability
 from rag_foundry_providers.config import load_providers_config
+from rag_foundry_providers.keys import KeySource, MappingKeySource
 from rag_foundry_providers.ledger import UsageLedger
 from rag_foundry_providers.pipeline import build_registry
 from rag_foundry_scout.config import ScoutConfig, ScoutConfigError, load_scout_config
@@ -44,6 +46,7 @@ class ScoutJobRuntime:
     fetchers: Sequence[Fetcher] | None = None
     clock: Callable[[], datetime] = lambda: datetime.now(UTC)
     github_token: SecretStr | None = None  # secret; never logged
+    key_loader: Callable[[str, tuple[str, ...]], Awaitable[Mapping[str, SecretStr]]] | None = None
 
 
 FEED_MIN_REQUEST_INTERVAL_SECONDS = 1.0
@@ -69,7 +72,7 @@ def _make_fetchers(
 
 
 def _load_model_selection(
-    path: Path | None, config: ScoutConfig, max_usd: Decimal | None = None
+    path: Path | None, config: ScoutConfig, max_usd: Decimal | None = None, keys: KeySource | None = None
 ) -> tuple[Any | None, RunBudget | None, UsageLedger, str | None]:
     ledger = UsageLedger()
     if config.model_profile is None:
@@ -92,7 +95,7 @@ def _load_model_selection(
     stage_config = providers.model_copy(update={"stages": {**providers.stages, "scout": selected}})
     budget = RunBudget(config.budget.max_usd_per_run if max_usd is None else max_usd)
     try:
-        registry = build_registry(stage_config, stages=("scout",), ledger=ledger, budget=budget)
+        registry = build_registry(stage_config, stages=("scout",), ledger=ledger, budget=budget, keys=keys)
         chat = registry.chat(selected)
     except Exception:
         raise JobError("scout_config_invalid", retryable=False) from None
@@ -142,7 +145,29 @@ class ScoutJobHandler:
             return
         prior = stored if status == "running" and stored is not None else ScoutUsage()
         remaining = max(Decimal("0"), config.budget.max_usd_per_run - prior.usd)
-        chat, budget, ledger, _ = _load_model_selection(runtime.providers_config_path, config, remaining)
+        keys = None
+        if runtime.key_loader is not None and config.model_profile is not None:
+            if runtime.providers_config_path is None or not runtime.providers_config_path.is_file():
+                raise JobError("scout_providers_config_missing", retryable=False)
+            try:
+                providers = load_providers_config(runtime.providers_config_path)
+                profiles = {profile.id: profile for profile in providers.profiles}
+                profile = profiles.get(config.model_profile)
+                if profile is None:
+                    raise JobError("scout_profile_unknown", retryable=False)
+                keys = MappingKeySource(await runtime.key_loader(ctx.scope.tenant_id, (profile.provider,)))
+            except CredentialError as error:
+                if error.code == "credential_unavailable":
+                    raise JobError("scout_credential_unavailable", retryable=False) from None
+                raise JobError("scout_config_invalid", retryable=False) from None
+            except JobError:
+                raise
+            except Exception:
+                raise JobError("scout_config_invalid", retryable=False) from None
+        if keys is None:
+            chat, budget, ledger, _ = _load_model_selection(runtime.providers_config_path, config, remaining)
+        else:
+            chat, budget, ledger, _ = _load_model_selection(runtime.providers_config_path, config, remaining, keys)
 
         try:
             fetchers = (

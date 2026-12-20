@@ -42,6 +42,7 @@ class JobError(Exception):
             "scout_providers_config_missing",
             "scout_failed_after_spend",
             "scout_store_failed",
+            "scout_credential_unavailable",
             "scout_run_failed",
             "unsupported_extractor",
             "extraction_failed",

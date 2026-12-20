@@ -15,12 +15,16 @@ import uuid
 from collections.abc import Callable, Coroutine
 from datetime import UTC, datetime, timedelta
 
+from pydantic import ValidationError
 from rag_foundry_core.settings import load_settings
 from rag_foundry_domain import LOCAL_DEV_SCOPE
 from rag_foundry_domain.auth import ApiToken, AuthAuditEntry, check_actor
+from rag_foundry_domain.credentials import CredentialService
 from rag_foundry_domain.documents import new_id
+from rag_foundry_domain.secrets import SecretCipher
 from rag_foundry_domain.uow import UnitOfWorkFactory
 from rag_foundry_domain.users import User, normalize_username
+from rag_foundry_storage.secret_cipher import AesGcmSecretCipher
 
 from rag_foundry_api.container import open_uow_factory
 from rag_foundry_api.passwords import PasswordPolicyError, PasswordService
@@ -265,7 +269,36 @@ def _build_parser() -> argparse.ArgumentParser:
     disable = sub.add_parser("disable-user", help="disable a user (or re-enable with --enable)")
     disable.add_argument("--username", required=True)
     disable.add_argument("--enable", action="store_true")
+
+    rotate = sub.add_parser("rotate-credentials", help="re-encrypt stored provider keys")
+    rotate.add_argument("--batch", type=int, default=100)
     return parser
+
+
+async def _rotate_credentials(factory: UnitOfWorkFactory, service: CredentialService, batch: int) -> tuple[int, int]:
+    rotated_total = unavailable_total = 0
+    while True:
+        pass_rotated = pass_unavailable = 0
+        after_id = None
+        while True:
+
+            async def page(f: UnitOfWorkFactory, cursor: str | None):
+                async with f() as uow:
+                    result = await service.rotate_page(uow, cursor, batch, _now())
+                    await uow.commit()
+                    return result
+
+            result = await page(factory, after_id)
+            pass_rotated += result.rotated
+            pass_unavailable += result.unavailable
+            if result.last_id is None or result.last_id == after_id:
+                break
+            after_id = result.last_id
+        rotated_total += pass_rotated
+        unavailable_total = pass_unavailable
+        if pass_rotated == 0:
+            break
+    return rotated_total, unavailable_total
 
 
 def _bootstrap_token(args: argparse.Namespace, factory: UnitOfWorkFactory | None) -> int:
@@ -294,6 +327,7 @@ def _dispatch(
     factory: UnitOfWorkFactory | None,
     read_password: Callable[[str], str],
     passwords: PasswordService,
+    cipher: SecretCipher | None,
 ) -> int:
     now = _now()
     if args.command == "bootstrap":
@@ -346,6 +380,17 @@ def _dispatch(
         password_hash = _checked_hash(args, username, passwords, read_password)
         _execute(factory, lambda f: _reset_password(f, username, password_hash, not args.no_must_change))
         print(f"password reset for {username}", file=sys.stderr)
+    elif args.command == "rotate-credentials":
+        if args.batch < 1:
+            raise CliError("batch must be positive")
+        if cipher is None:
+            raise CliError("key store is off")
+        rotated, unavailable = _execute(
+            factory, lambda f: _rotate_credentials(f, CredentialService(cipher), args.batch)
+        )
+        print(f"rotated: {rotated}")
+        print(f"unavailable: {unavailable}")
+        return 0 if unavailable == 0 else 1
     else:
         username = normalize_username(args.username)
         _execute(factory, lambda f: _set_disabled(f, username, not args.enable))
@@ -359,12 +404,23 @@ def main(
     factory: UnitOfWorkFactory | None = None,
     read_password: Callable[[str], str] = getpass.getpass,
     passwords: PasswordService | None = None,
+    cipher: SecretCipher | None = None,
 ) -> int:
     args = _build_parser().parse_args(argv)
+    active_cipher = cipher
+    if args.command == "rotate-credentials":
+        try:
+            active_cipher = cipher or AesGcmSecretCipher.from_settings(load_settings())
+        except (ValueError, ValidationError):
+            print("key store config invalid", file=sys.stderr)
+            return 2
+        if active_cipher is None:
+            print("key store is off", file=sys.stderr)
+            return 2
     if not getattr(args, "project", None) and args.command in ("bootstrap", "create-user"):
         args.project = [LOCAL_DEV_SCOPE.project_id]
     try:
-        return _dispatch(args, factory, read_password, passwords or PasswordService())
+        return _dispatch(args, factory, read_password, passwords or PasswordService(), active_cipher)
     except CliError as error:
         print(str(error), file=sys.stderr)
         return 2

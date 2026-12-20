@@ -214,13 +214,25 @@ async def _serve(settings: Settings, heartbeat_file: Path | None) -> None:
             except Exception:
                 raise JobError("scout_config_invalid", retryable=False) from None
 
+            from rag_foundry_domain.credentials import CredentialService
+            from rag_foundry_storage.secret_cipher import AesGcmSecretCipher
+
+            cipher = AesGcmSecretCipher.from_settings(settings)
+
             def scout_runtime(_ctx):
+                async def key_loader(tenant_id, endpoint_ids):
+                    if cipher is None:
+                        return {}
+                    async with database.uow(read_only=True) as uow:
+                        return await CredentialService(cipher).resolve(uow, tenant_id, endpoint_ids)
+
                 return ScoutJobRuntime(
                     scout_config_path=settings.scout_config_path,
                     providers_config_path=settings.providers_config_path,
                     catalogue=catalogue,
                     database=database,
                     github_token=settings.github_token,
+                    key_loader=key_loader if cipher is not None else None,
                 )
 
             registry.register("scout.run", ScoutJobHandler(scout_runtime))
