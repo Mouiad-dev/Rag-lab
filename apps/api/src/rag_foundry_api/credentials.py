@@ -7,10 +7,13 @@ import re
 from datetime import datetime
 from typing import Literal
 
-from fastapi import FastAPI, Response
+from fastapi import Depends, FastAPI, Response
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator
 from rag_foundry_domain import NotFoundError
 from rag_foundry_domain.credentials import CredentialError, CredentialService, StoredCredential
+from rag_foundry_providers.adapters._keys import read_api_key
+from rag_foundry_providers.errors import MissingCredentialError
+from rag_foundry_providers.probe import ProbeStatus, probe_endpoint
 
 from rag_foundry_api.approvals import ClockDep
 from rag_foundry_api.auth import Auth
@@ -24,6 +27,15 @@ _ID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
 _NOT_FOUND = (404, "not_found", "not found")
 _KEY_PATTERN = re.compile(r"[\x21-\x7e]+")
 _KEY_ADAPTERS = frozenset({"anthropic", "openai_compatible"})
+_TEST_BASE = "/api/v1/admin/provider-endpoints/{endpoint_id}/test"
+
+
+def get_probe_transport():
+    """Dependency seam for tests; production uses httpx's default transport."""
+    return None
+
+
+_PROBE_TRANSPORT_DEP = Depends(get_probe_transport)
 
 
 class CredentialView(BaseModel):
@@ -61,10 +73,26 @@ class ProviderKeysView(BaseModel):
     endpoints: list[ProviderEndpointView]
 
 
+class ConnectionTestView(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    status: ProbeStatus
+    key_source: Literal["body", "store", "env", "none"]
+    tested_at: datetime
+
+
 def _printable_key(value: SecretStr | None) -> SecretStr | None:
     if value is not None and not _KEY_PATTERN.fullmatch(value.get_secret_value()):
         raise ValueError("api_key has invalid characters")
     return value
+
+
+class TestConnectionRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    api_key: SecretStr | None = Field(default=None, min_length=8, max_length=512)
+
+    key_chars = field_validator("api_key")(_printable_key)
 
 
 class CreateCredentialRequest(BaseModel):
@@ -167,6 +195,62 @@ def _env_key_present(name: str) -> bool:
 def _allowed_endpoint(container, endpoint_id: str) -> bool:
     config = container.providers_config if container is not None and container.providers_file == "loaded" else None
     return bool(config and any(e.id == endpoint_id and e.adapter in _KEY_ADAPTERS for e in config.endpoints))
+
+
+async def test_connection(
+    endpoint_id: str,
+    auth: Auth,
+    container: ContainerDep,
+    uow: UowDep,
+    clock: ClockDep,
+    response: Response,
+    body: TestConnectionRequest | None = None,
+    transport=_PROBE_TRANSPORT_DEP,
+) -> ConnectionTestView:
+    _require_admin(auth)
+    _no_store(response)
+    config = container.providers_config if container is not None and container.providers_file == "loaded" else None
+    endpoint = next((item for item in config.endpoints if item.id == endpoint_id), None) if config else None
+    if endpoint is None:
+        raise api_error(404, "endpoint_unknown", "provider endpoint not found")
+
+    now = clock().replace(microsecond=0)
+    api_key = body.api_key if body is not None else None
+    key_source: Literal["body", "store", "env", "none"] = "body" if api_key is not None else "none"
+    credential_id: str | None = None
+    service = getattr(container, "credentials", None) if container is not None else None
+    if api_key is None and service is not None:
+        factory = _factory(uow)
+        try:
+            async with factory(read_only=True) as unit:
+                try:
+                    row = await unit.credentials.get_for_endpoint(auth.tenant_id, endpoint_id)
+                    keys = await service.resolve(unit, auth.tenant_id, (endpoint_id,))
+                    api_key = keys[endpoint_id]
+                    credential_id = row.id
+                    key_source = "store"
+                except NotFoundError:
+                    pass
+        except CredentialError as exc:
+            if exc.code == "credential_unavailable":
+                raise api_error(409, "credential_unavailable", "stored credential is unavailable") from None
+            raise
+
+    if api_key is None and endpoint.api_key_env:
+        try:
+            api_key = read_api_key(endpoint.api_key_env)
+            key_source = "env"
+        except MissingCredentialError:
+            api_key = None
+            key_source = "none"
+
+    result = await probe_endpoint(endpoint, api_key, transport=transport)
+    if credential_id is not None:
+        factory = _factory(uow)
+        async with factory() as unit:
+            await service.record_test(unit, auth.tenant_id, credential_id, result.status, auth.actor_id, now)
+            await unit.commit()
+    return ConnectionTestView(status=result.status, key_source=key_source, tested_at=now)
 
 
 def _no_store(response: Response) -> None:
@@ -276,6 +360,7 @@ async def delete_credential(
 
 
 def register_credentials_routes(app: FastAPI) -> None:
+    app.add_api_route(_TEST_BASE, test_connection, methods=["POST"], response_model=ConnectionTestView)
     app.add_api_route(_BASE, list_credentials, methods=["GET"], response_model=ProviderKeysView)
     app.add_api_route(_BASE, create_credential, methods=["POST"], response_model=CredentialView, status_code=201)
     app.add_api_route(_BASE + "/{credential_id}", patch_credential, methods=["PATCH"], response_model=CredentialView)

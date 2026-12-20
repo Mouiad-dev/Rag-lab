@@ -48,6 +48,16 @@
     },
     {
       "method": "POST",
+      "path": "/api/v1/admin/provider-endpoints/{endpoint_id}/test",
+      "check": "own_test",
+      "evidence": [
+        "tests/security/test_admin_connection_test.py::test_admin_only_and_unknown_endpoint",
+        "tests/security/test_admin_connection_test.py::test_other_tenant_row_is_never_used_or_touched"
+      ],
+      "gap": null
+    },
+    {
+      "method": "POST",
       "path": "/api/v1/admin/credentials",
       "check": "own_test",
       "evidence": [

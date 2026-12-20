@@ -1458,6 +1458,44 @@
         "title": "CompletedData",
         "type": "object"
       },
+      "ConnectionTestView": {
+        "additionalProperties": false,
+        "properties": {
+          "key_source": {
+            "enum": [
+              "body",
+              "store",
+              "env",
+              "none"
+            ],
+            "title": "Key Source",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "ok",
+              "auth_failed",
+              "unreachable",
+              "failed",
+              "not_tested"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "tested_at": {
+            "format": "date-time",
+            "title": "Tested At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "key_source",
+          "tested_at"
+        ],
+        "title": "ConnectionTestView",
+        "type": "object"
+      },
       "ControlItemView": {
         "additionalProperties": false,
         "properties": {
@@ -5948,6 +5986,28 @@
         "title": "TemporaryPasswordView",
         "type": "object"
       },
+      "TestConnectionRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "api_key": {
+            "anyOf": [
+              {
+                "format": "password",
+                "maxLength": 512,
+                "minLength": 8,
+                "type": "string",
+                "writeOnly": true
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Api Key"
+          }
+        },
+        "title": "TestConnectionRequest",
+        "type": "object"
+      },
       "TestRunEstimateView": {
         "additionalProperties": false,
         "properties": {
@@ -7475,6 +7535,62 @@
           }
         },
         "summary": "Patch Credential"
+      }
+    },
+    "/api/v1/admin/provider-endpoints/{endpoint_id}/test": {
+      "post": {
+        "operationId": "test_connection_api_v1_admin_provider_endpoints__endpoint_id__test_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "endpoint_id",
+            "required": true,
+            "schema": {
+              "title": "Endpoint Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/TestConnectionRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectionTestView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Test Connection"
       }
     },
     "/api/v1/admin/tokens": {
