@@ -21,6 +21,7 @@ import CataloguePage from "./catalogue/CataloguePage.tsx";
 import ControlsPage from "./controls/ControlsPage.tsx";
 import CostPage from "./cost/CostPage.tsx";
 import HistoryPage from "./cost/HistoryPage.tsx";
+import AccuracyPage from "./accuracy/AccuracyPage.tsx";
 import ChunkingPage from "./chunking/ChunkingPage.tsx";
 import HowItWorksPage from "./flow/HowItWorksPage.tsx";
 import CalmStub from "./components/CalmStub.tsx";
@@ -155,7 +156,11 @@ export function createAppRouter({
     path: "/history",
     component: () => <HistoryPage client={client} />,
   });
-  const accuracyRoute = stub("/accuracy", "accuracy", "/experiments");
+  const accuracyRoute = createRoute({
+    getParentRoute: () => appRoute,
+    path: "/accuracy",
+    component: () => <AccuracyPage client={client} />,
+  });
   const controlsRoute = createRoute({
     getParentRoute: () => appRoute,
     path: "/controls",

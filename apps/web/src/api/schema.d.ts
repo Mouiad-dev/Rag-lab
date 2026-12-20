@@ -234,6 +234,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{project_id}/accuracy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Accuracy */
+        get: operations["get_accuracy_api_v1_projects__project_id__accuracy_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/accuracy/test-sets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Test Sets */
+        get: operations["list_test_sets_api_v1_projects__project_id__accuracy_test_sets_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/accuracy/tests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Start Test */
+        post: operations["start_test_api_v1_projects__project_id__accuracy_tests_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/accuracy/tests:estimate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Estimate Test Run Route */
+        post: operations["estimate_test_run_route_api_v1_projects__project_id__accuracy_tests_estimate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project_id}/anchors:regions": {
         parameters: {
             query?: never;
@@ -1031,6 +1099,52 @@ export interface components {
          * @enum {string}
          */
         AbstentionReason: "no_evidence" | "low_score" | "model_declined" | "truncated_output" | "uncited_answer" | "invalid_citation" | "citation_unresolved";
+        /** AccuracyOverviewView */
+        AccuracyOverviewView: {
+            /**
+             * Contract Version
+             * @default 1.2
+             * @constant
+             */
+            contract_version: "1.2";
+            latest: components["schemas"]["AccuracyTestView"] | null;
+            /** Trend */
+            trend: components["schemas"]["TrendPointView"][];
+            /** Unreadable */
+            unreadable: number;
+        };
+        /** AccuracyTestView */
+        AccuracyTestView: {
+            /** Abstention Correctness */
+            abstention_correctness: number | null;
+            /** Citation Accuracy */
+            citation_accuracy: number | null;
+            /** Dataset Id */
+            dataset_id: string;
+            /** Dataset Version */
+            dataset_version: string;
+            /** End To End Ms */
+            end_to_end_ms: number | null;
+            /** Experiment Id */
+            experiment_id: string;
+            /** Faithfulness */
+            faithfulness: number | null;
+            /**
+             * Recorded At
+             * Format: date-time
+             */
+            recorded_at: string;
+            /** Recorded By */
+            recorded_by: string;
+            /** Review */
+            review: components["schemas"]["ReviewRowView"][];
+            /** Split */
+            split: string;
+            /** Techniques */
+            techniques: components["schemas"]["TechniqueScoreView"][];
+            /** Ttft Ms */
+            ttft_ms: number | null;
+        };
         /** AnchorRegionResult */
         AnchorRegionResult: {
             /** Anchor Id */
@@ -2412,6 +2526,20 @@ export interface components {
             stages: components["schemas"]["PreviewStageView"][];
             usage: components["schemas"]["PreviewUsageView"];
         };
+        /** ReviewRowView */
+        ReviewRowView: {
+            /** Case Id */
+            case_id: string;
+            /** First Relevant Rank */
+            first_relevant_rank: number | null;
+            /** Technique Label */
+            technique_label: string;
+            /**
+             * Verdict
+             * @enum {string}
+             */
+            verdict: "not_found" | "error" | "found_late";
+        };
         /** RunCancelledEvent */
         RunCancelledEvent: {
             /**
@@ -2942,10 +3070,89 @@ export interface components {
             /** Technique Id */
             technique_id: string;
         };
+        /** TechniqueScoreView */
+        TechniqueScoreView: {
+            /** Hit Rate At 5 */
+            hit_rate_at_5: number | null;
+            /** Label */
+            label: string;
+            /** Mrr */
+            mrr: number | null;
+            /** N Answerable */
+            n_answerable: number;
+            /** N Cases */
+            n_cases: number;
+            /** N Errors */
+            n_errors: number;
+            /** Ndcg At 5 */
+            ndcg_at_5: number | null;
+            /** Recall At 5 */
+            recall_at_5: number | null;
+            /** Technique Id */
+            technique_id: string;
+        };
         /** TemporaryPasswordView */
         TemporaryPasswordView: {
             /** Temporary Password */
             temporary_password: string;
+        };
+        /** TestRunEstimateView */
+        TestRunEstimateView: {
+            /** Blocked Reason */
+            blocked_reason: ("paid_calls_off" | "cost_unbounded" | "monthly_cap_reached" | "test_runs_local_only") | null;
+            /**
+             * Contract Version
+             * @default 1.2
+             * @constant
+             */
+            contract_version: "1.2";
+            /** Dataset Id */
+            dataset_id: string;
+            /** Dataset Version */
+            dataset_version: string;
+            /** Embedding Profile Id */
+            embedding_profile_id: string;
+            /** Index Version Id */
+            index_version_id: string;
+            /** Local */
+            local: boolean;
+            /** Monthly Cap Usd */
+            monthly_cap_usd: string | null;
+            /** N Questions */
+            n_questions: number;
+            /** Technique Id */
+            technique_id: string;
+            /** Total Max Usd */
+            total_max_usd: string | null;
+        };
+        /** TestRunRequest */
+        TestRunRequest: {
+            /** Dataset Id */
+            dataset_id: string;
+            /** Index Version Id */
+            index_version_id: string;
+        };
+        /** TestRunStart */
+        TestRunStart: {
+            /** Confirmed Total Max Usd */
+            confirmed_total_max_usd?: string | null;
+            /** Dataset Id */
+            dataset_id: string;
+            /** Index Version Id */
+            index_version_id: string;
+        };
+        /** TestSetView */
+        TestSetView: {
+            /** Dataset Id */
+            dataset_id: string;
+            /** Dataset Version */
+            dataset_version: string;
+            /** Description */
+            description: string;
+            /** Languages */
+            languages: string[];
+            /** N Questions */
+            n_questions: number;
         };
         /**
          * TextRange
@@ -2988,6 +3195,20 @@ export interface components {
              * @enum {string}
              */
             role: "member" | "admin";
+        };
+        /** TrendPointView */
+        TrendPointView: {
+            /** Experiment Id */
+            experiment_id: string;
+            /** Hit Rate At 5 */
+            hit_rate_at_5: number | null;
+            /**
+             * Recorded At
+             * Format: date-time
+             */
+            recorded_at: string;
+            /** Technique Label */
+            technique_label: string;
         };
         /** UpdateUserRequest */
         UpdateUserRequest: {
@@ -3748,6 +3969,140 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["VersionResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_accuracy_api_v1_projects__project_id__accuracy_get: {
+        parameters: {
+            query?: {
+                dataset_id?: string | null;
+            };
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccuracyOverviewView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_test_sets_api_v1_projects__project_id__accuracy_test_sets_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TestSetView"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    start_test_api_v1_projects__project_id__accuracy_tests_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TestRunStart"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobAccepted"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    estimate_test_run_route_api_v1_projects__project_id__accuracy_tests_estimate_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TestRunRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TestRunEstimateView"];
                 };
             };
             /** @description Validation Error */
