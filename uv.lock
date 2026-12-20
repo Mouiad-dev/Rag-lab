@@ -2537,6 +2537,7 @@ name = "rag-foundry-storage"
 version = "0.1.0"
 source = { editable = "packages/storage" }
 dependencies = [
+    { name = "cryptography" },
     { name = "rag-foundry-domain" },
 ]
 
@@ -2552,6 +2553,7 @@ sql = [
 [package.metadata]
 requires-dist = [
     { name = "alembic", marker = "extra == 'sql'", specifier = "==1.20.0" },
+    { name = "cryptography", specifier = "==50.0.2" },
     { name = "psycopg", extras = ["binary"], marker = "extra == 'sql'", specifier = "==3.3.6" },
     { name = "rag-foundry-domain", editable = "packages/domain" },
     { name = "rag-foundry-jobs", marker = "extra == 'sql'", editable = "packages/jobs" },

@@ -9,6 +9,7 @@ license = "LicenseRef-PolyForm-Strict-1.0.0"
 license-files = ["LICENSE"]
 requires-python = ">=3.12"
 dependencies = [
+    "cryptography==50.0.2",
     "rag-foundry-domain",
 ]
 

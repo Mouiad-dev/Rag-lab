@@ -15,6 +15,8 @@ environment variables, so ``load_settings()`` checks them itself and raises
 
 from __future__ import annotations
 
+import base64
+import binascii
 import os
 import re
 from pathlib import Path
@@ -95,6 +97,11 @@ class Settings(BaseSettings):
     jwt_secret: SecretStr | None = None
     jwt_issuer: str = "rag-foundry"
     jwt_audience: str = "rag-foundry-api"
+
+    # ADR-0034 D3. Optional AES-256-GCM keyring, supplied only by env/secret store.
+    secrets_key: SecretStr | None = None
+    secrets_key_id: str = "k1"
+    secrets_previous_keys: SecretStr | None = None
 
     job_engine: Literal["postgres", "temporal"] = "postgres"
     temporal_address: str | None = None
@@ -208,6 +215,61 @@ class Settings(BaseSettings):
         if value is not None and len(value.get_secret_value().encode("utf-8")) < 32:
             raise ValueError("jwt_secret must contain at least 32 UTF-8 bytes")
         return value
+
+    @field_validator("secrets_key", mode="before")
+    @classmethod
+    def _empty_secrets_key_is_unset(cls, value: object) -> object:
+        return None if value == "" else value
+
+    @field_validator("secrets_key")
+    @classmethod
+    def _validate_secrets_key(cls, value: SecretStr | None) -> SecretStr | None:
+        if value is None:
+            return value
+        try:
+            raw = value.get_secret_value().encode("ascii")
+            decoded = base64.b64decode(raw + b"=" * (-len(raw) % 4), altchars=b"-_", validate=True)
+            if len(decoded) != 32:
+                raise ValueError
+        except (UnicodeEncodeError, ValueError, binascii.Error):
+            raise ValueError("secrets_key must be base64url encoding of 32 bytes") from None
+        return value
+
+    @field_validator("secrets_key_id")
+    @classmethod
+    def _validate_secrets_key_id(cls, value: str) -> str:
+        if value == "":
+            return "k1"
+        if re.fullmatch(r"[a-z0-9-]{1,32}", value) is None:
+            raise ValueError("secrets_key_id has an invalid format")
+        return value
+
+    @field_validator("secrets_previous_keys", mode="before")
+    @classmethod
+    def _empty_previous_secrets_are_unset(cls, value: object) -> object:
+        return None if value == "" else value
+
+    @model_validator(mode="after")
+    def _validate_secrets_previous_keys(self) -> Settings:
+        if self.secrets_previous_keys is None:
+            return self
+        try:
+            entries = self.secrets_previous_keys.get_secret_value().split(",")
+            seen: set[str] = set()
+            for entry in entries:
+                key_id, separator, encoded_key = entry.partition(":")
+                if not separator or re.fullmatch(r"[a-z0-9-]{1,32}", key_id) is None:
+                    raise ValueError
+                if key_id in seen or key_id == self.secrets_key_id:
+                    raise ValueError
+                seen.add(key_id)
+                raw = encoded_key.encode("ascii")
+                decoded = base64.b64decode(raw + b"=" * (-len(raw) % 4), altchars=b"-_", validate=True)
+                if len(decoded) != 32:
+                    raise ValueError
+        except (UnicodeEncodeError, ValueError, binascii.Error):
+            raise ValueError("secrets_previous_keys has an invalid format") from None
+        return self
 
     @field_validator("ollama_base_url")
     @classmethod
