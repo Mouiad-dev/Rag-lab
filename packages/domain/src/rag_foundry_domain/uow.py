@@ -10,6 +10,7 @@ from typing import Protocol
 from rag_foundry_domain.approvals import ApprovalRequestRepository
 from rag_foundry_domain.auth import ApiTokenRepository, AuthAuditRepository, ProjectAuthPolicyRepository
 from rag_foundry_domain.controls import ControlsRepository
+from rag_foundry_domain.credentials import CredentialRepository
 from rag_foundry_domain.experiments import ExperimentRunRepository
 from rag_foundry_domain.page_sets import PageSetRepository
 from rag_foundry_domain.pipelines import PipelineRepository
@@ -50,6 +51,7 @@ WRITE_METHODS: Mapping[str, frozenset[str]] = {
     "users": frozenset({"create", "set_password", "replace_hash", "set_disabled", "update_profile", "record_login"}),
     "refresh_tokens": frozenset({"create", "mark_used", "revoke_family", "revoke_user"}),
     "controls": frozenset({"set_project", "clear_project", "set_user", "clear_user"}),
+    "credentials": frozenset({"insert", "update", "delete", "append_audit", "rotate_row"}),
 }
 
 
@@ -71,6 +73,7 @@ class UnitOfWork(Protocol):
     users: UserRepository
     refresh_tokens: RefreshTokenRepository
     controls: ControlsRepository
+    credentials: CredentialRepository
     read_only: bool
 
     async def commit(self) -> None: ...

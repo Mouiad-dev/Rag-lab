@@ -5,6 +5,7 @@ from typing import Any
 from rag_foundry_domain.approvals import ApprovalRequestRepository
 from rag_foundry_domain.auth import ApiTokenRepository, AuthAuditRepository, ProjectAuthPolicyRepository
 from rag_foundry_domain.controls import ControlsRepository
+from rag_foundry_domain.credentials import CredentialRepository
 from rag_foundry_domain.experiments import ExperimentRunRepository
 from rag_foundry_domain.pipelines import PipelineRepository
 from rag_foundry_domain.ports import (
@@ -42,6 +43,7 @@ _PORTS = {
     "users": UserRepository,
     "refresh_tokens": RefreshTokenRepository,
     "controls": ControlsRepository,
+    "credentials": CredentialRepository,
 }
 
 
@@ -125,3 +127,7 @@ def per_call_refresh_tokens(factory: UnitOfWorkFactory) -> PerCall:
 
 def per_call_controls(factory: UnitOfWorkFactory) -> PerCall:
     return PerCall(factory, "controls")
+
+
+def per_call_credentials(factory: UnitOfWorkFactory) -> PerCall:
+    return PerCall(factory, "credentials")
