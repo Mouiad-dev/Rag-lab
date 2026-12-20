@@ -14,6 +14,7 @@ from rag_foundry_providers.capabilities import Capability, ModelKind
 from rag_foundry_providers.config import ProvidersConfig
 from rag_foundry_providers.errors import BudgetRequiredError, ProviderUnavailableError, UnboundStageError
 from rag_foundry_providers.factories import AdapterRegistry, default_adapter_registry
+from rag_foundry_providers.keys import KeySource
 from rag_foundry_providers.ledger import RecordingChatModel, RecordingEmbeddingModel, UsageSink
 from rag_foundry_providers.registry import ProviderRegistry, StageRequirement
 from rag_foundry_providers.resilience import ResilientChatModel, ResilientEmbeddingModel, RetryPolicy, Sleep
@@ -78,6 +79,7 @@ def build_registry(
     retry: RetryPolicy | None = None,
     retry_sleep: Sleep = asyncio.sleep,
     adapters: AdapterRegistry | None = None,
+    keys: KeySource | None = None,
 ) -> ProviderRegistry:
     """Register every profile; construct and bind adapters only for profiles bound to ``stages``.
 
@@ -109,7 +111,9 @@ def build_registry(
     for pid in pids:
         profile = profiles[pid]
         endpoint = endpoints[profile.provider]
-        adapter = adapter_registry.build(profile, endpoint, transport=transports.get(endpoint.id), clock=clock)
+        adapter = adapter_registry.build(
+            profile, endpoint, transport=transports.get(endpoint.id), clock=clock, keys=keys
+        )
         registry.bind(pid, _wrap(adapter, profile.kind, ledger, budget, policy, retry_sleep))
     return registry
 

@@ -17,7 +17,7 @@ from urllib.parse import urlsplit
 from pydantic import SecretStr
 
 from rag_foundry_providers._urls import is_loopback
-from rag_foundry_providers.adapters._keys import read_api_key
+from rag_foundry_providers.adapters._keys import check_api_key, read_api_key
 from rag_foundry_providers.adapters._ollama_http import estimate_tokens, load_httpx, map_http_error
 from rag_foundry_providers.adapters._openai_http import build_headers, openai_status_error, post_json
 from rag_foundry_providers.adapters.anthropic import UnsupportedRequestError
@@ -61,6 +61,7 @@ class OpenAICompatibleEmbeddingModel:
         *,
         api_base: str,
         api_key_env: str | None = None,
+        api_key: SecretStr | None = None,
         timeout_s: float = 60.0,
         transport: Any = None,
         clock: Clock = time.perf_counter,
@@ -70,7 +71,10 @@ class OpenAICompatibleEmbeddingModel:
         self.profile = profile
         self._api_base = api_base
         self._api_key_env = api_key_env
-        self._key: SecretStr | None = read_api_key(api_key_env) if api_key_env else None
+        if api_key is not None:
+            self._key = check_api_key(api_key, "provider API key")
+        else:
+            self._key = read_api_key(api_key_env) if api_key_env else None
         self._timeout_s = timeout_s
         self._transport = transport
         self._clock = clock
@@ -201,6 +205,7 @@ class OpenAICompatibleChatModel:
         *,
         api_base: str,
         api_key_env: str | None = None,
+        api_key: SecretStr | None = None,
         timeout_s: float = 60.0,
         default_max_tokens: int | None = None,
         max_tokens_field: Literal["max_completion_tokens", "max_tokens"] = "max_completion_tokens",
@@ -227,7 +232,10 @@ class OpenAICompatibleChatModel:
         self.profile = profile
         self._api_base = api_base
         self._api_key_env = api_key_env
-        self._key: SecretStr | None = read_api_key(api_key_env) if api_key_env else None
+        if api_key is not None:
+            self._key = check_api_key(api_key, "provider API key")
+        else:
+            self._key = read_api_key(api_key_env) if api_key_env else None
         self._timeout_s = timeout_s
         self._default_max_tokens = default_max_tokens
         self._max_tokens_field = max_tokens_field
