@@ -38,6 +38,42 @@
       "gap": null
     },
     {
+      "method": "GET",
+      "path": "/api/v1/admin/credentials",
+      "check": "own_test",
+      "evidence": [
+        "tests/security/test_admin_credentials.py::test_other_tenant_credential_is_not_found"
+      ],
+      "gap": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/credentials",
+      "check": "own_test",
+      "evidence": [
+        "tests/security/test_admin_credentials.py::test_other_tenant_credential_is_not_found"
+      ],
+      "gap": null
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/v1/admin/credentials/{credential_id}",
+      "check": "own_test",
+      "evidence": [
+        "tests/security/test_admin_credentials.py::test_other_tenant_credential_is_not_found"
+      ],
+      "gap": null
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/admin/credentials/{credential_id}",
+      "check": "own_test",
+      "evidence": [
+        "tests/security/test_admin_credentials.py::test_other_tenant_credential_is_not_found"
+      ],
+      "gap": null
+    },
+    {
       "method": "POST",
       "path": "/api/v1/admin/users",
       "check": "own_test",

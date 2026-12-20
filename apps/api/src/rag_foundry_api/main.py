@@ -24,6 +24,7 @@ from rag_foundry_api.catalogue import register_catalogue_routes
 from rag_foundry_api.chunking import register_chunking_routes
 from rag_foundry_api.container import open_container
 from rag_foundry_api.controls import register_controls_routes
+from rag_foundry_api.credentials import register_credentials_routes
 from rag_foundry_api.documents import register_document_routes
 from rag_foundry_api.errors import register_error_handlers
 from rag_foundry_api.experiments import register_experiment_routes
@@ -116,6 +117,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     register_login_routes(app)
     register_admin_token_routes(app)
     register_admin_user_routes(app)
+    register_credentials_routes(app)
 
     @app.get("/health")
     def health() -> dict[str, str]:

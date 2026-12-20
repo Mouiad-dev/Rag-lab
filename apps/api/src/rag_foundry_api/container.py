@@ -15,9 +15,11 @@ from rag_foundry_chunking import register_builtin_plugins
 from rag_foundry_core.settings import Settings
 from rag_foundry_domain import LOCAL_DEV_SCOPE, Scope
 from rag_foundry_domain.controls_service import ControlsMonthlyCap
+from rag_foundry_domain.credentials import CredentialService
 from rag_foundry_domain.errors import RunError
 from rag_foundry_domain.run_usage import MonthlyCapSource, NoMonthlyCap
 from rag_foundry_domain.runtime_settings import RunSettings, RuntimeSettings
+from rag_foundry_domain.secrets import SecretCipher
 from rag_foundry_domain.settings_store import RuntimeSettingsService
 from rag_foundry_domain.uow import UnitOfWorkFactory
 from rag_foundry_indexing.retrievers import register_builtin_plugins as register_indexing_plugins
@@ -40,6 +42,7 @@ from rag_foundry_providers.ports import EmbeddingModel, Reranker
 from rag_foundry_providers.sentence_transformers_rerank import SentenceTransformersCrossEncoder
 from rag_foundry_scout.job import SCOUT_JOB_TYPE, ScoutRunPayload
 from rag_foundry_scout.ports import ScoutStore
+from rag_foundry_storage.secret_cipher import AesGcmSecretCipher
 from rag_foundry_techniques.catalogue import Catalogue, load_catalogue
 from rag_foundry_techniques.catalogue_path import resolve_catalogue_path
 from rag_foundry_techniques.errors import TechniqueError
@@ -169,6 +172,8 @@ class AppContainer:
     run_hub: RunHub | None = None
     page_sets: PageSetService | None = None
     cap_source: MonthlyCapSource = field(default_factory=NoMonthlyCap)
+    secret_cipher: SecretCipher | None = None
+    credentials: CredentialService | None = None
 
 
 @asynccontextmanager
@@ -178,6 +183,8 @@ async def open_container(
     base, file_keys = runtime_settings
     chunking_registry = _load_chunking_registry(settings)
     providers_file, providers_config = _load_providers_file(settings)
+    secret_cipher = AesGcmSecretCipher.from_settings(settings)
+    credentials = CredentialService(secret_cipher) if secret_cipher is not None else None
     indexing = _load_indexing_techniques(settings)
     reranker_available, reranker_factory = build_reranker(settings)
     if settings.database_url is None:
@@ -189,6 +196,8 @@ async def open_container(
             chunking_registry=chunking_registry,
             providers_file=providers_file,
             providers_config=providers_config,
+            secret_cipher=secret_cipher,
+            credentials=credentials,
             indexing=indexing,
             reranker_available=reranker_available,
             reranker_factory=reranker_factory,
@@ -217,6 +226,8 @@ async def open_container(
             base=base,
             file_keys=file_keys,
             cap_source=cap_source,
+            secret_cipher=secret_cipher,
+            credentials=credentials,
         )
         scout = SqlScoutStore(database)
         model_factory = ollama_model_factory(settings.ollama_base_url)
