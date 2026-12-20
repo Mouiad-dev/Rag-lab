@@ -31,12 +31,13 @@ const MEMBER = { actor_id: "alice", mode: "token", project_ids: [PROJECT_ID], ro
 const ADMIN = { actor_id: "root", mode: "token", project_ids: [PROJECT_ID], roles: ["admin"] };
 
 function makeFetch(
-  me: unknown = { mode: "auth", project_ids: [PROJECT_ID] },
+  me: unknown = { mode: "auth", project_ids: [PROJECT_ID], roles: [] },
 ): typeof globalThis.fetch {
   return (input, init) => {
     const req = input instanceof Request ? input : new Request(input, init);
     if (req.url.includes("/auth/me")) return json(me);
     if (req.url.includes("/index-versions")) return json([]);
+    if (/\/(jobs|approvals)(\?|$)/.test(req.url)) return json([]);
     if (req.url.includes("/catalogue/")) {
       return json({
         schema_version: 2,
@@ -106,9 +107,9 @@ test("Ask is active on /", async () => {
 });
 
 test.each([
-  ["/files", "nav.files"],
+  ["/files", "documents.title"],
   ["/accuracy", "nav.accuracy"],
-  ["/inbox", "nav.inbox"],
+  ["/inbox", "tasks.title"],
   ["/dev", "nav.dev"],
 ] as const)("%s renders its h1 in English and Arabic (rtl)", async (path, key) => {
   renderApp(path);
@@ -118,12 +119,6 @@ test.each([
   expect(await screen.findByRole("heading", { level: 1, name: ar[key] })).toBeInTheDocument();
 });
 
-test("a stub shows the plain line and the lab link", async () => {
-  renderApp("/files");
-  expect(await screen.findByText(en["stub.soon"])).toBeInTheDocument();
-  expect(screen.getByRole("link", { name: en["stub.lab"] })).toHaveAttribute("href", "/documents");
-});
-
 test("/dev shows the 10 tab links under the title", async () => {
   renderApp("/dev");
   await screen.findByRole("heading", { level: 1, name: "For dev" });
@@ -131,13 +126,18 @@ test("/dev shows the 10 tab links under the title", async () => {
   expect(within(nav).getAllByRole("link")).toHaveLength(10);
 });
 
-test("/documents and /catalogue still render inside the Shell", async () => {
+test("/files and /dev/catalogue render inside the Shell", async () => {
   for (const [path, key] of [
-    ["/documents", "documents.title"],
-    ["/catalogue", "catalogue.title"],
+    ["/files", "documents.title"],
+    ["/dev/catalogue", "catalogue.title"],
   ] as const) {
     const view = renderApp(path);
-    expect(await screen.findByRole("heading", { level: 1, name: en[key] })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", {
+        level: key === "catalogue.title" ? 2 : 1,
+        name: en[key],
+      }),
+    ).toBeInTheDocument();
     expect(screen.getByRole("navigation", { name: "Pages" })).toBeInTheDocument();
     view.unmount();
   }

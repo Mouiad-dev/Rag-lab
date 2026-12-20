@@ -235,7 +235,7 @@ test("catalogue failure shows the ID badge without a name", async () => {
   renderPage({ techniques: [{ id: "R19" }] }, { catalogue: 403 });
   const d = await drawer();
   const link = await d.findByRole("link", { name: "R19" });
-  expect(link).toHaveAttribute("href", "/catalogue?id=R19");
+  expect(link).toHaveAttribute("href", "/dev/catalogue?id=R19");
 });
 
 test("catalogue name is shown when the query succeeds", async () => {
@@ -246,7 +246,7 @@ test("catalogue name is shown when the query succeeds", async () => {
   const d = await drawer();
   expect(await d.findByRole("link", { name: /R19.*Cross-encoder rerank/ })).toHaveAttribute(
     "href",
-    "/catalogue?id=R19",
+    "/dev/catalogue?id=R19",
   );
 });
 

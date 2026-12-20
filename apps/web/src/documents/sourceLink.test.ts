@@ -13,7 +13,7 @@ test("sourceLink carries view, block and the text range", () => {
     text_range: { start: 2, end: 6 },
     source,
   });
-  expect(link.to).toBe("/documents/$documentId/versions/$versionId");
+  expect(link.to).toBe("/files/$documentId/versions/$versionId");
   expect(link.params).toEqual({ documentId: "d1", versionId: "v1" });
   expect(link.search).toEqual({ view: "w1", block: "b2", start: 2, end: 6 });
 });

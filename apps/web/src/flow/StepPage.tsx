@@ -3,6 +3,7 @@ import type { MouseEvent, ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import InspectorDrawer from "../inspector/InspectorDrawer.tsx";
 import { useUiPrefs } from "../prefs/UiPrefs.tsx";
+import { PageTitle } from "../components/PageHeadingLevel.tsx";
 import { FLOW_STEPS, findStep } from "./steps.ts";
 
 export interface StepPageProps {
@@ -38,7 +39,7 @@ export default function StepPage({ topic, title, actions, children }: StepPagePr
             </p>
           )}
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h1 className="text-xl font-semibold">{heading}</h1>
+            <PageTitle className="text-xl font-semibold">{heading}</PageTitle>
             {actions}
           </div>
           {mode === "beginner" && (

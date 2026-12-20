@@ -240,7 +240,7 @@ export default function AnswerView({
           <AlertTitle>{t("assistant.approval.waiting")}</AlertTitle>
           <AlertDescription>
             <p>{t("assistant.approval.hint")}</p>
-            <Link to="/tasks" className="underline underline-offset-4">
+            <Link to="/inbox" className="underline underline-offset-4">
               {t("assistant.approval.link")}
             </Link>
           </AlertDescription>

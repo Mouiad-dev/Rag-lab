@@ -98,11 +98,12 @@ test.each(TABS)(
 test("the page title, project id and mode toggle show above the pills", async () => {
   setup("/dev/keys");
   expect(await screen.findByRole("heading", { level: 1, name: "For dev" })).toBeInTheDocument();
+  expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
   expect(screen.getByRole("button", { name: "Expert mode" })).toBeInTheDocument();
   expect(screen.getByText(PROJECT_ID)).toBeInTheDocument();
 });
 
-test("search is kept on /dev/pipelines and /dev/catalogue", async () => {
+test("/dev/pipelines?pipelineId=p1", async () => {
   const first = setup("/dev/pipelines?pipelineId=p1");
   await screen.findByRole("heading", { name: en["pipelines.title"] });
   expect(first.history.location.pathname).toBe("/dev/pipelines");

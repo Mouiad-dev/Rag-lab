@@ -206,7 +206,7 @@ test("/catalogue?id=R19 opens the R19 detail and moves focus to its heading", as
   const aside = screen.getByRole("complementary", { name: en["inspector.drawer.title"] });
   expect(within(aside).getByRole("link", { name: /R19/ })).toHaveAttribute(
     "href",
-    "/catalogue?id=R19",
+    "/dev/catalogue?id=R19",
   );
 });
 

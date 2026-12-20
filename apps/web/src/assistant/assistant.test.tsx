@@ -291,7 +291,7 @@ test("clicking [S1] opens the source with view, block, start and end", async () 
   const link = await screen.findByRole("link", { name: "[S1]" });
   fireEvent.click(link);
   await waitFor(() => {
-    expect(history.location.pathname).toBe(`/documents/${DOC}/versions/${DV}`);
+    expect(history.location.pathname).toBe(`/files/${DOC}/versions/${DV}`);
   });
   const params = new URLSearchParams(history.location.search);
   expect(params.get("block")).toBe("blk-7");
@@ -465,7 +465,7 @@ test("approval_required shows waiting with a link to /tasks", async () => {
   await screen.findByText(new RegExp(en["assistant.approval.waiting"]));
   fireEvent.click(screen.getByRole("link", { name: en["assistant.approval.link"] }));
   await waitFor(() => {
-    expect(history.location.pathname).toBe("/tasks");
+    expect(history.location.pathname).toBe("/inbox");
   });
 });
 
@@ -790,7 +790,7 @@ test("a citation chip links to the source route", async () => {
   expect(chip).toHaveTextContent("S1");
   fireEvent.click(chip);
   await waitFor(() => {
-    expect(history.location.pathname).toBe(`/documents/${DOC}/versions/${DV}`);
+    expect(history.location.pathname).toBe(`/files/${DOC}/versions/${DV}`);
   });
   expect(new URLSearchParams(history.location.search).get("block")).toBe("blk-7");
 });

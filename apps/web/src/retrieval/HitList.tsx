@@ -88,7 +88,7 @@ export default function HitList({ hits }: { hits: readonly Hit[] }) {
                       </p>
                     )}
                     <Link
-                      to="/documents/$documentId/versions/$versionId"
+                      to="/files/$documentId/versions/$versionId"
                       params={{
                         documentId: a.source.document_id,
                         versionId: a.source.document_version_id,

@@ -54,12 +54,12 @@ test.each([
 ])("%s renders its stub heading in English and Arabic", async (path, key) => {
   renderShell(okFetch, path);
   expect(
-    await screen.findByRole("heading", { level: 1, name: en[key as keyof typeof en] }),
+    await screen.findByRole("heading", { level: 2, name: en[key as keyof typeof en] }),
   ).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: /Switch language/ }));
   expect(document.documentElement.dir).toBe("rtl");
   expect(
-    await screen.findByRole("heading", { level: 1, name: ar[key as keyof typeof ar] }),
+    await screen.findByRole("heading", { level: 2, name: ar[key as keyof typeof ar] }),
   ).toBeInTheDocument();
 });
 
@@ -78,7 +78,7 @@ test("language switch sets rtl and Arabic nav labels", async () => {
   renderShell(okFetch);
   fireEvent.click(await screen.findByRole("button", { name: /Switch language/ }));
   expect(document.documentElement.dir).toBe("rtl");
-  expect(await screen.findAllByText(ar["dev.tabs.catalogue"])).not.toHaveLength(0);
+  expect(await screen.findAllByText(ar["nav.dev"])).not.toHaveLength(0);
   await screen.findByText(/v1\.2\.3/);
 });
 

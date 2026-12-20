@@ -129,7 +129,7 @@ test("the list link opens the step screen", async () => {
   const list = await stepList();
   fireEvent.click(within(list).getByRole("link", { name: "Chunk" }));
   await waitFor(() => {
-    expect(history.location.pathname).toBe("/chunking");
+    expect(history.location.pathname).toBe("/dev/chunking");
   });
 });
 
@@ -148,7 +148,7 @@ test("the node Open screen link navigates and selecting a node updates the inspe
   expect(document.querySelector('[data-topic="upload"]')).toBeNull();
   fireEvent.click(within(chunkNode).getByRole("link", { hidden: true }));
   await waitFor(() => {
-    expect(history.location.pathname).toBe("/chunking");
+    expect(history.location.pathname).toBe("/dev/chunking");
   });
 });
 
@@ -175,7 +175,7 @@ test("StepCard selects on click and keeps a labelled Open screen link", async ()
   render(<RouterProvider router={router} />);
   fireEvent.click(await screen.findByRole("button", { name: /Chunk/ }));
   expect(onSelect).toHaveBeenCalledWith("chunk");
-  expect(screen.getByRole("link", { name: /Chunk/ })).toHaveAttribute("href", "/chunking");
+  expect(screen.getByRole("link", { name: /Chunk/ })).toHaveAttribute("href", "/dev/chunking");
   expect(screen.getByText("2 things")).toBeInTheDocument();
 });
 

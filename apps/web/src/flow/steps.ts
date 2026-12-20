@@ -38,18 +38,18 @@ function step(id: string, route: string, group: FlowGroup, stageIds: string[]): 
 }
 
 export const FLOW_STEPS: readonly FlowStep[] = [
-  step("upload", "/documents", "ingest", ["S1"]),
-  step("extract", "/documents", "ingest", ["S2"]),
-  step("normalize", "/documents", "ingest", ["S3"]),
-  step("anchors", "/documents", "ingest", ["S3"]),
-  step("chunk", "/chunking", "chunk", ["S4"]),
-  step("index", "/pipelines", "index", ["S5", "S6"]),
-  step("retrieve", "/retrieval", "retrieve", ["Q1", "Q2", "Q3", "Q4"]),
-  step("rerank", "/retrieval", "retrieve", ["Q5"]),
-  step("pack", "/assistant", "generate", ["Q6"]),
-  step("generate", "/assistant", "generate", ["Q7"]),
-  step("validate", "/assistant", "generate", ["Q8"]),
-  step("evaluate", "/experiments", "evaluate", ["L1"]),
+  step("upload", "/files", "ingest", ["S1"]),
+  step("extract", "/files", "ingest", ["S2"]),
+  step("normalize", "/files", "ingest", ["S3"]),
+  step("anchors", "/files", "ingest", ["S3"]),
+  step("chunk", "/dev/chunking", "chunk", ["S4"]),
+  step("index", "/dev/pipelines", "index", ["S5", "S6"]),
+  step("retrieve", "/dev/retrieval", "retrieve", ["Q1", "Q2", "Q3", "Q4"]),
+  step("rerank", "/dev/retrieval", "retrieve", ["Q5"]),
+  step("pack", "/dev/assistant", "generate", ["Q6"]),
+  step("generate", "/dev/assistant", "generate", ["Q7"]),
+  step("validate", "/dev/assistant", "generate", ["Q8"]),
+  step("evaluate", "/dev/experiments", "evaluate", ["L1"]),
 ];
 
 export const EXTRA_TOPICS = ["settings", "tasks", "catalogue", "scout"] as const;

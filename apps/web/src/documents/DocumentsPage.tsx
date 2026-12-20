@@ -157,7 +157,7 @@ export default function DocumentsPage({ client }: { client: ApiClient }) {
                 <tr key={doc.document_id} className="border-b">
                   <td className="py-2">
                     <Link
-                      to="/documents/$documentId/versions/$versionId"
+                      to="/files/$documentId/versions/$versionId"
                       params={{ documentId: doc.document_id, versionId: "latest" }}
                       className="font-medium underline-offset-4 hover:underline"
                     >

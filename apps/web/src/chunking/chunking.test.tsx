@@ -321,10 +321,10 @@ test("inspector labels latency as measured in the browser", async () => {
   expect(await panel.findByText(/ms \(measured in the browser\)/)).toBeInTheDocument();
 });
 
-test("no documents shows an empty state that links to /documents", async () => {
+test("no documents shows an empty state that links to /files", async () => {
   setup("/chunking", [], true);
   const link = await screen.findByRole("link", { name: en["chunking.empty.action"] });
-  expect(link).toHaveAttribute("href", "/documents");
+  expect(link).toHaveAttribute("href", "/files");
   expect(screen.queryByRole("button", { name: en["chunking.compare"] })).not.toBeInTheDocument();
 });
 
@@ -341,8 +341,11 @@ test("status notices are Alerts with a next step", async () => {
 test("Arabic chunking page translates the header and the step text and flips to rtl", async () => {
   await i18n.changeLanguage("ar");
   setup("/chunking");
-  expect(await screen.findByRole("heading", { level: 1 })).toHaveTextContent(ar["chunking.title"]);
+  expect(
+    await screen.findByRole("heading", { level: 2, name: ar["chunking.title"] }),
+  ).toBeInTheDocument();
   expect((await screen.findAllByText(ar["flow.step.chunk.what"])).length).toBeGreaterThan(0);
   expect(document.documentElement.dir).toBe("rtl");
+  // The For dev title is the only h1; the page title is an h2.
   expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
 });

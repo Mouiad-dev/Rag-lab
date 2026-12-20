@@ -165,18 +165,16 @@ export function createAppRouter({
       return <LoginPage session={session} redirect={search.redirect} reason={search.reason} />;
     },
   });
-  const stub = <P extends string>(path: P, key: string, labTo?: string) =>
-    createRoute({
-      getParentRoute: () => appRoute,
-      path,
-      component: () => <CalmStub titleKey={`nav.${key}`} bodyKey="stub.soon" labTo={labTo} />,
-    });
   const indexRoute = createRoute({
     getParentRoute: () => appRoute,
     path: "/",
     component: () => <AskPage client={client} />,
   });
-  const filesRoute = stub("/files", "files", "/documents");
+  const filesRoute = createRoute({
+    getParentRoute: () => appRoute,
+    path: "/files",
+    component: () => <DocumentsPage client={client} />,
+  });
   const historyRoute = createRoute({
     getParentRoute: () => appRoute,
     path: "/history",
@@ -192,7 +190,11 @@ export function createAppRouter({
     path: "/controls",
     component: () => <ControlsPage client={client} />,
   });
-  const inboxRoute = stub("/inbox", "inbox", "/tasks");
+  const inboxRoute = createRoute({
+    getParentRoute: () => appRoute,
+    path: "/inbox",
+    component: () => <TasksPage client={client} />,
+  });
   const costRoute = createRoute({
     getParentRoute: () => appRoute,
     path: "/cost",
@@ -218,11 +220,13 @@ export function createAppRouter({
   const documentsRoute = createRoute({
     getParentRoute: () => appRoute,
     path: "/documents",
-    component: () => <DocumentsPage client={client} />,
+    beforeLoad: () => {
+      throw redirect({ to: "/files", replace: true });
+    },
   });
   const versionRoute = createRoute({
     getParentRoute: () => appRoute,
-    path: "/documents/$documentId/versions/$versionId",
+    path: "/files/$documentId/versions/$versionId",
     validateSearch: validateVersionSearch,
     component: function VersionRoute() {
       const { documentId, versionId } = versionRoute.useParams();
@@ -245,85 +249,101 @@ export function createAppRouter({
       );
     },
   });
+  const oldVersionRoute = createRoute({
+    getParentRoute: () => appRoute,
+    path: "/documents/$documentId/versions/$versionId",
+    validateSearch: validateVersionSearch,
+    beforeLoad: ({ params, search }) => {
+      throw redirect({
+        to: "/files/$documentId/versions/$versionId",
+        params,
+        search: validateVersionSearch(search),
+        replace: true,
+      });
+    },
+  });
   const chunkingRoute = createRoute({
     getParentRoute: () => appRoute,
     path: "/chunking",
     validateSearch: validateChunkingSearch,
-    component: function ChunkingRoute() {
-      const search = chunkingRoute.useSearch();
-      const key = `${search.documentId ?? ""}|${search.versionId ?? ""}|${search.viewId ?? ""}`;
-      return <ChunkingPage key={key} client={client} initial={search} />;
+    beforeLoad: ({ search }) => {
+      throw redirect({
+        to: "/dev/chunking",
+        search: validateChunkingSearch(search),
+        replace: true,
+      });
     },
   });
   const settingsRoute = createRoute({
     getParentRoute: () => appRoute,
     path: "/settings",
-    component: () => <SettingsPage client={client} />,
+    beforeLoad: () => {
+      throw redirect({ to: "/dev/models", replace: true });
+    },
   });
   const pipelinesRoute = createRoute({
     getParentRoute: () => appRoute,
     path: "/pipelines",
     validateSearch: validatePipelineSearch,
-    component: function PipelinesRoute() {
-      const search = pipelinesRoute.useSearch();
-      const navigate = pipelinesRoute.useNavigate();
-      return (
-        <PipelinesPage
-          client={client}
-          pipelineId={search.pipelineId}
-          onOpen={(id) => {
-            void navigate({ search: id === undefined ? {} : { pipelineId: id } });
-          }}
-        />
-      );
+    beforeLoad: ({ search }) => {
+      throw redirect({
+        to: "/dev/pipelines",
+        search: validatePipelineSearch(search),
+        replace: true,
+      });
     },
   });
   const retrievalRoute = createRoute({
     getParentRoute: () => appRoute,
     path: "/retrieval",
     validateSearch: validatePipelineSearch,
-    component: function RetrievalRoute() {
-      const search = retrievalRoute.useSearch();
-      const navigate = retrievalRoute.useNavigate();
-      return (
-        <RetrievalPage
-          client={client}
-          pipelineId={search.pipelineId}
-          onPick={(id) => {
-            void navigate({ search: id === undefined ? {} : { pipelineId: id } });
-          }}
-        />
-      );
+    beforeLoad: ({ search }) => {
+      throw redirect({
+        to: "/dev/retrieval",
+        search: validatePipelineSearch(search),
+        replace: true,
+      });
     },
   });
   const tasksRoute = createRoute({
     getParentRoute: () => appRoute,
     path: "/tasks",
-    component: () => <TasksPage client={client} />,
+    beforeLoad: () => {
+      throw redirect({ to: "/inbox", replace: true });
+    },
   });
   const assistantRoute = createRoute({
     getParentRoute: () => appRoute,
     path: "/assistant",
-    component: () => <AssistantPage client={client} />,
+    beforeLoad: () => {
+      throw redirect({ to: "/dev/assistant", replace: true });
+    },
   });
   const experimentsRoute = createRoute({
     getParentRoute: () => appRoute,
     path: "/experiments",
-    component: () => <ExperimentsPage client={client} />,
+    beforeLoad: () => {
+      throw redirect({ to: "/dev/experiments", replace: true });
+    },
   });
   const catalogueRoute = createRoute({
     getParentRoute: () => appRoute,
     path: "/catalogue",
     validateSearch: validateCatalogueSearch,
-    component: function CatalogueRoute() {
-      const search = catalogueRoute.useSearch();
-      return <CataloguePage client={client} selectedId={search.id} />;
+    beforeLoad: ({ search }) => {
+      throw redirect({
+        to: "/dev/catalogue",
+        search: validateCatalogueSearch(search),
+        replace: true,
+      });
     },
   });
   const scoutRoute = createRoute({
     getParentRoute: () => appRoute,
     path: "/scout",
-    component: () => <ScoutPage client={client} />,
+    beforeLoad: () => {
+      throw redirect({ to: "/dev/scout", replace: true });
+    },
   });
   const devRoute = createRoute({
     getParentRoute: () => appRoute,
@@ -453,6 +473,7 @@ export function createAppRouter({
       flowRoute,
       documentsRoute,
       versionRoute,
+      oldVersionRoute,
       chunkingRoute,
       settingsRoute,
       pipelinesRoute,

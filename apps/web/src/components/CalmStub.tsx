@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 import { Card } from "@/components/ui/card";
+import { PageTitle } from "./PageHeadingLevel.tsx";
 
 /** Placeholder for a Calm page that is not built yet. */
 export default function CalmStub({
@@ -17,7 +18,7 @@ export default function CalmStub({
   const { t } = useTranslation();
   return (
     <section className="flex flex-col gap-3.5">
-      <h1 className="text-[28px] font-extrabold">{t(titleKey)}</h1>
+      <PageTitle className="text-[28px] font-extrabold">{t(titleKey)}</PageTitle>
       <Card className="gap-2 px-4">
         <p>{t(bodyKey)}</p>
         {labTo !== undefined && (

@@ -1,5 +1,6 @@
 import { Link, Outlet } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
+import { PageHeadingLevelContext } from "../components/PageHeadingLevel.tsx";
 import { Card } from "@/components/ui/card";
 import { apiClient, type ApiClient } from "../api/client.ts";
 import { PROJECT_ID } from "../config.ts";
@@ -52,7 +53,9 @@ export default function DevLayout({ client = apiClient }: { client?: ApiClient }
         ))}
       </nav>
       <Card className="gap-3.5 p-4">
-        <Outlet />
+        <PageHeadingLevelContext.Provider value={2}>
+          <Outlet />
+        </PageHeadingLevelContext.Provider>
       </Card>
     </section>
   );

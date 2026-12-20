@@ -162,7 +162,7 @@ async function setup(
   });
   const file = createRoute({
     getParentRoute: () => root,
-    path: "/documents/$documentId/versions/$versionId",
+    path: "/files/$documentId/versions/$versionId",
     component: () => null,
   });
   const router = createRouter({
@@ -267,7 +267,7 @@ test("Open file links to the file view with view, block, start and end", async (
   await setup(cite());
   const link = await screen.findByRole("link", { name: "Open file" });
   const href = link.getAttribute("href") ?? "";
-  expect(href.startsWith(`/documents/${DOC}/versions/${DV}`)).toBe(true);
+  expect(href.startsWith(`/files/${DOC}/versions/${DV}`)).toBe(true);
   const q = new URL(href, "http://x").searchParams;
   expect(q.get("view")).toBe(VIEW);
   expect(q.get("block")).toBe("blk-b");

@@ -260,7 +260,7 @@ export default function ChunkingPage({
             text={t("chunking.empty.text")}
             action={
               <Button asChild>
-                <Link to="/documents">{t("chunking.empty.action")}</Link>
+                <Link to="/files">{t("chunking.empty.action")}</Link>
               </Button>
             }
           />
