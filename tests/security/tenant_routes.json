@@ -210,6 +210,15 @@
       "gap": null
     },
     {
+      "method": "GET",
+      "path": "/api/v1/projects/{project_id}/files",
+      "check": "generic_get",
+      "evidence": [
+        "tests/api/test_files_overview.py::test_project_documents_are_isolated"
+      ],
+      "gap": null
+    },
+    {
       "method": "POST",
       "path": "/api/v1/projects/{project_id}/documents",
       "check": "write_body",

@@ -27,6 +27,7 @@ from rag_foundry_api.controls import register_controls_routes
 from rag_foundry_api.documents import register_document_routes
 from rag_foundry_api.errors import register_error_handlers
 from rag_foundry_api.experiments import register_experiment_routes
+from rag_foundry_api.files import register_files_routes
 from rag_foundry_api.limits import UploadSizeLimitMiddleware
 from rag_foundry_api.login import register_login_routes
 from rag_foundry_api.me import register_me_routes
@@ -93,6 +94,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.add_middleware(UploadSizeLimitMiddleware, max_upload_bytes=resolved.max_upload_bytes)
     app.add_middleware(SseDisconnectGuard)
     register_document_routes(app)
+    register_files_routes(app)
     register_anchor_routes(app)
     register_page_set_routes(app)
     register_run_routes(app)
