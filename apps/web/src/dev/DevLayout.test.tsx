@@ -55,7 +55,7 @@ function setup(path: string) {
 }
 
 const TABS: [string, string, string][] = [
-  ["keys", "dev.tabs.keys", "dev.tabs.keys"],
+  ["keys", "dev.tabs.keys", "keys.title"],
   ["models", "dev.tabs.models", "settings.title"],
   ["overview", "dev.tabs.overview", "flow.page.title"],
   ["assistant", "dev.tabs.assistant", "assistant.title"],
@@ -72,7 +72,7 @@ test("/dev redirects to /dev/keys", async () => {
   await waitFor(() => {
     expect(history.location.pathname).toBe("/dev/keys");
   });
-  expect(await screen.findByRole("heading", { name: en["dev.tabs.keys"] })).toBeInTheDocument();
+  expect(await screen.findByRole("heading", { name: en["keys.title"] })).toBeInTheDocument();
 });
 
 test.each(TABS)(

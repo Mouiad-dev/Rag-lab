@@ -4,6 +4,59 @@
  */
 
 export interface paths {
+    "/api/v1/admin/credentials": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Credentials */
+        get: operations["list_credentials_api_v1_admin_credentials_get"];
+        put?: never;
+        /** Create Credential */
+        post: operations["create_credential_api_v1_admin_credentials_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/credentials/{credential_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete Credential */
+        delete: operations["delete_credential_api_v1_admin_credentials__credential_id__delete"];
+        options?: never;
+        head?: never;
+        /** Patch Credential */
+        patch: operations["patch_credential_api_v1_admin_credentials__credential_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/admin/provider-endpoints/{endpoint_id}/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Test Connection */
+        post: operations["test_connection_api_v1_admin_provider_endpoints__endpoint_id__test_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/tokens": {
         parameters: {
             query?: never;
@@ -1604,6 +1657,24 @@ export interface components {
         CompletedData: {
             response: components["schemas"]["RunResponse"];
         };
+        /** ConnectionTestView */
+        ConnectionTestView: {
+            /**
+             * Key Source
+             * @enum {string}
+             */
+            key_source: "body" | "store" | "env" | "none";
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "ok" | "auth_failed" | "unreachable" | "failed" | "not_tested";
+            /**
+             * Tested At
+             * Format: date-time
+             */
+            tested_at: string;
+        };
         /** ControlItemView */
         ControlItemView: {
             /**
@@ -1686,6 +1757,18 @@ export interface components {
             /** Reindex Needed */
             reindex_needed: boolean;
         };
+        /** CreateCredentialRequest */
+        CreateCredentialRequest: {
+            /**
+             * Api Key
+             * Format: password
+             */
+            api_key: string;
+            /** Endpoint Id */
+            endpoint_id: string;
+            /** Name */
+            name: string;
+        };
         /** CreateTokenRequest */
         CreateTokenRequest: {
             /** Actor Id */
@@ -1756,6 +1839,41 @@ export interface components {
             /** Temporary Password */
             temporary_password: string | null;
             user: components["schemas"]["UserView"];
+        };
+        /** CredentialView */
+        CredentialView: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Created By */
+            created_by: string;
+            /** Endpoint Id */
+            endpoint_id: string;
+            /**
+             * Has Key
+             * @default true
+             * @constant
+             */
+            has_key: true;
+            /** Id */
+            id: string;
+            /** Last4 */
+            last4: string | null;
+            /** Last Test Status */
+            last_test_status: string | null;
+            /** Last Tested At */
+            last_tested_at: string | null;
+            /** Name */
+            name: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Updated By */
+            updated_by: string;
         };
         /** DailyUsageView */
         DailyUsageView: {
@@ -2250,6 +2368,13 @@ export interface components {
             /** Width Pt */
             width_pt: number;
         };
+        /** PatchCredentialRequest */
+        PatchCredentialRequest: {
+            /** Api Key */
+            api_key?: string | null;
+            /** Name */
+            name?: string | null;
+        };
         /** PipelineCreateRequest */
         PipelineCreateRequest: {
             /**
@@ -2502,6 +2627,32 @@ export interface components {
             roadmap_step: string;
             /** Status */
             status: string;
+        };
+        /** ProviderEndpointView */
+        ProviderEndpointView: {
+            /** Adapter */
+            adapter: string;
+            credential: components["schemas"]["CredentialView"] | null;
+            /** Endpoint Id */
+            endpoint_id: string;
+            /**
+             * Key Source
+             * @enum {string}
+             */
+            key_source: "store" | "env" | "missing" | "not_required";
+            /** Local */
+            local: boolean;
+            /** Needs Key */
+            needs_key: boolean;
+            /** Origin */
+            origin: string | null;
+        };
+        /** ProviderKeysView */
+        ProviderKeysView: {
+            /** Endpoints */
+            endpoints: components["schemas"]["ProviderEndpointView"][];
+            /** Store Enabled */
+            store_enabled: boolean;
         };
         /** ProviderSettingsResponse */
         ProviderSettingsResponse: {
@@ -3152,6 +3303,11 @@ export interface components {
             /** Temporary Password */
             temporary_password: string;
         };
+        /** TestConnectionRequest */
+        TestConnectionRequest: {
+            /** Api Key */
+            api_key?: string | null;
+        };
         /** TestRunEstimateView */
         TestRunEstimateView: {
             /** Blocked Reason */
@@ -3619,6 +3775,158 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    list_credentials_api_v1_admin_credentials_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProviderKeysView"];
+                };
+            };
+        };
+    };
+    create_credential_api_v1_admin_credentials_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateCredentialRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CredentialView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_credential_api_v1_admin_credentials__credential_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                credential_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    patch_credential_api_v1_admin_credentials__credential_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                credential_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PatchCredentialRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CredentialView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    test_connection_api_v1_admin_provider_endpoints__endpoint_id__test_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                endpoint_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["TestConnectionRequest"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConnectionTestView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_tokens_api_v1_admin_tokens_get: {
         parameters: {
             query?: never;

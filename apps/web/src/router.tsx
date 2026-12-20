@@ -25,8 +25,8 @@ import HistoryPage from "./cost/HistoryPage.tsx";
 import AccuracyPage from "./accuracy/AccuracyPage.tsx";
 import ChunkingPage from "./chunking/ChunkingPage.tsx";
 import HowItWorksPage from "./flow/HowItWorksPage.tsx";
-import CalmStub from "./components/CalmStub.tsx";
 import DevLayout from "./dev/DevLayout.tsx";
+import KeysTab from "./dev/keys/KeysTab.tsx";
 import { LoadingState } from "./components/states.tsx";
 import Shell from "./components/Shell.tsx";
 import DocumentsPage from "./documents/DocumentsPage.tsx";
@@ -360,7 +360,7 @@ export function createAppRouter({
   const devKeysRoute = createRoute({
     getParentRoute: () => devRoute,
     path: "/keys",
-    component: () => <CalmStub titleKey="dev.tabs.keys" bodyKey="stub.soon" />,
+    component: () => <KeysTab client={client} />,
   });
   const devModelsRoute = createRoute({
     getParentRoute: () => devRoute,
