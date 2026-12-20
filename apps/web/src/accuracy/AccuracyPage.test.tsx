@@ -100,33 +100,52 @@ async function ready() {
   await screen.findByRole("heading", { level: 2, name: i18n.t("accuracy.search.title") });
 }
 
-function setup(data: { body?: unknown; fail?: boolean; pending?: boolean } = {}) {
-  const seen: string[] = [];
-  const stub: typeof globalThis.fetch = (input, init) => {
+type Call = { method: string; path: string; body: unknown };
+type Responder = (body: Record<string, unknown>) => Response | Promise<Response>;
+
+function setup(
+  data: {
+    body?: unknown;
+    fail?: boolean;
+    pending?: boolean;
+    roles?: string[];
+    testSets?: unknown;
+    indexVersions?: unknown;
+    estimate?: Responder;
+    start?: Responder;
+    job?: () => Response;
+  } = {},
+) {
+  const calls: Call[] = [];
+  const stub: typeof globalThis.fetch = async (input, init) => {
     const req = input instanceof Request ? input : new Request(input, init);
     const url = new URL(req.url);
-    if (url.pathname === "/health")
-      return Promise.resolve(json({ status: "ok", version: "1.0.0" }));
+    const body = req.method === "POST" ? ((await req.json()) as Record<string, unknown>) : {};
+    if (url.pathname.startsWith(BASE)) calls.push({ method: req.method, path: url.pathname, body });
+    if (url.pathname === "/health") return json({ status: "ok", version: "1.0.0" });
     if (url.pathname === "/api/v1/auth/me")
-      return Promise.resolve(
-        json({
-          actor_id: "a",
-          display_name: null,
-          mode: "dev",
-          must_change_password: false,
-          project_ids: [PROJECT_ID],
-          roles: ["member"],
-          tenant_id: "t",
-        }),
-      );
+      return json({
+        actor_id: "a",
+        display_name: null,
+        mode: "dev",
+        must_change_password: false,
+        project_ids: [PROJECT_ID],
+        roles: data.roles ?? ["member"],
+        tenant_id: "t",
+      });
     if (url.pathname === `${BASE}/accuracy`) {
-      seen.push(url.pathname);
       if (data.pending) return new Promise<Response>(() => undefined);
-      return Promise.resolve(
-        data.fail ? json({ detail: "failed" }, 500) : json(data.body ?? overview()),
-      );
+      return data.fail ? json({ detail: "failed" }, 500) : json(data.body ?? overview());
     }
-    return Promise.resolve(json({}));
+    if (url.pathname === `${BASE}/index-versions`) return json(data.indexVersions ?? []);
+    if (url.pathname === `${BASE}/accuracy/test-sets`) return json(data.testSets ?? []);
+    if (url.pathname === `${BASE}/accuracy/tests:estimate`)
+      return data.estimate ? data.estimate(body) : json(estimateOf(body.dataset_id as string));
+    if (url.pathname === `${BASE}/accuracy/tests`)
+      return data.start ? data.start(body) : json({ job_id: "job-1", status: "queued" }, 202);
+    if (url.pathname.startsWith(`${BASE}/jobs/`))
+      return data.job ? data.job() : json(jobOf("job-1", "running"));
+    return json({});
   };
   const client = createApiClient({ baseUrl: "http://localhost", fetch: stub });
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -136,8 +155,289 @@ function setup(data: { body?: unknown; fail?: boolean; pending?: boolean } = {})
       <App client={client} history={history} />
     </QueryClientProvider>,
   );
-  return seen;
+  return calls;
 }
+
+const estimateOf = (dataset_id: string, over: Record<string, unknown> = {}) => ({
+  blocked_reason: null,
+  contract_version: "1.2",
+  dataset_id,
+  dataset_version: "v1",
+  embedding_profile_id: "local",
+  index_version_id: "index-v1",
+  local: true,
+  monthly_cap_usd: null,
+  n_questions: 5,
+  technique_id: "R02",
+  total_max_usd: "0",
+  ...over,
+});
+
+const jobOf = (job_id: string, status: string, error_code: string | null = null) => ({
+  attempt: 1,
+  created_at: "2026-12-20T08:30:00Z",
+  error_code,
+  job_id,
+  status,
+  updated_at: "2026-12-20T08:30:00Z",
+});
+
+const SETS = [
+  {
+    dataset_id: "d1",
+    dataset_version: "v1",
+    description: "Handbook",
+    languages: ["en"],
+    n_questions: 5,
+  },
+  {
+    dataset_id: "d2",
+    dataset_version: "v1",
+    description: "Policies",
+    languages: ["en"],
+    n_questions: 8,
+  },
+];
+const READY = [{ id: "index-v1", state: "ready" }];
+const adminOpts = { roles: ["admin"], indexVersions: READY, testSets: SETS };
+
+async function openDialog() {
+  await ready();
+  const button = await screen.findByRole("button", { name: en["accuracy.run.button"] });
+  await waitFor(() => expect(button).toBeEnabled());
+  button.focus();
+  fireEvent.click(button);
+  await screen.findByRole("dialog");
+  return button;
+}
+
+async function pick(name: string) {
+  fireEvent.click(await screen.findByRole("radio", { name: new RegExp(name) }));
+}
+
+const startButton = () => screen.getByRole("button", { name: en["accuracy.run.start"] });
+const ofPath = (calls: Call[], suffix: string, method = "POST") =>
+  calls.filter((c) => c.method === method && c.path === `${BASE}${suffix}`);
+
+test("member cannot see Run a test and makes no estimate request", async () => {
+  const calls = setup();
+  await ready();
+  expect(screen.queryByRole("button", { name: en["accuracy.run.button"] })).not.toBeInTheDocument();
+  expect(screen.getByText(en["accuracy.run.adminOnly"])).toBeInTheDocument();
+  expect(ofPath(calls, "/accuracy/tests:estimate")).toHaveLength(0);
+});
+
+test("admin sees a disabled Run a test button when no index is ready", async () => {
+  setup({ roles: ["admin"] });
+  await ready();
+  expect(await screen.findByRole("button", { name: en["accuracy.run.button"] })).toBeDisabled();
+});
+
+test("no test sets shows the message and a footer Close button", async () => {
+  setup({ roles: ["admin"], indexVersions: READY });
+  await openDialog();
+  expect(await screen.findByText(en["accuracy.run.empty"])).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: en["accuracy.run.start"] })).not.toBeInTheDocument();
+  const dialog = screen.getByRole("dialog");
+  const footer = within(dialog)
+    .getAllByRole("button", { name: en["accuracy.run.close"] })
+    .find((node) => node.getAttribute("data-slot") !== "dialog-close");
+  expect(footer).toBeDefined();
+  fireEvent.click(footer!);
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+});
+
+test("picking a set requests an estimate and shows Free, up to and unknown", async () => {
+  const totals: Record<string, string | null> = { d1: "0", d2: "0.05" };
+  let unknown = false;
+  const calls = setup({
+    ...adminOpts,
+    estimate: (b) =>
+      json(
+        estimateOf(b.dataset_id as string, {
+          total_max_usd: unknown ? null : totals[b.dataset_id as string],
+        }),
+      ),
+  });
+  await openDialog();
+  await pick("Handbook");
+  expect(await screen.findByText(/Cost: Free/)).toBeInTheDocument();
+  expect(
+    within(screen.getByRole("dialog")).getByText(/Search type: Meaning .* Runs on this computer/),
+  ).toBeInTheDocument();
+  expect(ofPath(calls, "/accuracy/tests:estimate")[0]?.body).toEqual({
+    dataset_id: "d1",
+    index_version_id: "index-v1",
+  });
+  await pick("Policies");
+  expect(await screen.findByText(/Cost: up to \$0\.05/)).toBeInTheDocument();
+  unknown = true;
+  await pick("Handbook");
+  expect(await screen.findByText(/Cost: unknown/)).toBeInTheDocument();
+});
+
+test("a blocked reason shows its text and disables Start", async () => {
+  setup({
+    ...adminOpts,
+    estimate: (b) =>
+      json(estimateOf(b.dataset_id as string, { blocked_reason: "test_runs_local_only" })),
+  });
+  await openDialog();
+  await pick("Handbook");
+  expect(
+    await screen.findByText(en["accuracy.run.blocked.test_runs_local_only"]),
+  ).toBeInTheDocument();
+  expect(startButton()).toBeDisabled();
+});
+
+test("Cancel sends no start request", async () => {
+  const calls = setup(adminOpts);
+  await openDialog();
+  await pick("Handbook");
+  await screen.findByText(/Cost: Free/);
+  fireEvent.click(screen.getByRole("button", { name: en["accuracy.run.cancel"] }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  expect(ofPath(calls, "/accuracy/tests")).toHaveLength(0);
+});
+
+test("Start sends the confirmed value and follows the job", async () => {
+  const calls = setup({
+    ...adminOpts,
+    estimate: (b) => json(estimateOf(b.dataset_id as string, { total_max_usd: "0.05" })),
+  });
+  await openDialog();
+  await pick("Handbook");
+  await screen.findByText(/up to \$0\.05/);
+  fireEvent.click(startButton());
+  expect(await screen.findByText(en["accuracy.run.running"])).toBeInTheDocument();
+  expect(ofPath(calls, "/accuracy/tests")).toHaveLength(1);
+  expect(ofPath(calls, "/accuracy/tests")[0]?.body).toEqual({
+    dataset_id: "d1",
+    index_version_id: "index-v1",
+    confirmed_total_max_usd: "0.05",
+  });
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+});
+
+test("409 estimate_changed re-estimates, shows the message and does not auto-start", async () => {
+  let estimates = 0;
+  const calls = setup({
+    ...adminOpts,
+    estimate: (b) => {
+      estimates += 1;
+      return json(
+        estimateOf(b.dataset_id as string, { total_max_usd: estimates === 1 ? "0.05" : "0.09" }),
+      );
+    },
+    start: () => json({ error: { code: "estimate_changed" } }, 409),
+  });
+  await openDialog();
+  await pick("Handbook");
+  await screen.findByText(/up to \$0\.05/);
+  fireEvent.click(startButton());
+  expect(await screen.findByText(en["accuracy.run.changed"])).toBeInTheDocument();
+  expect(await screen.findByText(/up to \$0\.09/)).toBeInTheDocument();
+  expect(screen.getByRole("dialog")).toBeInTheDocument();
+  expect(ofPath(calls, "/accuracy/tests:estimate")).toHaveLength(2);
+  expect(ofPath(calls, "/accuracy/tests")).toHaveLength(1);
+  expect(screen.getAllByText(en["accuracy.run.changed"])).toHaveLength(1);
+});
+
+test("403 on start shows the admin-only text inside the dialog only", async () => {
+  setup({ ...adminOpts, start: () => json({ error: { code: "forbidden" } }, 403) });
+  await openDialog();
+  await pick("Handbook");
+  await screen.findByText(/Cost: Free/);
+  fireEvent.click(startButton());
+  const dialog = screen.getByRole("dialog");
+  expect(await within(dialog).findByText(en["accuracy.run.adminOnly"])).toBeInTheDocument();
+  expect(screen.getAllByText(en["accuracy.run.adminOnly"])).toHaveLength(1);
+});
+
+test("a 202 with an existing job id is followed like a new one", async () => {
+  const calls = setup({
+    ...adminOpts,
+    start: () => json({ job_id: "job-old", status: "running" }, 202),
+    job: () => json(jobOf("job-old", "running")),
+  });
+  await openDialog();
+  await pick("Handbook");
+  await screen.findByText(/Cost: Free/);
+  fireEvent.click(startButton());
+  expect(await screen.findByText(en["accuracy.run.running"])).toBeInTheDocument();
+  await waitFor(() => expect(calls.some((c) => c.path === `${BASE}/jobs/job-old`)).toBe(true));
+});
+
+test("a succeeded job refetches /accuracy and says done", async () => {
+  const calls = setup({ ...adminOpts, job: () => json(jobOf("job-1", "succeeded")) });
+  await openDialog();
+  await pick("Handbook");
+  await screen.findByText(/Cost: Free/);
+  const before = ofPath(calls, "/accuracy", "GET").length;
+  fireEvent.click(startButton());
+  expect(await screen.findByText(en["accuracy.run.done"])).toBeInTheDocument();
+  await waitFor(() => expect(ofPath(calls, "/accuracy", "GET").length).toBeGreaterThan(before));
+});
+
+test("a failed job shows the message for its code", async () => {
+  setup({ ...adminOpts, job: () => json(jobOf("job-1", "failed", "binding_failed")) });
+  await openDialog();
+  await pick("Handbook");
+  await screen.findByText(/Cost: Free/);
+  fireEvent.click(startButton());
+  expect(await screen.findByText(en["accuracy.run.bindingFailed"])).toBeInTheDocument();
+});
+
+test("a job status error stops polling and shows the generic failed text", async () => {
+  const calls = setup({ ...adminOpts, job: () => json({ detail: "x" }, 500) });
+  await openDialog();
+  await pick("Handbook");
+  await screen.findByText(/Cost: Free/);
+  fireEvent.click(startButton());
+  expect(await screen.findByText(en["accuracy.run.failed"])).toBeInTheDocument();
+  expect(calls.filter((c) => c.path === `${BASE}/jobs/job-1`)).toHaveLength(1);
+});
+
+test("a late estimate for an earlier pick is dropped", async () => {
+  let releaseFirst: (response: Response) => void = () => undefined;
+  setup({
+    ...adminOpts,
+    estimate: (b) =>
+      b.dataset_id === "d1"
+        ? new Promise<Response>((resolve) => {
+            releaseFirst = resolve;
+          })
+        : json(estimateOf("d2", { total_max_usd: "0.05" })),
+  });
+  await openDialog();
+  await pick("Handbook");
+  await pick("Policies");
+  expect(await screen.findByText(/up to \$0\.05/)).toBeInTheDocument();
+  releaseFirst(json(estimateOf("d1", { total_max_usd: "0" })));
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  expect(screen.getByText(/up to \$0\.05/)).toBeInTheDocument();
+  expect(screen.queryByText(/Cost: Free/)).not.toBeInTheDocument();
+});
+
+test("Esc closes the dialog and focus returns to the button", async () => {
+  setup(adminOpts);
+  const button = await openDialog();
+  fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  await waitFor(() => expect(button).toHaveFocus());
+});
+
+test("the run dialog renders in Arabic with dir rtl", async () => {
+  await i18n.changeLanguage("ar");
+  setup(adminOpts);
+  await ready();
+  const button = await screen.findByRole("button", { name: ar["accuracy.run.button"] });
+  await waitFor(() => expect(button).toBeEnabled());
+  fireEvent.click(button);
+  const dialog = await screen.findByRole("dialog");
+  expect(within(dialog).getByText(ar["accuracy.run.title"])).toBeInTheDocument();
+  await waitFor(() => expect(document.documentElement).toHaveAttribute("dir", "rtl"));
+});
 
 test("renders record metrics and null answer metrics as Not recorded", async () => {
   setup({

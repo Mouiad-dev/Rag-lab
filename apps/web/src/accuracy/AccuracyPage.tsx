@@ -1,11 +1,31 @@
 import { AlertCircleIcon } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
 import type { ApiClient } from "../api/client.ts";
+import { useMe } from "../components/useMe.ts";
+import { costLabel, formatCost } from "../cost/money.ts";
 import { PROJECT_ID } from "../config.ts";
-import { useAccuracy, type AccuracyOverview } from "./accuracyApi.ts";
+import {
+  estimateTest,
+  startTest,
+  useAccuracy,
+  useJobStatus,
+  useTestSets,
+  type AccuracyOverview,
+  type TestEstimate,
+  type TestSet,
+} from "./accuracyApi.ts";
 
 const SEP = "\u00b7";
 
@@ -395,6 +415,112 @@ function AccuracyContent({ data }: { data: AccuracyOverview }) {
 export default function AccuracyPage({ client }: { client: ApiClient }) {
   const { t } = useTranslation();
   const accuracy = useAccuracy(client, PROJECT_ID);
+  const me = useMe(client);
+  const isAdmin = me.data?.roles?.includes("admin") === true;
+  const versions = useQuery({
+    queryKey: ["index-versions", PROJECT_ID],
+    queryFn: async () => {
+      const { data, error } = await client.GET("/api/v1/projects/{project_id}/index-versions", {
+        params: { path: { project_id: PROJECT_ID }, query: { offset: 0, limit: 100 } },
+      });
+      if (error || !data) throw new Error("index_versions_request_failed");
+      return data;
+    },
+  });
+  const readyIndex = versions.data?.find((version) => version.state === "ready");
+  const testSets = useTestSets(client, PROJECT_ID);
+  const [open, setOpen] = useState(false);
+  const [selectedSet, setSelectedSet] = useState<TestSet | null>(null);
+  const [estimate, setEstimate] = useState<TestEstimate | null>(null);
+  const [estimateError, setEstimateError] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [jobId, setJobId] = useState<string | null>(null);
+  const job = useJobStatus(client, PROJECT_ID, jobId);
+  const seenTerminal = useRef<string | null>(null);
+  const [starting, setStarting] = useState(false);
+  const latestSet = useRef<string | null>(null);
+  const runButton = useRef<HTMLButtonElement | null>(null);
+
+  async function requestEstimate(set: TestSet, showChanged = false) {
+    if (!readyIndex) return;
+    latestSet.current = set.dataset_id;
+    setSelectedSet(set);
+    setEstimate(null);
+    setEstimateError(false);
+    setNotice(showChanged ? t("accuracy.run.changed") : null);
+    try {
+      const reply = await estimateTest(client, PROJECT_ID, {
+        dataset_id: set.dataset_id,
+        index_version_id: readyIndex.id,
+      });
+      if (latestSet.current !== set.dataset_id || reply.dataset_id !== set.dataset_id) return;
+      setEstimate(reply);
+    } catch {
+      if (latestSet.current === set.dataset_id) setEstimateError(true);
+    }
+  }
+
+  async function confirmTest() {
+    if (!selectedSet || !readyIndex || !estimate || estimate.blocked_reason) return;
+    setStarting(true);
+    setNotice(null);
+    try {
+      const result = await startTest(client, PROJECT_ID, {
+        dataset_id: selectedSet.dataset_id,
+        index_version_id: readyIndex.id,
+        confirmed_total_max_usd: estimate.total_max_usd,
+      });
+      setOpen(false);
+      setJobId(result.job_id);
+      seenTerminal.current = null;
+      setNotice(t("accuracy.run.running"));
+    } catch (error) {
+      const err = error as { status?: number; code?: string };
+      if (err.status === 409 && err.code === "estimate_changed") {
+        await requestEstimate(selectedSet, true);
+      } else if (err.status === 403) setNotice(t("accuracy.run.adminOnly"));
+      else if (err.status === 503) setNotice(t("accuracy.run.unavailable"));
+      else if (err.status === 409) setNotice(t(`accuracy.run.blocked.${err.code}`));
+      else setNotice(t("accuracy.run.failed"));
+    } finally {
+      setStarting(false);
+    }
+  }
+
+  useEffect(() => {
+    const status = job.data?.status;
+    if (!jobId || !status || !["succeeded", "failed", "cancelled"].includes(status)) return;
+    if (seenTerminal.current === jobId) return;
+    seenTerminal.current = jobId;
+    if (status === "succeeded") {
+      void accuracy.refetch();
+    }
+  }, [accuracy, job.data, jobId, t]);
+
+  const terminalNotice = job.isError
+    ? t("accuracy.run.failed")
+    : job.data?.status === "succeeded"
+      ? t("accuracy.run.done")
+      : job.data?.status === "failed"
+        ? t(
+            job.data.error_code === "binding_failed"
+              ? "accuracy.run.bindingFailed"
+              : job.data.error_code === "test_set_changed"
+                ? "accuracy.run.setChanged"
+                : job.data.error_code === "non_local_model"
+                  ? "accuracy.run.localOnly"
+                  : "accuracy.run.failed",
+          )
+        : null;
+  const headerNotice = open ? null : (terminalNotice ?? notice);
+  const blockedKey = estimate?.blocked_reason;
+  const blocked = blockedKey
+    ? blockedKey === "paid_calls_off" ||
+      blockedKey === "cost_unbounded" ||
+      blockedKey === "monthly_cap_reached"
+      ? t(`controls.blocked.${blockedKey}`)
+      : t(`accuracy.run.blocked.${blockedKey}`)
+    : null;
   let body;
   if (accuracy.isError)
     body = (
@@ -424,9 +550,122 @@ export default function AccuracyPage({ client }: { client: ApiClient }) {
     <div className="mx-auto flex w-full max-w-[1180px] flex-col gap-[18px]">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <h1 className="text-[28px] font-extrabold">{t("accuracy.title")}</h1>
-        <div aria-hidden="true" />
+        <div className="flex flex-col items-end gap-1">
+          {isAdmin ? (
+            <Button
+              type="button"
+              ref={runButton}
+              className="rounded-full"
+              disabled={!readyIndex}
+              title={!readyIndex ? t("accuracy.run.addFiles") : undefined}
+              onClick={() => {
+                setOpen(true);
+                latestSet.current = null;
+                setSelectedSet(null);
+                setEstimate(null);
+                setNotice(null);
+              }}
+            >
+              {t("accuracy.run.button")}
+            </Button>
+          ) : me.isPending ? null : (
+            <p className="text-xs text-muted-foreground">{t("accuracy.run.adminOnly")}</p>
+          )}
+          {headerNotice ? (
+            <p role="status" aria-live="polite" className="text-xs text-muted-foreground">
+              {headerNotice}
+            </p>
+          ) : null}
+        </div>
       </div>
       {body}
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            runButton.current?.focus();
+          }}
+        >
+          <DialogTitle>{t("accuracy.run.title")}</DialogTitle>
+          <DialogDescription>{t("accuracy.run.description")}</DialogDescription>
+          {testSets.isPending ? (
+            <p role="status">{t("state.loading")}</p>
+          ) : testSets.isError ? (
+            <p role="alert">{t("accuracy.run.failed")}</p>
+          ) : testSets.data.length === 0 ? (
+            <p>{t("accuracy.run.empty")}</p>
+          ) : (
+            <fieldset className="flex flex-col gap-2">
+              <legend className="sr-only">{t("accuracy.run.chooseSet")}</legend>
+              {testSets.data.map((set) => (
+                <label
+                  key={set.dataset_id}
+                  className="flex cursor-pointer items-start gap-2 rounded-lg border p-3"
+                >
+                  <input
+                    type="radio"
+                    name="test-set"
+                    checked={selectedSet?.dataset_id === set.dataset_id}
+                    onChange={() => void requestEstimate(set)}
+                  />
+                  <span>
+                    {set.description || set.dataset_id}{" "}
+                    <span className="text-muted-foreground">
+                      {t("accuracy.run.questions", { n: set.n_questions })}
+                    </span>
+                  </span>
+                </label>
+              ))}
+            </fieldset>
+          )}
+          {selectedSet &&
+            (estimateError ? (
+              <p role="alert">{t("accuracy.run.estimateFailed")}</p>
+            ) : estimate ? (
+              <div>
+                <p>
+                  {t("accuracy.run.cost", {
+                    cost: formatCost(costLabel(estimate.total_max_usd), t, { upTo: true }),
+                  })}
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  {t("accuracy.run.searchType", {
+                    type: techniqueName(estimate.technique_id, "", t),
+                    sep: SEP,
+                  })}
+                </p>
+                {blocked ? (
+                  <p role="alert" className="mt-2 text-warning-foreground">
+                    {blocked}
+                  </p>
+                ) : null}
+              </div>
+            ) : (
+              <p role="status">{t("state.loading")}</p>
+            ))}
+          {notice ? <p role="status">{notice}</p> : null}
+          <DialogFooter>
+            {testSets.data?.length === 0 ? (
+              <Button type="button" variant="outline" onClick={() => setOpen(false)}>
+                {t("accuracy.run.close")}
+              </Button>
+            ) : testSets.data ? (
+              <>
+                <Button type="button" variant="outline" onClick={() => setOpen(false)}>
+                  {t("accuracy.run.cancel")}
+                </Button>
+                <Button
+                  type="button"
+                  disabled={!estimate || !!blocked || starting}
+                  onClick={() => void confirmTest()}
+                >
+                  {t("accuracy.run.start")}
+                </Button>
+              </>
+            ) : null}
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
