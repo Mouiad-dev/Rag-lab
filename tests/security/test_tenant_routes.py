@@ -99,6 +99,11 @@ BODIES: dict[tuple[str, str], dict] = {
     ("POST", P + "/runs:stream"): {"question": "q"},
     ("POST", P + "/runs:estimate"): {"question": "q"},
     ("POST", P + "/accuracy/tests:estimate"): {"dataset_id": "test-set", "index_version_id": UUID_A},
+    ("POST", P + "/accuracy/tests"): {
+        "dataset_id": "test-set",
+        "index_version_id": UUID_A,
+        "confirmed_total_max_usd": "0",
+    },
     ("POST", P + "/scout/proposals/{proposal_id}/decision"): {"decision": "defer"},
     ("POST", P + "/scout/runs:run-now"): {"dry_run": True},
     ("PUT", P + "/controls/{control_id}"): {"target": "me", "value": True},

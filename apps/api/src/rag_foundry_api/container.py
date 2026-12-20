@@ -25,6 +25,7 @@ from rag_foundry_ingestion.anchor_service import AnchorService
 from rag_foundry_ingestion.extraction import ExtractionService
 from rag_foundry_ingestion.intake import IntakeService
 from rag_foundry_ingestion.page_sets import PageSetService
+from rag_foundry_jobs.experiment_run import EXPERIMENT_RUN_JOB_TYPE, ExperimentRunJobPayload
 from rag_foundry_jobs.extraction import EXTRACTION_JOB_TYPE, ExtractionJobPayload
 from rag_foundry_jobs.index_build import INDEX_BUILD_JOB_TYPE, IndexBuildJobPayload
 from rag_foundry_jobs.page_sets import PAGE_SET_JOB_TYPE, PageSetJobPayload
@@ -136,6 +137,9 @@ def validate_job(job_type: str, payload: dict) -> None:
         return
     if job_type == INDEX_BUILD_JOB_TYPE:
         validate_job_payload(IndexBuildJobPayload, payload)
+        return
+    if job_type == EXPERIMENT_RUN_JOB_TYPE:
+        validate_job_payload(ExperimentRunJobPayload, payload)
         return
     if job_type != EXTRACTION_JOB_TYPE:
         raise JobError("job_type_unknown", retryable=False)

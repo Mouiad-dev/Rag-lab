@@ -15,6 +15,7 @@ from rag_foundry_contracts.accuracy import (
     TechniqueScoreView,
     TestRunEstimateView,
     TestRunRequest,
+    TestRunStart,
     TestSetView,
     TrendPointView,
 )
@@ -25,15 +26,23 @@ from rag_foundry_domain.controls import StoredControl, resolve_controls
 from rag_foundry_domain.controls_service import ControlsMonthlyCap
 from rag_foundry_domain.experiments import ExperimentRun, ExperimentRunSummary
 from rag_foundry_domain.indexing import IndexState
+from rag_foundry_evaluation.dataset import dataset_sha256
 from rag_foundry_evaluation.test_sets import TestSetStore
+from rag_foundry_jobs.experiment_run import (
+    EXPERIMENT_RUN_JOB_TYPE,
+    experiment_run_idempotency_key,
+)
+from rag_foundry_jobs.models import JobSpec, RetryPolicy
+from rag_foundry_jobs.ports import JobError
 from rag_foundry_providers.adapters.ollama import ollama_embedding_profile
 from rag_foundry_providers.budget import worst_case_embed_cost
 from rag_foundry_providers.errors import UnboundedCostError
 
 from rag_foundry_api.auth import Auth
-from rag_foundry_api.deps import UowDep
+from rag_foundry_api.deps import JobsDep, SettingsDep, UowDep
 from rag_foundry_api.errors import api_error
 from rag_foundry_api.experiments import _require_uow
+from rag_foundry_api.views import JobAccepted
 
 
 def summarize_record(results: Any) -> dict[str, Any] | None:
@@ -230,16 +239,13 @@ def estimate_test_run(
     )
 
 
-async def estimate_test_run_route(
-    project_id: str,
-    body: TestRunRequest,
+async def _fresh_estimate(
+    scope,
+    body: TestRunRequest | TestRunStart,
     request: Request,
     auth: Auth,
     uow: UowDep,
-) -> TestRunEstimateView:
-    scope = _scope_or_404(auth, project_id)
-    if "admin" not in auth.roles:
-        raise api_error(403, "forbidden", "admin role required")
+) -> tuple[Any, TestRunEstimateView]:
     store = _test_sets(request)
     try:
         dataset = store.get(scope, body.dataset_id)
@@ -283,7 +289,79 @@ async def estimate_test_run_route(
         monthly_cap_usd=cap,
         cap_spent_usd=spent,
     )
+    return dataset, estimate
+
+
+async def estimate_test_run_route(
+    project_id: str,
+    body: TestRunRequest,
+    request: Request,
+    auth: Auth,
+    uow: UowDep,
+) -> TestRunEstimateView:
+    scope = _scope_or_404(auth, project_id)
+    if "admin" not in auth.roles:
+        raise api_error(403, "forbidden", "admin role required")
+    _, estimate = await _fresh_estimate(scope, body, request, auth, uow)
     return estimate
+
+
+async def start_test(
+    project_id: str,
+    body: TestRunStart,
+    request: Request,
+    auth: Auth,
+    uow: UowDep,
+    jobs: JobsDep,
+    settings: SettingsDep,
+) -> JobAccepted:
+    scope = _scope_or_404(auth, project_id)
+    if "admin" not in auth.roles:
+        raise api_error(403, "forbidden", "admin role required")
+
+    dataset, estimate = await _fresh_estimate(scope, body, request, auth, uow)
+    if estimate.blocked_reason is not None:
+        raise api_error(409, estimate.blocked_reason, "test run is blocked")
+
+    confirmed = body.confirmed_total_max_usd
+    fresh = estimate.total_max_usd
+    if (confirmed is None) != (fresh is None) or (
+        confirmed is not None and fresh is not None and Decimal(confirmed) != Decimal(fresh)
+    ):
+        raise api_error(409, "estimate_changed", "test run estimate changed")
+    if settings.job_engine != "postgres":
+        raise api_error(503, "engine_unavailable", "job engine is unavailable")
+    if jobs is None:
+        raise api_error(503, "storage_unavailable", "storage is not configured")
+
+    sha256 = dataset_sha256(dataset)
+    spec = JobSpec(
+        job_type=EXPERIMENT_RUN_JOB_TYPE,
+        scope=scope,
+        payload={
+            "dataset_id": dataset.dataset_id,
+            "dataset_version": dataset.dataset_version,
+            "dataset_sha256": sha256,
+            "index_version_id": body.index_version_id,
+            "technique_id": estimate.technique_id,
+            "technique_config": {},
+            "requested_by": auth.actor_id,
+        },
+        idempotency_key=experiment_run_idempotency_key(sha256, body.index_version_id, estimate.technique_id),
+        run_at=datetime.now(UTC),
+        retry=RetryPolicy(),
+    )
+    try:
+        record = await jobs.enqueue(spec)
+    except JobError as exc:
+        if exc.code in {"job_not_found", "scope_denied", "job_scope_mismatch"}:
+            raise api_error(404, "not_found", "not found") from None
+        if exc.code == "engine_unavailable":
+            raise api_error(503, exc.code, "job engine is unavailable") from None
+        if exc.code in {"job_store_unavailable", "database_url_missing"}:
+            raise api_error(503, "storage_unavailable", "storage is unavailable") from None
+        raise api_error(422, exc.code, "job request is invalid") from None
+    return JobAccepted(job_id=record.job_id, status=record.status)
 
 
 def register_accuracy_routes(app: FastAPI) -> None:
@@ -304,4 +382,11 @@ def register_accuracy_routes(app: FastAPI) -> None:
         estimate_test_run_route,
         methods=["POST"],
         response_model=TestRunEstimateView,
+    )
+    app.add_api_route(
+        "/api/v1/projects/{project_id}/accuracy/tests",
+        start_test,
+        methods=["POST"],
+        status_code=202,
+        response_model=JobAccepted,
     )

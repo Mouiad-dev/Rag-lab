@@ -18,8 +18,8 @@
         "additionalProperties": false,
         "properties": {
           "contract_version": {
-            "const": "1.1",
-            "default": "1.1",
+            "const": "1.2",
+            "default": "1.2",
             "title": "Contract Version",
             "type": "string"
           },
@@ -5636,8 +5636,8 @@
             "title": "Blocked Reason"
           },
           "contract_version": {
-            "const": "1.1",
-            "default": "1.1",
+            "const": "1.2",
+            "default": "1.2",
             "title": "Contract Version",
             "type": "string"
           },
@@ -5726,6 +5726,37 @@
           "index_version_id"
         ],
         "title": "TestRunRequest",
+        "type": "object"
+      },
+      "TestRunStart": {
+        "additionalProperties": false,
+        "properties": {
+          "confirmed_total_max_usd": {
+            "anyOf": [
+              {
+                "pattern": "^(0|[1-9][0-9]{0,11})(\\.[0-9]{1,40})?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confirmed Total Max Usd"
+          },
+          "dataset_id": {
+            "title": "Dataset Id",
+            "type": "string"
+          },
+          "index_version_id": {
+            "title": "Index Version Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "dataset_id",
+          "index_version_id"
+        ],
+        "title": "TestRunStart",
         "type": "object"
       },
       "TestSetView": {
@@ -7562,6 +7593,55 @@
           }
         },
         "summary": "List Test Sets"
+      }
+    },
+    "/api/v1/projects/{project_id}/accuracy/tests": {
+      "post": {
+        "operationId": "start_test_api_v1_projects__project_id__accuracy_tests_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TestRunStart"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobAccepted"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Start Test"
       }
     },
     "/api/v1/projects/{project_id}/accuracy/tests:estimate": {

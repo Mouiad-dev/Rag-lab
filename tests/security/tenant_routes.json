@@ -581,6 +581,15 @@
         "tests/security/test_tenant_routes.py::test_write_route_other_project_is_identical_404"
       ],
       "gap": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/projects/{project_id}/accuracy/tests",
+      "check": "write_body",
+      "evidence": [
+        "tests/api/test_accuracy_tests_start.py::test_cross_project_isolation"
+      ],
+      "gap": null
     }
   ]
 }

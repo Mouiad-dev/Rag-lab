@@ -6,7 +6,7 @@ from typing import Literal
 from rag_foundry_contracts.run_events import UsdString
 from rag_foundry_contracts.source import _Model
 
-ACCURACY_CONTRACT_VERSION = "1.1"
+ACCURACY_CONTRACT_VERSION = "1.2"
 
 
 class TechniqueScoreView(_Model):
@@ -52,7 +52,7 @@ class TrendPointView(_Model):
 
 
 class AccuracyOverviewView(_Model):
-    contract_version: Literal["1.1"] = ACCURACY_CONTRACT_VERSION
+    contract_version: Literal["1.2"] = ACCURACY_CONTRACT_VERSION
     latest: AccuracyTestView | None
     trend: list[TrendPointView]
     unreadable: int
@@ -73,8 +73,12 @@ class TestRunRequest(_Model):
     index_version_id: str
 
 
+class TestRunStart(TestRunRequest):
+    confirmed_total_max_usd: UsdString | None = None
+
+
 class TestRunEstimateView(_Model):
-    contract_version: Literal["1.1"] = ACCURACY_CONTRACT_VERSION
+    contract_version: Literal["1.2"] = ACCURACY_CONTRACT_VERSION
     dataset_id: str
     dataset_version: str
     index_version_id: str
