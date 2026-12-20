@@ -92,8 +92,8 @@ def _row(
     endpoint: str,
     *,
     key_id: str = "k1",
-    nonce: bytes = b"n",
-    ciphertext: bytes = b"c",
+    nonce: bytes = b"n" * 12,
+    ciphertext: bytes = b"c" * 17,
     name: str = "name",
     by: str = "x",
 ) -> StoredCredential:
@@ -105,7 +105,7 @@ def _row(
 
 async def check_round_trip_keeps_sealed_bytes(factory: CredentialRepoFactory) -> None:
     repo = await factory()
-    row = _row("a", "tenant", "openai", nonce=b"n" * 12, ciphertext=b"cipher", name="test")
+    row = _row("a", "tenant", "openai", nonce=b"n" * 12, ciphertext=b"cipher" * 3, name="test")
     await repo.insert(row)
     assert await repo.get("tenant", "a") == row
     assert (await repo.get("tenant", "a")).sealed == row.sealed
@@ -129,7 +129,7 @@ async def check_tenant_and_endpoint_isolation(factory: CredentialRepoFactory) ->
     else:
         raise AssertionError("duplicate endpoint accepted")
     # The same endpoint id under another tenant is allowed and stays separate.
-    row_b = _row("b", "tenant-b", "same", ciphertext=b"other")
+    row_b = _row("b", "tenant-b", "same", ciphertext=b"other" * 4)
     await repo.insert(row_b)
     assert await repo.list("tenant-a") == (row_a,)
     assert await repo.list("tenant-b") == (row_b,)
@@ -160,7 +160,7 @@ async def check_rotate_row_is_conditional(factory: CredentialRepoFactory) -> Non
     row = _row("a", "t", "e", key_id="old")
     await repo.insert(row)
     await repo.update(_row("a", "t", "e", key_id="old", name="changed", by="y"))
-    replacement = _row("a", "t", "e", key_id="new", ciphertext=b"d", by="cli")
+    replacement = _row("a", "t", "e", key_id="new", ciphertext=b"d" * 17, by="cli")
     assert await repo.rotate_row(row, replacement) is False
     assert (await repo.get("t", "a")).name == "changed"
 
@@ -187,7 +187,7 @@ class _MarkerCipher:
     current_key_id = "k1"
 
     def seal(self, plaintext: SecretStr, aad: bytes) -> SealedSecret:
-        return SealedSecret("k1", b"n" * 12, plaintext.get_secret_value().encode()[::-1])
+        return SealedSecret("k1", b"n" * 12, plaintext.get_secret_value().encode()[::-1].ljust(17, b"\x00"))
 
 
 CREDENTIAL_REPOSITORY_CHECKS = (

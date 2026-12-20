@@ -66,6 +66,7 @@ class _Factory:
             await session.execute(
                 text(
                     "TRUNCATE experiment_runs, run_usage, run_usage_runs, project_controls, user_controls, "
+                    "provider_credentials, credential_audit, "
                     "run_events, approval_requests, saved_pipeline_revisions, saved_pipelines, "
                     "scout_seen_keys, scout_proposals, scout_findings, scout_runs, job_events, job_schedules, jobs, "
                     "runtime_setting_overrides, response_cache_sources, response_cache_entries, kg_spans, kg_facts, kg_entities, knowledge_graphs, "

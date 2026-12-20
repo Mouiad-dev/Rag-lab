@@ -61,6 +61,7 @@ def test_live_answer_fixture(tmp_path):
                 await session.execute(
                     text(
                         "TRUNCATE experiment_runs, run_usage, run_usage_runs, project_controls, user_controls, "
+                        "provider_credentials, credential_audit, "
                         "run_events, approval_requests, saved_pipeline_revisions, saved_pipelines, "
                         "scout_seen_keys, scout_proposals, scout_findings, scout_runs, "
                         "job_events, job_schedules, jobs, "

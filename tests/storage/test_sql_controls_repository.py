@@ -191,6 +191,6 @@ async def test_migration_0026_roundtrip():
         async with db.engine.connect() as connection:
             assert await connection.scalar(text("SELECT to_regclass('project_controls') IS NOT NULL"))
             assert await connection.scalar(text("SELECT to_regclass('user_controls') IS NOT NULL"))
-            assert await connection.scalar(text("SELECT version_num FROM alembic_version")) == "0026_controls"
+            assert await connection.scalar(text("SELECT version_num FROM alembic_version")) == "0027_credentials"
     finally:
         await factory.close()

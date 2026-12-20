@@ -165,7 +165,7 @@ async def test_database_username_constraints_and_migration_roundtrip():
         async with db.engine.connect() as connection:
             assert await connection.scalar(text("SELECT to_regclass('users') IS NOT NULL"))
             assert await connection.scalar(text("SELECT to_regclass('refresh_tokens') IS NOT NULL"))
-            assert await connection.scalar(text("SELECT version_num FROM alembic_version")) == "0026_controls"
+            assert await connection.scalar(text("SELECT version_num FROM alembic_version")) == "0027_credentials"
             assert await connection.scalar(text("SELECT to_regclass('ix_api_tokens_tenant_actor') IS NOT NULL"))
             assert await connection.scalar(
                 text("SELECT count(*) FROM pg_constraint WHERE conname = 'fk_refresh_tokens_user'")
