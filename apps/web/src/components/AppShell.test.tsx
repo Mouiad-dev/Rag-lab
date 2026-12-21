@@ -107,7 +107,7 @@ test("Ask is active on /", async () => {
 });
 
 test.each([
-  ["/files", "documents.title"],
+  ["/files", "files.title"],
   ["/accuracy", "nav.accuracy"],
   ["/inbox", "tasks.title"],
   ["/dev", "nav.dev"],
@@ -128,7 +128,7 @@ test("/dev shows the 10 tab links under the title", async () => {
 
 test("/files and /dev/catalogue render inside the Shell", async () => {
   for (const [path, key] of [
-    ["/files", "documents.title"],
+    ["/files", "files.title"],
     ["/dev/catalogue", "catalogue.title"],
   ] as const) {
     const view = renderApp(path);

@@ -38,10 +38,10 @@ function step(id: string, route: string, group: FlowGroup, stageIds: string[]): 
 }
 
 export const FLOW_STEPS: readonly FlowStep[] = [
-  step("upload", "/files", "ingest", ["S1"]),
-  step("extract", "/files", "ingest", ["S2"]),
-  step("normalize", "/files", "ingest", ["S3"]),
-  step("anchors", "/files", "ingest", ["S3"]),
+  step("upload", "/dev/files", "ingest", ["S1"]),
+  step("extract", "/dev/files", "ingest", ["S2"]),
+  step("normalize", "/dev/files", "ingest", ["S3"]),
+  step("anchors", "/dev/files", "ingest", ["S3"]),
   step("chunk", "/dev/chunking", "chunk", ["S4"]),
   step("index", "/dev/pipelines", "index", ["S5", "S6"]),
   step("retrieve", "/dev/retrieval", "retrieve", ["Q1", "Q2", "Q3", "Q4"]),

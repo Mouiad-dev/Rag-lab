@@ -29,7 +29,7 @@ import DevLayout from "./dev/DevLayout.tsx";
 import KeysTab from "./dev/keys/KeysTab.tsx";
 import { LoadingState } from "./components/states.tsx";
 import Shell from "./components/Shell.tsx";
-import DocumentsPage from "./documents/DocumentsPage.tsx";
+import FilesPage, { FilesStepPage } from "./files/FilesPage.tsx";
 import ExperimentsPage from "./experiments/ExperimentsPage.tsx";
 import ScoutPage from "./scout/ScoutPage.tsx";
 import VersionPage from "./documents/VersionPage.tsx";
@@ -173,7 +173,7 @@ export function createAppRouter({
   const filesRoute = createRoute({
     getParentRoute: () => appRoute,
     path: "/files",
-    component: () => <DocumentsPage client={client} />,
+    component: () => <FilesPage client={client} />,
   });
   const historyRoute = createRoute({
     getParentRoute: () => appRoute,
@@ -357,6 +357,12 @@ export function createAppRouter({
       throw redirect({ to: "/dev/keys", replace: true });
     },
   });
+  // Hidden child route (not a tab): flow steps 1-4 open the Files content as a step page.
+  const devFilesRoute = createRoute({
+    getParentRoute: () => devRoute,
+    path: "/files",
+    component: () => <FilesStepPage client={client} />,
+  });
   const devKeysRoute = createRoute({
     getParentRoute: () => devRoute,
     path: "/keys",
@@ -460,6 +466,7 @@ export function createAppRouter({
       devRoute.addChildren([
         devIndexRoute,
         devKeysRoute,
+        devFilesRoute,
         devModelsRoute,
         devOverviewRoute,
         devAssistantRoute,
