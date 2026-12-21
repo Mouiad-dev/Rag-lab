@@ -11,7 +11,6 @@ import { createPortal } from "react-dom";
 import {
   useInfiniteQuery,
   useMutation,
-  useQuery,
   useQueryClient,
   type InfiniteData,
 } from "@tanstack/react-query";
@@ -29,39 +28,28 @@ import { useMe } from "../components/useMe.ts";
 import { PROJECT_ID } from "../config.ts";
 import StepPage from "../flow/StepPage.tsx";
 import { usePublishInspector } from "../inspector/InspectorContext.tsx";
+import {
+  APPROVAL_STATUSES,
+  ApiFailure,
+  KNOWN_DECISION_ERRORS,
+  failure,
+  useApprovalPolicy,
+  useApprovals,
+  useDecideApproval,
+  useSetApprovalPolicy,
+  type ApprovalStatus,
+} from "../inbox/inboxApi.ts";
 
 type Job = components["schemas"]["JobListView"];
-type Approval = components["schemas"]["ApprovalView"];
-type ApprovalStatus = Approval["status"];
 
 const ACTIVE = new Set(["queued", "running", "retry_wait"]);
 const KNOWN_JOB_ERRORS = new Set(["unsupported_extractor"]);
-const KNOWN_DECISION_ERRORS = new Set([
-  "approval_expired",
-  "approval_args_changed",
-  "approval_not_pending",
-  "approval_self_decision",
-]);
-const TABS: readonly ApprovalStatus[] = ["pending", "approved", "rejected", "expired"];
+const TABS = APPROVAL_STATUSES;
 const PAGE_SIZE = 50;
 
 interface Cursor {
   before: string;
   beforeId: string;
-}
-
-class ApiFailure extends Error {
-  readonly code: string;
-  constructor(code: string) {
-    super(code);
-    this.code = code;
-  }
-}
-
-/** The API error envelope is {error: {code}}; anything else becomes a generic code. */
-function failure(error: unknown, status: number): ApiFailure {
-  const code = (error as { error?: { code?: unknown } } | undefined)?.error?.code;
-  return new ApiFailure(typeof code === "string" ? code : `http_${String(status)}`);
 }
 
 function fmt(iso: string): string {
@@ -366,42 +354,20 @@ function JobsSection({ client }: { client: ApiClient }) {
 
 function PolicyToggle({ client }: { client: ApiClient }) {
   const { t } = useTranslation();
-  const queryClient = useQueryClient();
   const [confirming, setConfirming] = useState(false);
   const [failed, setFailed] = useState(false);
-  const policy = useQuery({
-    queryKey: ["tasks-approval-policy", PROJECT_ID],
-    queryFn: async () => {
-      const { data, error, response } = await client.GET(
-        "/api/v1/projects/{project_id}/approval-policy",
-        { params: { path: { project_id: PROJECT_ID } } },
-      );
-      if (error || !data) throw failure(error, response.status);
-      return data;
-    },
-  });
-  const save = useMutation({
-    mutationFn: async (allow: boolean) => {
-      const { data, error, response } = await client.PUT(
-        "/api/v1/projects/{project_id}/approval-policy",
-        {
-          params: { path: { project_id: PROJECT_ID } },
-          body: { allow_self_approval: allow },
-        },
-      );
-      if (error || !data) throw failure(error, response.status);
-      return data;
-    },
-    onSuccess: () => {
-      setFailed(false);
-    },
-    onError: () => {
-      setFailed(true);
-    },
-    onSettled: () => {
-      void queryClient.invalidateQueries({ queryKey: ["tasks-approval-policy", PROJECT_ID] });
-    },
-  });
+  const policy = useApprovalPolicy(client);
+  const save = useSetApprovalPolicy(client);
+  const doSave = (allow: boolean) => {
+    save.mutate(allow, {
+      onSuccess: () => {
+        setFailed(false);
+      },
+      onError: () => {
+        setFailed(true);
+      },
+    });
+  };
   if (!policy.isSuccess) {
     return policy.isError ? (
       <Alert variant="destructive">
@@ -449,7 +415,7 @@ function PolicyToggle({ client }: { client: ApiClient }) {
             setConfirming(false);
           }}
           onConfirm={() => {
-            save.mutate(!allowed);
+            doSave(!allowed);
             setConfirming(false);
           }}
         />
@@ -460,7 +426,6 @@ function PolicyToggle({ client }: { client: ApiClient }) {
 
 function ApprovalsSection({ client }: { client: ApiClient }) {
   const { t } = useTranslation();
-  const queryClient = useQueryClient();
   const me = useMe(client);
   const isAdmin = me.data?.roles.includes("admin") === true;
   const [tab, setTab] = useState<ApprovalStatus>("pending");
@@ -476,50 +441,29 @@ function ApprovalsSection({ client }: { client: ApiClient }) {
     };
   }, []);
 
-  const list = useQuery({
-    queryKey: ["tasks-approvals", PROJECT_ID, tab],
-    queryFn: async () => {
-      const { data, error, response } = await client.GET(
-        "/api/v1/projects/{project_id}/approvals",
-        { params: { path: { project_id: PROJECT_ID }, query: { status: tab } } },
-      );
-      if (error || !data) throw failure(error, response.status);
-      return data;
-    },
-    // Background tabs are not polled (refetchIntervalInBackground defaults to false).
-    refetchInterval: tab === "pending" ? 5000 : false,
-  });
-
-  const decide = useMutation({
-    mutationFn: async (v: { id: string; decision: "approve" | "reject"; sha: string }) => {
-      const { data, error, response } = await client.POST(
-        "/api/v1/projects/{project_id}/approvals/{approval_id}/decision",
-        {
-          params: { path: { project_id: PROJECT_ID, approval_id: v.id } },
-          body: { decision: v.decision, args_sha256: v.sha },
+  const list = useApprovals(client, tab);
+  const decideMutation = useDecideApproval(client);
+  const decide = {
+    isPending: decideMutation.isPending,
+    mutate: (v: { id: string; decision: "approve" | "reject"; sha: string }) => {
+      decideMutation.mutate(v, {
+        onSuccess: () => {
+          setMessage(null);
         },
-      );
-      if (error || !data) throw failure(error, response.status);
-      return data;
+        onError: (err) => {
+          const code = err instanceof ApiFailure ? err.code : "";
+          if (code === "approval_args_changed") {
+            setChangedIds((prev) => new Set(prev).add(v.id));
+          }
+          setMessage(
+            KNOWN_DECISION_ERRORS.has(code)
+              ? t(`tasks.approvals.error.${code}`)
+              : t("tasks.approvals.error.generic"),
+          );
+        },
+      });
     },
-    onSuccess: () => {
-      setMessage(null);
-    },
-    onError: (err, vars) => {
-      const code = err instanceof ApiFailure ? err.code : "";
-      if (code === "approval_args_changed") {
-        setChangedIds((prev) => new Set(prev).add(vars.id));
-      }
-      setMessage(
-        KNOWN_DECISION_ERRORS.has(code)
-          ? t(`tasks.approvals.error.${code}`)
-          : t("tasks.approvals.error.generic"),
-      );
-    },
-    onSettled: () => {
-      void queryClient.invalidateQueries({ queryKey: ["tasks-approvals", PROJECT_ID] });
-    },
-  });
+  };
 
   const items = list.data ?? [];
   return (

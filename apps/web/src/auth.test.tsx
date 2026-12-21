@@ -68,7 +68,7 @@ function me(mode: "dev" | "token", roles: string[], projects: string[] = [PROJEC
 
 const refreshBody = (tag: string) => json({ access_token: jwt(tag), expires_in: 900 });
 
-function setup(handler: Handler, path = "/inbox") {
+function setup(handler: Handler, path = "/tasks-legacy") {
   const calls: Call[] = [];
   const stub: typeof globalThis.fetch = (input, init) => {
     const req = input instanceof Request ? input : new Request(input, init);
@@ -139,7 +139,7 @@ test("no token and a failed refresh: a 401 ends on /login with the path as redir
   await loginHeading();
   expect(calls.history.location.pathname).toBe("/login");
   const params = new URLSearchParams(calls.history.location.search);
-  expect(params.get("redirect")).toBe("/inbox");
+  expect(params.get("redirect")).toBe("/tasks-legacy");
   expect(params.get("reason")).toBeNull();
   expect(calls.history.location.href).not.toContain("http");
   expect(calls.queryClient.getQueryCache().getAll()).toHaveLength(0);
@@ -151,7 +151,7 @@ test("a session that cannot refresh ends on /login with reason expired", async (
   await loginHeading();
   const params = new URLSearchParams(calls.history.location.search);
   expect(params.get("reason")).toBe("expired");
-  expect(params.get("redirect")).toBe("/inbox");
+  expect(params.get("redirect")).toBe("/tasks-legacy");
   expect(await screen.findByText(en["login.expired"])).toBeInTheDocument();
 });
 
@@ -169,7 +169,7 @@ test("a session token with a 401 auth_invalid refreshes once and refetches", asy
     expect(calls.some((c) => c.path === ME && c.auth === `Bearer ${fresh}`)).toBe(true);
   });
   expect(calls.filter((c) => c.path === REFRESH)).toHaveLength(1);
-  expect(calls.history.location.pathname).toBe("/inbox");
+  expect(calls.history.location.pathname).toBe("/tasks-legacy");
   expect(getToken()).toBe(fresh);
   expect(document.body.textContent).not.toContain(fresh);
 });
@@ -193,7 +193,7 @@ test("three parallel 401s cause one refresh", async () => {
   });
   await new Promise((r) => setTimeout(r, 50));
   expect(calls.filter((c) => c.path === REFRESH)).toHaveLength(1);
-  expect(calls.history.location.pathname).toBe("/inbox");
+  expect(calls.history.location.pathname).toBe("/tasks-legacy");
 });
 
 test("a rejected API token goes to /login with the token message and is dropped", async () => {
@@ -225,7 +225,7 @@ test("startup refresh with a stored cookie makes /me carry the new bearer", asyn
   await waitFor(() => {
     expect(calls.some((c) => c.path === ME && c.auth === `Bearer ${fresh}`)).toBe(true);
   });
-  expect(calls.history.location.pathname).toBe("/inbox");
+  expect(calls.history.location.pathname).toBe("/tasks-legacy");
   expect(calls.filter((c) => c.path === REFRESH && c.method === "POST")).toHaveLength(1);
   expect(visited).not.toContain("/login");
 });
@@ -234,7 +234,7 @@ test("a failed startup refresh changes nothing (dev mode keeps working)", async 
   const calls = setup((_req, call) => (call.path === ME ? me("dev", ["admin"]) : undefined));
   await screen.findByText(en["auth.dev_banner"]);
   expect(calls.some((c) => c.path === REFRESH)).toBe(true);
-  expect(calls.history.location.pathname).toBe("/inbox");
+  expect(calls.history.location.pathname).toBe("/tasks-legacy");
 });
 
 test("sign out posts logout with the CSRF header and lands on /login", async () => {

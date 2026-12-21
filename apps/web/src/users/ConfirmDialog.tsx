@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import {
@@ -20,6 +21,8 @@ export interface ConfirmDialogProps {
   onConfirm?: () => void;
   onClose: () => void;
   onCloseAutoFocus: (event: Event) => void;
+  /** Extra content shown under the body (for example preformatted text). */
+  children?: ReactNode;
 }
 
 export default function ConfirmDialog({
@@ -32,6 +35,7 @@ export default function ConfirmDialog({
   onConfirm,
   onClose,
   onCloseAutoFocus,
+  children,
 }: ConfirmDialogProps) {
   const { t } = useTranslation();
   return (
@@ -46,6 +50,7 @@ export default function ConfirmDialog({
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>{body}</DialogDescription>
         </div>
+        {children}
         {problem !== null && (
           <p role="alert" className="m-0 text-sm text-destructive">
             {problem}

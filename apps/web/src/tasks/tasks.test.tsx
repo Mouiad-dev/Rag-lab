@@ -90,7 +90,7 @@ function setup(handler: Handler) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={queryClient}>
-      <App client={client} history={createMemoryHistory({ initialEntries: ["/inbox"] })} />
+      <App client={client} history={createMemoryHistory({ initialEntries: ["/tasks-legacy"] })} />
     </QueryClientProvider>,
   );
   return calls;

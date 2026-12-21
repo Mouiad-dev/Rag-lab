@@ -267,7 +267,7 @@ function meBody(mode: string, mustChange: boolean) {
   };
 }
 
-function setup(handler: Handler, path = "/inbox") {
+function setup(handler: Handler, path = "/tasks-legacy") {
   const calls: Call[] = [];
   const stub: typeof globalThis.fetch = async (input, init) => {
     const req = input instanceof Request ? input : new Request(input, init);

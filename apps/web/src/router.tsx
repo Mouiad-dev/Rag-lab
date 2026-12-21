@@ -36,6 +36,7 @@ import VersionPage from "./documents/VersionPage.tsx";
 import PipelinesPage from "./pipelines/PipelinesPage.tsx";
 import RetrievalPage from "./retrieval/RetrievalPage.tsx";
 import SettingsPage from "./settings/SettingsPage.tsx";
+import InboxPage from "./inbox/InboxPage.tsx";
 import TasksPage from "./tasks/TasksPage.tsx";
 import UsersPage from "./users/UsersPage.tsx";
 
@@ -193,6 +194,12 @@ export function createAppRouter({
   const inboxRoute = createRoute({
     getParentRoute: () => appRoute,
     path: "/inbox",
+    component: () => <InboxPage client={client} />,
+  });
+  // Hidden until P11.7-13b moves the Tasks tab into /inbox.
+  const tasksLegacyRoute = createRoute({
+    getParentRoute: () => appRoute,
+    path: "/tasks-legacy",
     component: () => <TasksPage client={client} />,
   });
   const costRoute = createRoute({
@@ -462,6 +469,7 @@ export function createAppRouter({
       accuracyRoute,
       controlsRoute,
       inboxRoute,
+      tasksLegacyRoute,
       usersRoute,
       devRoute.addChildren([
         devIndexRoute,
