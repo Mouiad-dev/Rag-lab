@@ -24,9 +24,8 @@ from rag_foundry_domain.documents import new_id
 from rag_foundry_domain.secrets import SecretCipher
 from rag_foundry_domain.uow import UnitOfWorkFactory
 from rag_foundry_domain.users import User, normalize_username
-from rag_foundry_storage.secret_cipher import AesGcmSecretCipher
 
-from rag_foundry_api.container import open_uow_factory
+from rag_foundry_api.container import build_secret_cipher, open_uow_factory
 from rag_foundry_api.passwords import PasswordPolicyError, PasswordService
 from rag_foundry_api.tokens import DEFAULT_DAYS, MAX_DAYS, new_token
 
@@ -410,7 +409,7 @@ def main(
     active_cipher = cipher
     if args.command == "rotate-credentials":
         try:
-            active_cipher = cipher or AesGcmSecretCipher.from_settings(load_settings())
+            active_cipher = cipher or build_secret_cipher(load_settings())
         except (ValueError, ValidationError):
             print("key store config invalid", file=sys.stderr)
             return 2

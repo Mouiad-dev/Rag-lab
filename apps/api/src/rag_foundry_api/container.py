@@ -226,8 +226,6 @@ async def open_container(
             base=base,
             file_keys=file_keys,
             cap_source=cap_source,
-            secret_cipher=secret_cipher,
-            credentials=credentials,
         )
         scout = SqlScoutStore(database)
         model_factory = ollama_model_factory(settings.ollama_base_url)
@@ -265,10 +263,17 @@ async def open_container(
             run_settings=run_settings,
             page_sets=PageSetService(store, factory),
             cap_source=cap_source,
+            secret_cipher=secret_cipher,
+            credentials=credentials,
             run_hub=RunHub(factory, runs),  # one hub per app; single process only (ADR-0029 D1)
         )
     finally:
         await database.dispose()
+
+
+def build_secret_cipher(settings: Settings) -> SecretCipher | None:
+    """Key-store cipher from settings, or None when the store is off (keeps storage imports in this module)."""
+    return AesGcmSecretCipher.from_settings(settings)
 
 
 @asynccontextmanager
