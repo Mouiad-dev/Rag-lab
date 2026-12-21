@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory } from "@tanstack/react-router";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import App from "./App.tsx";
 import { createApiClient } from "./api/client.ts";
@@ -68,7 +68,7 @@ function me(mode: "dev" | "token", roles: string[], projects: string[] = [PROJEC
 
 const refreshBody = (tag: string) => json({ access_token: jwt(tag), expires_in: 900 });
 
-function setup(handler: Handler, path = "/tasks-legacy") {
+function setup(handler: Handler, path = "/inbox") {
   const calls: Call[] = [];
   const stub: typeof globalThis.fetch = (input, init) => {
     const req = input instanceof Request ? input : new Request(input, init);
@@ -123,6 +123,7 @@ const pendingApproval = (extra: Record<string, unknown> = {}) => ({
   expires_at: "2099-01-01T00:00:00Z",
   args_sha256: "a".repeat(64),
   args_json: "{}",
+  call_actor: "alice",
   requested_at: "2026-01-01T00:00:00Z",
   decided_at: null,
   decided_by: null,
@@ -139,7 +140,7 @@ test("no token and a failed refresh: a 401 ends on /login with the path as redir
   await loginHeading();
   expect(calls.history.location.pathname).toBe("/login");
   const params = new URLSearchParams(calls.history.location.search);
-  expect(params.get("redirect")).toBe("/tasks-legacy");
+  expect(params.get("redirect")).toBe("/inbox");
   expect(params.get("reason")).toBeNull();
   expect(calls.history.location.href).not.toContain("http");
   expect(calls.queryClient.getQueryCache().getAll()).toHaveLength(0);
@@ -151,7 +152,7 @@ test("a session that cannot refresh ends on /login with reason expired", async (
   await loginHeading();
   const params = new URLSearchParams(calls.history.location.search);
   expect(params.get("reason")).toBe("expired");
-  expect(params.get("redirect")).toBe("/tasks-legacy");
+  expect(params.get("redirect")).toBe("/inbox");
   expect(await screen.findByText(en["login.expired"])).toBeInTheDocument();
 });
 
@@ -169,7 +170,7 @@ test("a session token with a 401 auth_invalid refreshes once and refetches", asy
     expect(calls.some((c) => c.path === ME && c.auth === `Bearer ${fresh}`)).toBe(true);
   });
   expect(calls.filter((c) => c.path === REFRESH)).toHaveLength(1);
-  expect(calls.history.location.pathname).toBe("/tasks-legacy");
+  expect(calls.history.location.pathname).toBe("/inbox");
   expect(getToken()).toBe(fresh);
   expect(document.body.textContent).not.toContain(fresh);
 });
@@ -182,7 +183,7 @@ test("three parallel 401s cause one refresh", async () => {
     if (call.path === ME) return me("token", ["member"]);
     return undefined;
   });
-  await screen.findByRole("heading", { name: en["tasks.title"] });
+  await screen.findByRole("heading", { name: en["inbox.title"] });
   act(() => {
     for (let i = 0; i < 3; i++) {
       emitAuthEvent({ type: "auth-required", invalid: true, sentToken: stale });
@@ -193,7 +194,7 @@ test("three parallel 401s cause one refresh", async () => {
   });
   await new Promise((r) => setTimeout(r, 50));
   expect(calls.filter((c) => c.path === REFRESH)).toHaveLength(1);
-  expect(calls.history.location.pathname).toBe("/tasks-legacy");
+  expect(calls.history.location.pathname).toBe("/inbox");
 });
 
 test("a rejected API token goes to /login with the token message and is dropped", async () => {
@@ -221,11 +222,11 @@ test("startup refresh with a stored cookie makes /me carry the new bearer", asyn
     return undefined;
   });
   calls.history.subscribe(({ location }) => visited.push(location.pathname));
-  await screen.findByRole("heading", { name: en["tasks.title"] });
+  await screen.findByRole("heading", { name: en["inbox.title"] });
   await waitFor(() => {
     expect(calls.some((c) => c.path === ME && c.auth === `Bearer ${fresh}`)).toBe(true);
   });
-  expect(calls.history.location.pathname).toBe("/tasks-legacy");
+  expect(calls.history.location.pathname).toBe("/inbox");
   expect(calls.filter((c) => c.path === REFRESH && c.method === "POST")).toHaveLength(1);
   expect(visited).not.toContain("/login");
 });
@@ -234,13 +235,13 @@ test("a failed startup refresh changes nothing (dev mode keeps working)", async 
   const calls = setup((_req, call) => (call.path === ME ? me("dev", ["admin"]) : undefined));
   await screen.findByText(en["auth.dev_banner"]);
   expect(calls.some((c) => c.path === REFRESH)).toBe(true);
-  expect(calls.history.location.pathname).toBe("/tasks-legacy");
+  expect(calls.history.location.pathname).toBe("/inbox");
 });
 
 test("sign out posts logout with the CSRF header and lands on /login", async () => {
   setToken(fakeToken());
   const calls = setup((_req, call) => (call.path === ME ? me("token", ["member"]) : undefined));
-  await screen.findByRole("heading", { name: en["tasks.title"] });
+  await screen.findByRole("heading", { name: en["inbox.title"] });
   fireEvent.click(await openSignOut());
   await loginHeading();
   const logout = calls.filter((c) => c.path === LOGOUT);
@@ -259,7 +260,7 @@ test("sign out is not ignored while a 401 is being handled", async () => {
     release = r;
   });
   const calls = setup((_req, call) => (call.path === ME ? me("token", ["member"]) : undefined));
-  await screen.findByRole("heading", { name: en["tasks.title"] });
+  await screen.findByRole("heading", { name: en["inbox.title"] });
   const signOut = await openSignOut();
   act(() => {
     emitAuthEvent({ type: "auth-required", invalid: true, sentToken: stale });
@@ -275,7 +276,7 @@ test("sign out is not ignored while a 401 is being handled", async () => {
 test("a signed-out event from another tab lands on /login", async () => {
   setSessionToken(jwt("old"), 900);
   setup((_req, call) => (call.path === ME ? me("token", ["member"]) : undefined));
-  await screen.findByRole("heading", { name: en["tasks.title"] });
+  await screen.findByRole("heading", { name: en["inbox.title"] });
   act(() => {
     clearToken();
     emitAuthEvent({ type: "signed-out" });
@@ -303,7 +304,7 @@ test("the API token never appears in rendered text", async () => {
   const token = fakeToken();
   setToken(token);
   const calls = setup((_req, call) => (call.path === ME ? me("token", ["member"]) : undefined));
-  await screen.findByRole("heading", { name: en["tasks.title"] });
+  await screen.findByRole("heading", { name: en["inbox.title"] });
   expect(calls.some((c) => c.auth === `Bearer ${token}`)).toBe(true);
   expect(document.body.textContent).not.toContain(token);
   expect(await openSignOut()).toBeInTheDocument();
@@ -314,7 +315,7 @@ test("a token for another project shows the error and keeps the pages away", asy
     call.path === ME ? me("token", ["admin"], ["00000000-0000-4000-8000-000000000000"]) : undefined,
   );
   expect(await screen.findByText(en["auth.project_mismatch"])).toBeInTheDocument();
-  expect(screen.queryByRole("heading", { name: en["tasks.title"] })).toBeNull();
+  expect(screen.queryByRole("heading", { name: en["inbox.title"] })).toBeNull();
   await new Promise((r) => setTimeout(r, 100));
   expect(calls.filter((c) => c.path === POLICY)).toHaveLength(0);
 });
@@ -327,26 +328,23 @@ test("the dev banner shows in dev mode as a status", async () => {
 
 test("no dev banner in token mode", async () => {
   setup((_req, call) => (call.path === ME ? me("token", ["member"]) : undefined));
-  await screen.findByRole("heading", { name: en["tasks.title"] });
+  await screen.findByRole("heading", { name: en["inbox.title"] });
   expect(screen.queryByText(en["auth.dev_banner"])).toBeNull();
 });
 
-test("self-decided badge and the self-decision 409 message", async () => {
+test("the self-decision 409 message shows after confirming", async () => {
   setup((req, call) => {
     if (call.path === ME) return me("token", ["member"]);
     if (call.path === APPROVALS && req.method === "GET") {
-      return json([pendingApproval({ id: "ap2", self_decided: true }), pendingApproval()]);
+      return json([pendingApproval({ call_actor: "someone" })]);
     }
     if (req.method === "POST") return err("approval_self_decision", 409);
     return undefined;
   });
-  expect(await screen.findByText(`[${en["tasks.approvals.self_decided"]}]`)).toBeInTheDocument();
-  const buttons = await screen.findAllByRole("button", { name: en["tasks.approvals.approve"] });
-  fireEvent.click(buttons[0] as HTMLElement);
-  expect(await screen.findByText(en["tasks.approvals.error.approval_self_decision"])).toBeVisible();
-  expect(en["tasks.approvals.error.approval_self_decision"]).toContain(
-    "You requested this action; another person must decide it, or a project admin can allow self-approval",
-  );
+  fireEvent.click(await screen.findByRole("button", { name: en["inbox.approve"] }));
+  const dialog = await screen.findByRole("dialog");
+  fireEvent.click(within(dialog).getByRole("button", { name: en["inbox.approve"] }));
+  expect(await screen.findByText(en["inbox.error.approval_self_decision"])).toBeVisible();
 });
 
 test("the policy toggle is shown to admins and asks for confirmation", async () => {
@@ -373,15 +371,19 @@ test("the policy toggle is shown to admins and asks for confirmation", async () 
   expect(await screen.findByText(en["tasks.policy.allowed"])).toBeInTheDocument();
 });
 
-test("members never see the policy toggle or fetch the policy", async () => {
+test("members never see the policy toggle", async () => {
   const calls = setup((_req, call) => {
     if (call.path === ME) return me("token", ["member"]);
     if (call.path === APPROVALS) return json([]);
     return undefined;
   });
-  await screen.findByText(en["tasks.approvals.empty"]);
+  await screen.findByText(en["inbox.empty"]);
   expect(screen.queryByRole("group", { name: en["tasks.policy.title"] })).toBeNull();
-  expect(calls.filter((c) => c.path === POLICY)).toHaveLength(0);
+  const policyCalls = calls.filter((c) => c.path === POLICY);
+  expect(policyCalls.length).toBeGreaterThan(0);
+  expect(policyCalls.every((c) => c.method === "GET")).toBe(true);
+  const firstMe = calls.findIndex((c) => c.path === ME);
+  expect(calls.findIndex((c) => c.path === POLICY)).toBeGreaterThan(firstMe);
 });
 
 test("the Arabic login page after a redirect renders real Arabic in RTL", async () => {
@@ -405,17 +407,17 @@ test("signing out removes the cached data of the old token", async () => {
     }
     return undefined;
   });
-  expect(await screen.findByText("web.fetch")).toBeInTheDocument();
+  expect(await screen.findByText("Use web.fetch")).toBeInTheDocument();
   fireEvent.click(await openSignOut());
   await loginHeading();
-  expect(screen.queryByText("web.fetch")).toBeNull();
+  expect(screen.queryByText("Use web.fetch")).toBeNull();
 });
 
 test("a late 401 for an older token does not wipe a newer token", async () => {
   const token = fakeToken();
   setToken(token);
   setup((_req, call) => (call.path === ME ? me("token", ["member"]) : undefined));
-  await screen.findByRole("heading", { name: en["tasks.title"] });
+  await screen.findByRole("heading", { name: en["inbox.title"] });
   act(() => {
     emitAuthEvent({ type: "auth-required", invalid: true, sentToken: null });
     emitAuthEvent({ type: "auth-required", invalid: true, sentToken: "ragf_old" });

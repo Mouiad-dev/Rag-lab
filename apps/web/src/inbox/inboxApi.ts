@@ -1,4 +1,10 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  useInfiniteQuery,
+  useMutation,
+  useQuery,
+  useQueryClient,
+  type InfiniteData,
+} from "@tanstack/react-query";
 import type { ApiClient } from "../api/client.ts";
 import type { components } from "../api/schema";
 import { PROJECT_ID } from "../config.ts";
@@ -104,6 +110,75 @@ export function useSetApprovalPolicy(client: ApiClient) {
     },
     onSettled: () => {
       void queryClient.invalidateQueries({ queryKey: [POLICY_KEY, PROJECT_ID] });
+    },
+  });
+}
+
+export type Job = components["schemas"]["JobListView"];
+
+export const JOBS_KEY = "tasks-jobs";
+export const JOBS_PAGE_SIZE = 50;
+export const ACTIVE_JOB_STATUSES: ReadonlySet<string> = new Set([
+  "queued",
+  "running",
+  "retry_wait",
+]);
+
+export interface JobCursor {
+  before: string;
+  beforeId: string;
+}
+
+export function useJobs(client: ApiClient) {
+  return useInfiniteQuery<
+    Job[],
+    Error,
+    InfiniteData<Job[], JobCursor | null>,
+    string[],
+    JobCursor | null
+  >({
+    queryKey: [JOBS_KEY, PROJECT_ID],
+    initialPageParam: null,
+    queryFn: async ({ pageParam }) => {
+      const query: { limit: number; before?: string; before_id?: string } = {
+        limit: JOBS_PAGE_SIZE,
+      };
+      if (pageParam) {
+        query.before = pageParam.before;
+        query.before_id = pageParam.beforeId;
+      }
+      const { data, error, response } = await client.GET("/api/v1/projects/{project_id}/jobs", {
+        params: { path: { project_id: PROJECT_ID }, query },
+      });
+      if (error || !data) throw failure(error, response.status);
+      return data;
+    },
+    getNextPageParam: (last) => {
+      const tail = last[last.length - 1];
+      return last.length < JOBS_PAGE_SIZE || !tail
+        ? undefined
+        : { before: tail.created_at, beforeId: tail.job_id };
+    },
+    refetchInterval: (query) => {
+      const pages = query.state.data?.pages ?? [];
+      return pages.some((p) => p.some((j) => ACTIVE_JOB_STATUSES.has(j.status))) ? 2000 : false;
+    },
+  });
+}
+
+export function useCancelJob(client: ApiClient) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (jobId: string) => {
+      const { data, error, response } = await client.POST(
+        "/api/v1/projects/{project_id}/jobs/{job_id}/cancel",
+        { params: { path: { project_id: PROJECT_ID, job_id: jobId } } },
+      );
+      if (error || !data) throw failure(error, response.status);
+      return data;
+    },
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: [JOBS_KEY, PROJECT_ID] });
     },
   });
 }

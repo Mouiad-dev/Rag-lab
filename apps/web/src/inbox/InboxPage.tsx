@@ -10,12 +10,15 @@ import { PageTitle } from "../components/PageHeadingLevel.tsx";
 import { useMe } from "../components/useMe.ts";
 import ConfirmDialog from "../users/ConfirmDialog.tsx";
 import {
+  ACTIVE_JOB_STATUSES,
   APPROVAL_STATUSES,
   ApiFailure,
   KNOWN_DECISION_ERRORS,
   useApprovalPolicy,
   useApprovals,
+  useCancelJob,
   useDecideApproval,
+  useJobs,
   useSetApprovalPolicy,
   type Approval,
   type ApprovalStatus,
@@ -24,6 +27,22 @@ import {
 const DOT = "\u00b7";
 
 type Section = "approvals" | "tasks";
+
+const JOB_TITLES: Record<string, string> = {
+  "extraction.run": "inbox.tasks.type.extraction",
+  "index.build": "inbox.tasks.type.index",
+  "experiment.run": "inbox.tasks.type.experiment",
+  "scout.run": "inbox.tasks.type.scout",
+};
+const KNOWN_JOB_STATUSES = new Set([
+  "queued",
+  "running",
+  "retry_wait",
+  "succeeded",
+  "failed",
+  "cancelled",
+]);
+const KNOWN_JOB_ERRORS = new Set(["unsupported_extractor"]);
 
 const PILL = "inline-block rounded-full px-2.5 py-0.5 text-xs font-bold whitespace-nowrap";
 const PILL_ON = "bg-primary text-primary-foreground";
@@ -114,7 +133,7 @@ function ApprovalsTab({ client }: { client: ApiClient }) {
   const [pending, setPending] = useState<Pending | null>(null);
   const opener = useRef<HTMLElement | null>(null);
   const list = useApprovals(client, status);
-  const policy = useApprovalPolicy(client);
+  const policy = useApprovalPolicy(client, me.isSuccess);
   const decide = useDecideApproval(client);
   const allowSelf = policy.data?.allow_self_approval === true;
   const actorId = me.data?.actor_id;
@@ -287,6 +306,163 @@ function ApprovalsTab({ client }: { client: ApiClient }) {
   );
 }
 
+function TasksTab({ client }: { client: ApiClient }) {
+  const { t, i18n } = useTranslation();
+  const jobs = useJobs(client);
+  const cancel = useCancelJob(client);
+  const [confirmId, setConfirmId] = useState<string | null>(null);
+  // Job id -> the status it had when cancel was asked; "Cancel asked" shows until that changes.
+  const [asked, setAsked] = useState<ReadonlyMap<string, string>>(new Map());
+  const [cancelError, setCancelError] = useState(false);
+  const opener = useRef<HTMLElement | null>(null);
+  const fmt = new Intl.DateTimeFormat(i18n.language, { dateStyle: "medium", timeStyle: "short" });
+  const when = (iso: string) => {
+    const d = new Date(iso);
+    return Number.isNaN(d.getTime()) ? iso : fmt.format(d);
+  };
+  const all = jobs.data?.pages.flat() ?? [];
+  const loadError =
+    jobs.error instanceof ApiFailure && jobs.error.code === "engine_unavailable"
+      ? t("inbox.tasks.engineUnavailable")
+      : t("error.load");
+
+  const confirm = () => {
+    if (confirmId === null) return;
+    const id = confirmId;
+    cancel.mutate(id, {
+      onSuccess: (job) => {
+        setCancelError(false);
+        if (ACTIVE_JOB_STATUSES.has(job.status)) {
+          setAsked((prev) => new Map(prev).set(job.job_id, job.status));
+        }
+      },
+      onError: () => {
+        setCancelError(true);
+      },
+    });
+    setConfirmId(null);
+  };
+
+  return (
+    <div className="flex flex-col gap-3.5">
+      <p className="m-0 text-sm text-muted-foreground">{t("inbox.tasks.note")}</p>
+      {cancelError && (
+        <Alert variant="destructive">
+          <AlertCircleIcon aria-hidden="true" />
+          <AlertTitle>{t("inbox.tasks.cancelFailed")}</AlertTitle>
+        </Alert>
+      )}
+      {jobs.isPending && <LoadingState />}
+      {jobs.isError && (
+        <Alert variant="destructive">
+          <AlertCircleIcon aria-hidden="true" />
+          <AlertTitle>{loadError}</AlertTitle>
+          <div className="col-start-2 pt-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                void jobs.refetch();
+              }}
+            >
+              {t("inbox.retry")}
+            </Button>
+          </div>
+        </Alert>
+      )}
+      {jobs.isSuccess && all.length === 0 && <EmptyState title={t("inbox.tasks.empty")} />}
+      {all.length > 0 && (
+        <ul aria-label={t("inbox.tab.tasks")} className="m-0 flex list-none flex-col gap-3 p-0">
+          {all.map((j) => {
+            const titleKey = JOB_TITLES[j.job_type];
+            const isAsked = asked.get(j.job_id) === j.status;
+            const failedPill = j.status === "failed";
+            return (
+              <li key={j.job_id}>
+                <Card className="gap-2 px-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p dir="auto" className="m-0 font-bold">
+                      {titleKey === undefined ? j.job_type : t(titleKey)}
+                    </p>
+                    <span
+                      className={`${PILL} ${failedPill ? "bg-danger text-danger-foreground" : "bg-muted text-foreground"}`}
+                    >
+                      {KNOWN_JOB_STATUSES.has(j.status)
+                        ? t(`inbox.tasks.status.${j.status}`)
+                        : j.status}
+                    </span>
+                  </div>
+                  <p className="m-0 text-sm text-muted-foreground">{t("inbox.tasks.startedBy")}</p>
+                  <p className="m-0 text-sm text-muted-foreground">
+                    {when(j.created_at)}
+                    {j.attempt > 1 && ` ${DOT} ${t("inbox.tasks.attempt", { n: j.attempt })}`}
+                  </p>
+                  {j.error_code !== null && (
+                    <p dir="auto" className="m-0 text-sm text-muted-foreground">
+                      {KNOWN_JOB_ERRORS.has(j.error_code)
+                        ? t(`inbox.tasks.error.${j.error_code}`)
+                        : j.error_code}
+                    </p>
+                  )}
+                  {ACTIVE_JOB_STATUSES.has(j.status) && (
+                    <div className="flex flex-wrap items-center gap-2">
+                      {isAsked ? (
+                        <span className="text-sm text-muted-foreground">
+                          {t("inbox.tasks.cancelAsked")}
+                        </span>
+                      ) : (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          onClick={(e) => {
+                            opener.current = e.currentTarget;
+                            setConfirmId(j.job_id);
+                          }}
+                        >
+                          {t("inbox.tasks.cancel")}
+                        </Button>
+                      )}
+                    </div>
+                  )}
+                </Card>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {jobs.hasNextPage && (
+        <div>
+          <Button
+            type="button"
+            variant="outline"
+            disabled={jobs.isFetchingNextPage}
+            onClick={() => void jobs.fetchNextPage()}
+          >
+            {t("inbox.tasks.more")}
+          </Button>
+        </div>
+      )}
+      {confirmId !== null && (
+        <ConfirmDialog
+          title={t("inbox.tasks.confirmTitle")}
+          body={t("inbox.tasks.confirmBody")}
+          confirmLabel={t("inbox.tasks.confirmYes")}
+          danger
+          onConfirm={confirm}
+          onClose={() => {
+            setConfirmId(null);
+          }}
+          onCloseAutoFocus={(e) => {
+            e.preventDefault();
+            opener.current?.focus();
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
 export default function InboxPage({ client }: { client: ApiClient }) {
   const { t } = useTranslation();
   const [section, setSection] = useState<Section>("approvals");
@@ -313,13 +489,7 @@ export default function InboxPage({ client }: { client: ApiClient }) {
           </button>
         ))}
       </div>
-      {section === "approvals" ? (
-        <ApprovalsTab client={client} />
-      ) : (
-        <Card className="gap-2 px-4">
-          <p>{t("inbox.tasksSoon")}</p>
-        </Card>
-      )}
+      {section === "approvals" ? <ApprovalsTab client={client} /> : <TasksTab client={client} />}
     </section>
   );
 }

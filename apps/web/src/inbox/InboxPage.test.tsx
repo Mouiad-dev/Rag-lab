@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { beforeEach, expect, test } from "vitest";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { createApiClient } from "../api/client.ts";
 import i18n from "../i18n/index.ts";
 import ar from "../i18n/locales/ar.json";
@@ -11,6 +11,7 @@ const PID = "2d9e8f7a-6b5c-4a3d-8e2f-0c1b2a3d4e5f";
 const BASE = `/api/v1/projects/${PID}`;
 const APPROVALS = `${BASE}/approvals`;
 const POLICY = `${BASE}/approval-policy`;
+const JOBS = `${BASE}/jobs`;
 const ME = "/api/v1/auth/me";
 const SHA = "b".repeat(64);
 
@@ -18,6 +19,10 @@ beforeEach(async () => {
   window.localStorage.clear();
   await i18n.changeLanguage("en");
   window.localStorage.clear();
+});
+
+afterEach(() => {
+  vi.useRealTimers();
 });
 
 function json(body: unknown, status = 200) {
@@ -50,6 +55,19 @@ function approval(id: string, extra: Record<string, unknown> = {}) {
   };
 }
 
+function job(id: string, status: string, created: string, extra: Record<string, unknown> = {}) {
+  return {
+    job_id: id,
+    job_type: "extraction.run",
+    status,
+    attempt: 1,
+    error_code: null,
+    created_at: created,
+    updated_at: created,
+    ...extra,
+  };
+}
+
 function meBody(actor: string, roles: string[]) {
   return {
     actor_id: actor,
@@ -75,6 +93,8 @@ interface Opts {
   rows?: () => unknown[] | Response;
   allowSelf?: boolean;
   decision?: () => Response;
+  jobs?: (search: URLSearchParams) => unknown[] | Response;
+  cancel?: (jobId: string) => Response;
 }
 
 function setup(opts: Opts = {}) {
@@ -97,6 +117,14 @@ function setup(opts: Opts = {}) {
     if (call.path === APPROVALS) {
       const rows = opts.rows ? opts.rows() : [approval("ap1")];
       return rows instanceof Response ? rows : json(rows);
+    }
+    if (call.path === JOBS) {
+      const rows = opts.jobs ? opts.jobs(url.searchParams) : [];
+      return rows instanceof Response ? rows : json(rows);
+    }
+    if (call.path.startsWith(`${JOBS}/`) && call.path.endsWith("/cancel")) {
+      const id = call.path.slice(JOBS.length + 1, -"/cancel".length);
+      return opts.cancel ? opts.cancel(id) : json(job(id, "cancelled", "2026-02-01T00:00:00Z"));
     }
     if (call.path.endsWith("/decision")) {
       return opts.decision ? opts.decision() : json(approval("ap1", { status: "approved" }));
@@ -123,8 +151,6 @@ test("approvals render as cards with title, requester, time and status", async (
   expect(within(list).getByText(/ends /)).toBeInTheDocument();
   expect(within(list).getByText(en["inbox.status.pending"])).toBeInTheDocument();
   expect(screen.getByRole("button", { name: /Approvals \(1\)/ })).toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: en["inbox.tab.tasks"] }));
-  expect(screen.getByText(en["inbox.tasksSoon"])).toBeInTheDocument();
 });
 
 test("Approve needs confirm and sends the listed args hash", async () => {
@@ -176,7 +202,8 @@ test("a policy that allows self approval keeps the actions enabled", async () =>
 });
 
 test.each([
-  ["approval_self_decision", 403],
+  ["approval_self_decision", 409],
+  ["approval_not_pending", 409],
   ["approval_args_changed", 409],
   ["approval_expired", 409],
   ["something_else", 500],
@@ -280,4 +307,202 @@ test("Arabic render", async () => {
   setup();
   expect(await screen.findByRole("heading", { name: ar["inbox.title"] })).toBeInTheDocument();
   expect(await screen.findByRole("button", { name: ar["inbox.approve"] })).toBeInTheDocument();
+});
+
+function openTasks() {
+  fireEvent.click(screen.getByRole("button", { name: en["inbox.tab.tasks"] }));
+}
+
+test("tasks render as cards with plain titles, a requester note, time and status", async () => {
+  setup({
+    jobs: () => [
+      job("j1", "running", "2026-02-02T00:00:00Z"),
+      job("j2", "succeeded", "2026-02-01T00:00:00Z", { job_type: "index.build" }),
+      job("j3", "failed", "2026-01-31T00:00:00Z", {
+        job_type: "experiment.run",
+        error_code: "weird",
+      }),
+      job("j4", "succeeded", "2026-01-30T00:00:00Z", { job_type: "scout.run" }),
+      job("j5", "succeeded", "2026-01-29T00:00:00Z", { job_type: "pdf_pages.build" }),
+    ],
+  });
+  openTasks();
+  const list = await screen.findByRole("list", { name: en["inbox.tab.tasks"] });
+  expect(within(list).getAllByRole("listitem")).toHaveLength(5);
+  expect(within(list).getByText("Read a file")).toBeInTheDocument();
+  expect(within(list).getByText("Prepare search")).toBeInTheDocument();
+  expect(within(list).getByText("Run a test")).toBeInTheDocument();
+  expect(within(list).getByText("Look for new techniques")).toBeInTheDocument();
+  expect(within(list).getByText("pdf_pages.build")).toBeInTheDocument();
+  expect(within(list).getAllByText("Started by: not recorded")).toHaveLength(5);
+  expect(within(list).getByText(en["inbox.tasks.status.running"])).toBeInTheDocument();
+  expect(within(list).getByText(en["inbox.tasks.status.failed"])).toBeInTheDocument();
+  expect(within(list).getByText("weird")).toBeInTheDocument();
+  expect(screen.getByText(en["inbox.tasks.note"])).toBeInTheDocument();
+});
+
+test("Cancel on a task needs confirm and posts once", async () => {
+  let cancelled = false;
+  const calls = setup({
+    jobs: () => [job("j1", cancelled ? "cancelled" : "queued", "2026-02-01T00:00:00Z")],
+    cancel: () => {
+      cancelled = true;
+      return json(job("j1", "cancelled", "2026-02-01T00:00:00Z"));
+    },
+  });
+  openTasks();
+  fireEvent.click(await screen.findByRole("button", { name: en["inbox.tasks.cancel"] }));
+  expect(calls.filter((c) => c.method === "POST")).toHaveLength(0);
+  const dialog = await screen.findByRole("dialog");
+  fireEvent.click(within(dialog).getByRole("button", { name: en["inbox.tasks.confirmYes"] }));
+  await waitFor(() => {
+    expect(screen.getByText(en["inbox.tasks.status.cancelled"])).toBeInTheDocument();
+  });
+  expect(calls.filter((c) => c.method === "POST")).toHaveLength(1);
+  expect(calls.find((c) => c.method === "POST")?.path).toBe(`${JOBS}/j1/cancel`);
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(screen.queryByRole("button", { name: en["inbox.tasks.cancel"] })).toBeNull();
+});
+
+test("Escape on the cancel dialog posts nothing and returns focus to Cancel", async () => {
+  const calls = setup({ jobs: () => [job("j1", "queued", "2026-02-01T00:00:00Z")] });
+  openTasks();
+  const opener = await screen.findByRole("button", { name: en["inbox.tasks.cancel"] });
+  opener.focus();
+  fireEvent.click(opener);
+  fireEvent.keyDown(await screen.findByRole("dialog"), { key: "Escape" });
+  await waitFor(() => {
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+  await waitFor(() => {
+    expect(opener).toHaveFocus();
+  });
+  expect(calls.filter((c) => c.method === "POST")).toHaveLength(0);
+});
+
+test("Cancel asked stays until the status changes and polling stops after", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  let status = "running";
+  const calls = setup({
+    jobs: () => [job("j1", status, "2026-02-01T00:00:00Z")],
+    cancel: () => json(job("j1", "running", "2026-02-01T00:00:00Z")),
+  });
+  openTasks();
+  fireEvent.click(await screen.findByRole("button", { name: en["inbox.tasks.cancel"] }));
+  const dialog = await screen.findByRole("dialog");
+  fireEvent.click(within(dialog).getByRole("button", { name: en["inbox.tasks.confirmYes"] }));
+  expect(await screen.findByText(en["inbox.tasks.cancelAsked"])).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: en["inbox.tasks.cancel"] })).toBeNull();
+  await act(() => vi.advanceTimersByTimeAsync(2100));
+  expect(screen.getByText(en["inbox.tasks.cancelAsked"])).toBeInTheDocument();
+  status = "cancelled";
+  await act(() => vi.advanceTimersByTimeAsync(2100));
+  await waitFor(() => {
+    expect(screen.queryByText(en["inbox.tasks.cancelAsked"])).toBeNull();
+  });
+  expect(screen.getByText(en["inbox.tasks.status.cancelled"])).toBeInTheDocument();
+  const count = () => calls.filter((c) => c.path === JOBS).length;
+  const settled = count();
+  await act(() => vi.advanceTimersByTimeAsync(7000));
+  expect(count()).toBe(settled);
+});
+
+test("a failed cancel shows plain words", async () => {
+  setup({
+    jobs: () => [job("j1", "queued", "2026-02-01T00:00:00Z")],
+    cancel: () => errorBody("storage_unavailable", 500),
+  });
+  openTasks();
+  fireEvent.click(await screen.findByRole("button", { name: en["inbox.tasks.cancel"] }));
+  const dialog = await screen.findByRole("dialog");
+  fireEvent.click(within(dialog).getByRole("button", { name: en["inbox.tasks.confirmYes"] }));
+  expect(await screen.findByText(en["inbox.tasks.cancelFailed"])).toBeInTheDocument();
+});
+
+test("Load more asks for the next page with before and before_id", async () => {
+  const page = Array.from({ length: 50 }, (_, i) =>
+    job(
+      `id-${String(i)}`,
+      "succeeded",
+      `2026-03-01T00:00:${String(59 - (i % 60)).padStart(2, "0")}Z`,
+    ),
+  );
+  const calls = setup({
+    jobs: (search) => (search.has("before") ? [] : page),
+  });
+  openTasks();
+  fireEvent.click(await screen.findByRole("button", { name: en["inbox.tasks.more"] }));
+  await waitFor(() => {
+    expect(calls.some((c) => c.search.includes("before_id=id-49"))).toBe(true);
+  });
+  expect(calls.find((c) => c.search.includes("before_id="))?.search).toContain("before=2026-03-01");
+  expect(calls.find((c) => c.path === JOBS)?.search).toContain("limit=50");
+});
+
+test("tasks: empty state", async () => {
+  setup({ jobs: () => [] });
+  openTasks();
+  expect(await screen.findByText(en["inbox.tasks.empty"])).toBeInTheDocument();
+});
+
+test("tasks: loading state while the list is pending", async () => {
+  setup({ jobs: () => [] });
+  openTasks();
+  expect(screen.getByRole("status")).toBeInTheDocument();
+  await screen.findByText(en["inbox.tasks.empty"]);
+});
+
+test("tasks: error offers a retry", async () => {
+  let fail = true;
+  const calls = setup({ jobs: () => (fail ? errorBody("storage_unavailable", 500) : []) });
+  openTasks();
+  expect(await screen.findByText(en["error.load"])).toBeInTheDocument();
+  fail = false;
+  fireEvent.click(screen.getByRole("button", { name: en["inbox.retry"] }));
+  expect(await screen.findByText(en["inbox.tasks.empty"])).toBeInTheDocument();
+  expect(calls.filter((c) => c.path === JOBS).length).toBeGreaterThan(1);
+});
+
+test("tasks: 503 engine_unavailable says the task engine is unavailable", async () => {
+  setup({ jobs: () => errorBody("engine_unavailable", 503) });
+  openTasks();
+  expect(await screen.findByText(en["inbox.tasks.engineUnavailable"])).toBeInTheDocument();
+});
+
+test("tasks: Arabic render and the cancel dialog", async () => {
+  await i18n.changeLanguage("ar");
+  setup({ jobs: () => [job("j1", "queued", "2026-02-01T00:00:00Z")] });
+  fireEvent.click(await screen.findByRole("button", { name: ar["inbox.tab.tasks"] }));
+  expect(await screen.findByText(ar["inbox.tasks.type.extraction"])).toBeInTheDocument();
+  expect(screen.getByText(ar["inbox.tasks.startedBy"])).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: ar["inbox.tasks.cancel"] }));
+  const dialog = await screen.findByRole("dialog");
+  expect(
+    within(dialog).getByRole("button", { name: ar["inbox.tasks.confirmYes"] }),
+  ).toBeInTheDocument();
+  fireEvent.keyDown(dialog, { key: "Escape" });
+  await waitFor(() => {
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+});
+
+test("task polling continues after one failed refetch while tasks are active", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  let n = 0;
+  const calls = setup({
+    jobs: () => {
+      n += 1;
+      if (n === 2) return errorBody("storage_unavailable", 500);
+      return [job("j1", n === 1 ? "running" : "succeeded", "2026-02-01T00:00:00Z")];
+    },
+  });
+  openTasks();
+  await screen.findByText(en["inbox.tasks.status.running"]);
+  await act(() => vi.advanceTimersByTimeAsync(2100));
+  await waitFor(() => {
+    expect(n).toBeGreaterThanOrEqual(2);
+  });
+  await act(() => vi.advanceTimersByTimeAsync(2100));
+  expect(await screen.findByText(en["inbox.tasks.status.succeeded"])).toBeInTheDocument();
+  expect(calls.filter((c) => c.path === JOBS).length).toBeGreaterThanOrEqual(3);
 });

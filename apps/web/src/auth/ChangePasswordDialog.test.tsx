@@ -243,7 +243,7 @@ test("not forced: Esc closes", () => {
 const ME = "/api/v1/auth/me";
 const REFRESH = "/api/v1/auth/refresh";
 const PASSWORD = "/api/v1/auth/password";
-const JOBS = `/api/v1/projects/${PROJECT_ID}/jobs`;
+const APPROVALS = `/api/v1/projects/${PROJECT_ID}/approvals`;
 
 interface Call {
   method: string;
@@ -267,7 +267,7 @@ function meBody(mode: string, mustChange: boolean) {
   };
 }
 
-function setup(handler: Handler, path = "/tasks-legacy") {
+function setup(handler: Handler, path = "/inbox") {
   const calls: Call[] = [];
   const stub: typeof globalThis.fetch = async (input, init) => {
     const req = input instanceof Request ? input : new Request(input, init);
@@ -281,7 +281,7 @@ function setup(handler: Handler, path = "/tasks-legacy") {
       body: req.method === "POST" ? await req.text() : "",
     };
     calls.push(call);
-    return handler(call) ?? (call.path === JOBS ? json([]) : err("unhandled", 500));
+    return handler(call) ?? (call.path === APPROVALS ? json([]) : err("unhandled", 500));
   };
   const locks: SessionLocks = { request: (_n, _o, cb) => cb() };
   const client = createApiClient({ baseUrl: "http://localhost", fetch: stub });
@@ -350,7 +350,7 @@ test("a 403 password_change_required opens the forced dialog; a change refetches
   let changed = false;
   const calls = setup((call) => {
     if (call.path === ME) return json(meBody("session", false));
-    if (call.path === JOBS) return changed ? json([]) : err("password_change_required", 403);
+    if (call.path === APPROVALS) return changed ? json([]) : err("password_change_required", 403);
     if (call.path === PASSWORD) {
       changed = true;
       return new Response(null, { status: 204 });
@@ -361,13 +361,13 @@ test("a 403 password_change_required opens the forced dialog; a change refetches
     return undefined;
   });
   expect(await screen.findByRole("heading", { name: "Choose a new password" })).toBeInTheDocument();
-  const before = calls.filter((c) => c.path === JOBS).length;
+  const before = calls.filter((c) => c.path === APPROVALS).length;
   fillAll();
   fireEvent.click(submitButton());
   await waitFor(() => {
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
-  const after = calls.filter((c) => c.path === JOBS);
+  const after = calls.filter((c) => c.path === APPROVALS);
   expect(after.length).toBeGreaterThan(before);
   expect(after[after.length - 1]?.auth).toBe(`Bearer ${jwt("second")}`);
 });
