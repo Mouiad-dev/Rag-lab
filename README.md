@@ -4,7 +4,7 @@ A source-available, provider-agnostic lab for retrieval and knowledge techniques
 
 > **License: source-available under the PolyForm Strict License 1.0.0.** You may read the code. Any use requires the owner's written permission. Changes are accepted only as pull requests to this repository.
 
-> **Status: pre-release (0.1.0, unreleased).** 69 of 72 techniques are implemented, 2 are blocked and 1 is planned. None is validated or benchmarked. Phase and step status, with exact commands and results, is in [docs/PROGRESS.md](docs/PROGRESS.md).
+> **Status: pre-release (0.1.0, unreleased).** 69 of 72 techniques are implemented, 2 are blocked and 1 is planned. None is validated or benchmarked. Phase and step status, with exact commands and results, is in [docs/PROGRESS.md](docs/PROGRESS.md). Version 1.2.0 (sign-in, new web UI, cost and controls) is unreleased; see [CHANGELOG.md](CHANGELOG.md) for its limits and what was not run.
 
 ## Goals
 
@@ -14,6 +14,8 @@ A source-available, provider-agnostic lab for retrieval and knowledge techniques
 - **Evidence first.** Source anchors, per-case evaluation and honest status for every technique.
 
 ## Quickstart (for permitted users)
+
+The quickstart runs everything on your computer with local Ollama models. It needs no paid API keys.
 
 Use requires the owner's permission (see [License](#license)).
 
@@ -35,11 +37,14 @@ python scripts/quickstart.py --pull-models
 The script creates `.env` with a random database password (the password is not printed), starts the stack with Ollama, pulls the two local models, creates the first admin token, uploads a small sample document in each language, and asks a question with a cited answer.
 
 - The admin token is printed **once**, between the lines `Your admin token (shown once, save it now):`. Save it then. It is not written to disk or to the log.
-- Without `--pull-models`, the script does not download models. Pull them later with the manual steps below.
-- `--pull-models` downloads several GB and is opt-in. The script asks before it downloads unless you pass `--yes`.
+- `--pull-models` downloads several GB and is opt-in. Without it, the script starts the stack, then stops if a model is missing and tells you which one.
+- The script asks once before it starts the stack, unless you pass `--yes`. It does not ask again before it downloads models.
+- Each run of the script creates a new admin token. Older tokens keep working until they expire or an admin revokes them.
 - Other flags: `--compose-file FILE` (repeatable, passed as `-f`), `--yes`, and `--smoke` (CI mode: masks the token and fails without citations). Run `python scripts/quickstart.py --help` for the list.
 
 ### The manual steps behind the script
+
+Copy `.env.example` to `.env` and set your own `POSTGRES_PASSWORD` (letters, digits and `- _ . ~` only). Then run:
 
 ```bash
 docker compose --profile ollama up -d --build --wait
@@ -52,23 +57,66 @@ docker compose run --rm api rag-foundry-auth bootstrap
 
 The default models are `gemma4:e4b` (chat) and `bge-m3` (embeddings). Their licenses are listed in [docs/guide/PROVIDERS.md](docs/guide/PROVIDERS.md); check them before you redistribute anything.
 
-## Optional: web UI (development step)
+## Web UI and sign-in
 
-The web UI is a development step, not part of the compose stack. Run it against the local API as described in [apps/web/README.md](apps/web/README.md):
+The web UI is not part of the compose stack yet. You run it with Node.js 26, or Node.js 24.15 or later, against the API you started above.
+
+### 1. Turn on password sign-in (once)
+
+Password sign-in needs a signing secret. After `.env` exists, add a random secret to it. This command does not print the secret:
 
 ```bash
-uv run rag-foundry-api        # repo root; API on its configured port
-cd apps/web && npm ci && npm run dev
+python -c "import secrets; open('.env', 'a').write('\nRAG_FOUNDRY_JWT_SECRET=' + secrets.token_urlsafe(48) + '\n')"
 ```
 
-Requires Node.js 26, or Node.js 24.15 or later. Open the dev server, choose **Sign in**, and paste your admin token into the sign-in dialog. The token is kept in memory and `sessionStorage` for the browser session only.
+Restart the stack:
+
+```bash
+docker compose --profile ollama up -d --wait
+```
+
+### 2. Create the first admin user (once)
+
+```bash
+docker compose run --rm api rag-foundry-auth bootstrap --username <name>
+```
+
+- The command asks for the password twice and never prints it. Use 12 to 128 characters, and do not include the username.
+- The username has 3 to 64 characters: lowercase letters, digits, dot, dash or `_`. Do not use `admin` if you ran the quickstart, because its API token already uses that name.
+- The command works only while there are no users. Add more people on the **Users** page (account menu, admins only) or with `rag-foundry-auth create-user`.
+
+### 3. Start the web UI
+
+```bash
+cd apps/web
+npm ci
+npm run dev
+```
+
+Open the address that Vite prints (`http://localhost:5173` by default) and sign in with your username and password. An API token also works: choose **Use an API token instead**.
+
+If your API is not on port 8000, set `API_PROXY_TARGET` (for example `http://127.0.0.1:8001`) in the shell before `npm run dev`.
+
+### Browser tests
+
+Run these in `apps/web` after `npm ci`. They need no Docker, models or keys.
+
+```bash
+npm run e2e        # stubbed API: main pages and the axe accessibility scan
+npm run e2e:full   # sign in and ask, against a local in-memory API with fake models (needs uv)
+```
+
+On your computer, both use the Google Chrome you already have and download no browser. The `web-e2e` CI job installs Chromium instead. See [apps/web/README.md](apps/web/README.md) for details.
 
 ## Troubleshooting
 
-- **Port 8000 is busy.** Set `API_HOST_PORT` in `.env` to a free port, then restart the stack.
+- **Port 8000 is busy.** Set `API_HOST_PORT` in `.env` to a free port, then restart the stack. For the web UI, also set `API_PROXY_TARGET` (see step 3 above).
 - **A model is missing.** If a model was not pulled, pull it with `docker compose exec ollama ollama pull <model>` (`gemma4:e4b` or `bge-m3`), then retry.
-- **The admin token is lost.** Rerun `docker compose run --rm api rag-foundry-auth bootstrap`. It creates a new admin token only when no admin token exists; the CLI exits with code 2 otherwise. Restrict database access, because anyone who can run bootstrap against the database can create an admin token. See [ADR-0030](docs/decisions/ADR-0030-authentication-and-approver-separation.md).
-- **The web UI does not accept the token.** Paste the whole token, with its `ragf_` prefix, and check that the API is the one you started. Do not paste tokens into tickets, chats or screenshots.
+- **The admin token is lost.** Run `docker compose run --rm api rag-foundry-auth bootstrap` again. It creates another admin token and does not revoke the old one. Restrict database access, because anyone who can run bootstrap against the database can create an admin token. See [ADR-0030](docs/decisions/ADR-0030-authentication-and-approver-separation.md).
+- **"Password sign-in is not set up here."** The API has no `RAG_FOUNDRY_JWT_SECRET`. Do step 1 of [Web UI and sign-in](#web-ui-and-sign-in), then restart the stack.
+- **"name already used" when you create a user.** A user or an API token already has that name. Choose another username.
+- **You forgot your password.** Another admin can reset it on the Users page. If there is no other admin, run `docker compose run --rm api rag-foundry-auth reset-password --username <name>`. You must choose a new password at the next sign-in.
+- **The web UI does not accept an API token.** Paste the whole token, with its `ragf_` prefix, and check that the API is the one you started. Do not paste tokens or passwords into tickets, chats or screenshots.
 
 ## Repository checks
 

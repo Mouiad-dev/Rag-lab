@@ -1,6 +1,6 @@
 # apps/web
 
-React + TypeScript + Vite UI (Arabic RTL and English LTR), styled with Tailwind v4 and shadcn/ui ([ADR-0032](../../docs/decisions/ADR-0032-web-ui-design-system.md)). It has an app shell (top bar, sidebar grouped by pipeline step, language switch, API status, sign-in) and a pipeline flow page at `/flow` that shows the steps from upload to evaluate. Every step page has an inspector drawer that shows only what the API returned: techniques used, models, and usage or "not recorded". Beginner mode (default) adds short explanations; Expert mode shows schema names and raw data. Theme (light, dark, system) and mode are stored in the browser. Pages: documents, chunking, retrieval, pipelines, assistant, tasks, settings, experiments, catalogue and Scout. The UI is not served by Docker yet.
+React + TypeScript + Vite UI (Arabic RTL and English LTR), styled with Tailwind v4 and shadcn/ui ([ADR-0032](../../docs/decisions/ADR-0032-web-ui-design-system.md)). The top bar has the main pages: Ask, Files, Cost, History, Accuracy and Controls, plus For dev, the language and theme switches and the account menu (Users and Inbox for admins). `/flow` explains how an answer is made. The technical pages are under For dev (`/dev/*`); every step page there has an inspector drawer that shows only what the API returned: techniques used, models, and usage or "not recorded". Beginner mode (default) adds short explanations; Expert mode shows schema names and raw data. Theme (light, dark, system) and mode are stored in the browser. The UI is not served by Docker yet.
 
 ## Prerequisites
 
@@ -22,18 +22,15 @@ CI runs these in the `web` job of `.github/workflows/ci.yml`.
 
 ## Run against the local API
 
-```bash
-uv run rag-foundry-api   # repo root; API on its configured port
-cd apps/web && npm run dev
-```
+Start the API with Docker and create the first admin user as described in [Web UI and sign-in](../../README.md#web-ui-and-sign-in), then run `npm run dev` here. The dev server sends `/api` and `/health` to `http://127.0.0.1:8000`; set `API_PROXY_TARGET` for another address.
 
-The header shows "API ok vX" when `/health` answers. Set `VITE_API_BASE_URL` (non-secret) if the API is not on the same origin as the dev server.
+The For dev pages show "API ok vX" when `/health` answers. Set `VITE_API_BASE_URL` (non-secret) if the API is not on the same origin as the dev server.
 
-The API requires a token by default: paste an API token (created with the bootstrap CLI or the admin token API) into the sign-in dialog; it is kept in memory and `sessionStorage` only. Alternatively run the API in explicit dev mode on loopback (`RAG_FOUNDRY_AUTH_MODE=dev`); the UI then shows a dev banner.
+Sign in with a username and password, or choose **Use an API token instead** and paste an API token. Alternatively run the API in explicit dev mode on loopback (`RAG_FOUNDRY_AUTH_MODE=dev`); the UI then shows a dev banner.
 
 ## End-to-end tests
 
-There are two Playwright suites. Neither downloads a browser (do not run `npx playwright install`); both use your installed Google Chrome. Neither is part of `npm test`, CI or `scripts/tasks.py`.
+There are two Playwright suites. On your computer both use your installed Google Chrome and download no browser. The `web-e2e` CI job installs the Chromium that matches the Playwright version and runs both with `E2E_CHANNEL=bundled`. Neither is part of `npm test` or `scripts/tasks.py`.
 
 ### Stubbed suite: `npm run e2e`
 
@@ -42,6 +39,7 @@ Tests in `e2e/*.e2e.ts` run against the Vite dev server. The API is stubbed in t
 - `flow.e2e.ts`: old routes redirect (`/documents`, `/chunking`, `/tasks`); `/dev/overview` lists the 12 steps; step links, canvas cards and the step strip; each step page under `/dev/*` has one h1, its title, "Step N of 12" and the Inspector; Arabic sets `dir="rtl"`; at 375 px there is no horizontal scroll.
 - `followups.e2e.ts`: Inspector wording on Experiments, safe catalogue error messages, Inspector sheet on narrow screens.
 - `pages.e2e.ts`: in English and Arabic, light read-only checks of `/accuracy` (title and "Not recorded"), `/dev/keys` (masked key only), `/files` (two rows) and `/inbox` (approval with Approve and Reject, task with Cancel); one h1 per page; Arabic sets `dir="rtl"`. Nothing is confirmed, so no write is sent.
+- `a11y.e2e.ts`: axe scan (WCAG 2.0/2.1 A and AA rules) and a sideways-scroll check on 12 routes, in English, Arabic, the dark theme and at phone size, with fuller sample data (`a11yStubs.ts`). Dialogs and open menus are not scanned. It does not replace a manual screen-reader or keyboard test.
 
 ### Full-stack suite: `npm run e2e:full`
 
