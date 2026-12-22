@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { useTranslation } from "react-i18next";
 import { cn } from "@/lib/utils";
 import { Dialog as DialogPrimitive } from "radix-ui";
 
@@ -34,15 +35,17 @@ function DialogContent({
   className,
   children,
   dismissible = true,
-  closeLabel = "Close",
+  closeLabel,
   onEscapeKeyDown,
   onPointerDownOutside,
   onInteractOutside,
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
   dismissible?: boolean;
+  /** Defaults to the translated "Close". */
   closeLabel?: string;
 }) {
+  const { t } = useTranslation();
   return (
     <DialogPrimitive.Portal>
       <DialogOverlay />
@@ -71,7 +74,7 @@ function DialogContent({
           <DialogPrimitive.Close data-slot="dialog-close" asChild>
             <Button variant="ghost" className="absolute top-3 end-3" size="icon-sm">
               <XIcon />
-              <span className="sr-only">{closeLabel}</span>
+              <span className="sr-only">{closeLabel ?? t("pw.close")}</span>
             </Button>
           </DialogPrimitive.Close>
         )}

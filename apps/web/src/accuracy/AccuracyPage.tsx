@@ -1,5 +1,5 @@
 import { AlertCircleIcon } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -87,6 +87,7 @@ function techniqueName(id: string, label: string, t: (key: string) => string) {
 function AccuracyContent({ data }: { data: AccuracyOverview }) {
   const { t, i18n } = useTranslation();
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const reviewTitleId = useId();
   const [asTable, setAsTable] = useState(false);
   const [activePoint, setActivePoint] = useState<number | null>(null);
   const latest = data.latest;
@@ -122,7 +123,8 @@ function AccuracyContent({ data }: { data: AccuracyOverview }) {
     <p className="text-sm text-muted-foreground">
       {t("accuracy.lastTest", {
         when: dateOf(latest.recorded_at),
-        dataset: latest.dataset_id,
+        // Isolated, so the number after it stays in place in Arabic.
+        dataset: `\u2068${latest.dataset_id}\u2069`,
         n: selected?.n_cases ?? 0,
         sep: SEP,
         speed: t("accuracy.speedUnknown"),
@@ -152,19 +154,6 @@ function AccuracyContent({ data }: { data: AccuracyOverview }) {
     x: points.length < 2 ? 50 : (((dates[index] ?? 0) - (dates[0] ?? 0)) / span) * 100,
     y: point.hit_rate_at_5 === null ? null : 96 - point.hit_rate_at_5 * 84,
   }));
-  const lines = coords.flatMap((point, index) =>
-    point.y === null
-      ? []
-      : [
-          <circle
-            key={`dot-${index}`}
-            cx={point.x}
-            cy={point.y}
-            r="2.6"
-            className="fill-chart-1"
-          />,
-        ],
-  );
   const segments = coords.slice(1).flatMap((point, index) => {
     const before = coords[index];
     return before === undefined || point.y === null || before.y === null
@@ -291,38 +280,42 @@ function AccuracyContent({ data }: { data: AccuracyOverview }) {
                 ))}
               </tbody>
             </table>
-          ) : usablePoints.length < 2 ? (
-            <p className="mt-5 text-sm text-muted-foreground">{t("accuracy.trend.hint")}</p>
           ) : (
-            <div className="relative mt-3 h-28" dir="ltr">
-              <svg
-                aria-hidden="true"
-                className="absolute inset-0 size-full overflow-visible"
-                viewBox="0 0 100 100"
-                preserveAspectRatio="none"
-              >
-                <line x1="0" x2="100" y1="96" y2="96" className="stroke-border" />
-                {segments}
-                {lines}
-              </svg>
-              {points.map((point, index) => {
-                const pos = coords[index];
-                return pos === undefined || pos.y === null ? null : (
-                  <button
-                    key={point.experiment_id}
-                    type="button"
-                    aria-label={t("accuracy.trend.dot", {
-                      date: dateOf(point.recorded_at),
-                      value: pct(point.hit_rate_at_5),
-                    })}
-                    onFocus={() => setActivePoint(index)}
-                    onMouseEnter={() => setActivePoint(index)}
-                    style={{ left: `${pos.x}%`, top: `${pos.y}%` }}
-                    className="absolute size-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-card bg-primary outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
-                  />
-                );
-              })}
-            </div>
+            <>
+              {usablePoints.length > 0 ? (
+                <div className="relative mt-3 h-28" dir="ltr">
+                  <svg
+                    aria-hidden="true"
+                    className="absolute inset-0 size-full overflow-visible"
+                    viewBox="0 0 100 100"
+                    preserveAspectRatio="none"
+                  >
+                    <line x1="0" x2="100" y1="96" y2="96" className="stroke-border" />
+                    {segments}
+                  </svg>
+                  {points.map((point, index) => {
+                    const pos = coords[index];
+                    return pos === undefined || pos.y === null ? null : (
+                      <button
+                        key={point.experiment_id}
+                        type="button"
+                        aria-label={t("accuracy.trend.dot", {
+                          date: dateOf(point.recorded_at),
+                          value: pct(point.hit_rate_at_5),
+                        })}
+                        onFocus={() => setActivePoint(index)}
+                        onMouseEnter={() => setActivePoint(index)}
+                        style={{ left: `${pos.x}%`, top: `${pos.y}%` }}
+                        className="absolute size-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-card bg-primary outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+                      />
+                    );
+                  })}
+                </div>
+              ) : null}
+              {usablePoints.length < 2 ? (
+                <p className="mt-5 text-sm text-muted-foreground">{t("accuracy.trend.hint")}</p>
+              ) : null}
+            </>
           )}
         </section>
       </div>
@@ -359,52 +352,60 @@ function AccuracyContent({ data }: { data: AccuracyOverview }) {
           {showMetric(selected?.mrr ?? null, "mrr", 2)}
         </div>
       </section>
-      <section className="overflow-x-auto rounded-card bg-card">
-        <h2 className="px-[18px] pt-3 text-base font-extrabold">
+      <section className="overflow-hidden rounded-card bg-card">
+        <h2 id={reviewTitleId} className="px-[18px] pt-3 text-base font-extrabold">
           {t("accuracy.review.title", { n: review.length })}
         </h2>
         {review.length === 0 ? (
           <p className="px-[18px] py-3 text-sm">{t("accuracy.review.empty")}</p>
         ) : (
-          <table className="w-full min-w-[720px] border-collapse text-sm">
-            <thead>
-              <tr>
-                {["question", "search", "why"].map((key) => (
-                  <th
-                    key={key}
-                    scope="col"
-                    className="px-3.5 py-2.5 text-start text-xs font-bold text-muted-foreground"
-                  >
-                    {t(`accuracy.review.${key}`)}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {review.map((row) => (
-                <tr key={`${row.case_id}-${row.verdict}`} className="border-t border-border">
-                  <th scope="row" dir="ltr" className="px-3.5 py-2.5 text-start font-semibold">
-                    {row.case_id}
-                  </th>
-                  <td className="px-3.5 py-2.5">
-                    <span
-                      className={cn(
-                        "rounded-full px-2.5 py-1 text-xs font-bold",
-                        row.verdict === "found_late"
-                          ? "bg-warning text-warning-foreground"
-                          : "bg-destructive/10 text-destructive",
-                      )}
+          // Focusable so keyboard users can scroll it on narrow screens.
+          <div
+            role="region"
+            aria-labelledby={reviewTitleId}
+            tabIndex={0}
+            className="overflow-x-auto rounded-b-card outline-none focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset"
+          >
+            <table className="w-full min-w-[720px] border-collapse text-sm">
+              <thead>
+                <tr>
+                  {["question", "search", "why"].map((key) => (
+                    <th
+                      key={key}
+                      scope="col"
+                      className="px-3.5 py-2.5 text-start text-xs font-bold text-muted-foreground"
                     >
-                      {t(`accuracy.review.verdict.${row.verdict}`, {
-                        rank: row.first_relevant_rank,
-                      })}
-                    </span>
-                  </td>
-                  <td className="px-3.5 py-2.5">{t(`accuracy.review.why.${row.verdict}`)}</td>
+                      {t(`accuracy.review.${key}`)}
+                    </th>
+                  ))}
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {review.map((row) => (
+                  <tr key={`${row.case_id}-${row.verdict}`} className="border-t border-border">
+                    <th scope="row" className="px-3.5 py-2.5 text-start font-semibold">
+                      <bdi dir="ltr">{row.case_id}</bdi>
+                    </th>
+                    <td className="px-3.5 py-2.5">
+                      <span
+                        className={cn(
+                          "rounded-full px-2.5 py-1 text-xs font-bold",
+                          row.verdict === "found_late"
+                            ? "bg-warning text-warning-foreground"
+                            : "bg-destructive/10 text-destructive",
+                        )}
+                      >
+                        {t(`accuracy.review.verdict.${row.verdict}`, {
+                          rank: row.first_relevant_rank,
+                        })}
+                      </span>
+                    </td>
+                    <td className="px-3.5 py-2.5">{t(`accuracy.review.why.${row.verdict}`)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
       </section>
       <p className="text-xs text-muted-foreground">{t("accuracy.judgeNote")}</p>
@@ -555,7 +556,8 @@ export default function AccuracyPage({ client }: { client: ApiClient }) {
             <Button
               type="button"
               ref={runButton}
-              className="rounded-full"
+              variant="pill"
+              className="h-10 px-5"
               disabled={!readyIndex}
               title={!readyIndex ? t("accuracy.run.addFiles") : undefined}
               onClick={() => {
@@ -581,6 +583,7 @@ export default function AccuracyPage({ client }: { client: ApiClient }) {
       {body}
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent
+          closeLabel={t("accuracy.run.close")}
           onCloseAutoFocus={(event) => {
             event.preventDefault();
             runButton.current?.focus();
@@ -609,7 +612,7 @@ export default function AccuracyPage({ client }: { client: ApiClient }) {
                     onChange={() => void requestEstimate(set)}
                   />
                   <span>
-                    {set.description || set.dataset_id}{" "}
+                    <bdi>{set.description || set.dataset_id}</bdi>{" "}
                     <span className="text-muted-foreground">
                       {t("accuracy.run.questions", { n: set.n_questions })}
                     </span>
@@ -651,11 +654,13 @@ export default function AccuracyPage({ client }: { client: ApiClient }) {
               </Button>
             ) : testSets.data ? (
               <>
-                <Button type="button" variant="outline" onClick={() => setOpen(false)}>
+                <Button type="button" variant="ghost" onClick={() => setOpen(false)}>
                   {t("accuracy.run.cancel")}
                 </Button>
                 <Button
                   type="button"
+                  variant="pill"
+                  className="h-11 px-5"
                   disabled={!estimate || !!blocked || starting}
                   onClick={() => void confirmTest()}
                 >

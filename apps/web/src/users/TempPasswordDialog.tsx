@@ -73,7 +73,7 @@ export default function TempPasswordDialog({
           {password === null ? t("users.temp.typed_note") : t("users.temp.note")}
         </p>
         <DialogFooter>
-          <Button type="button" variant="pill" className="h-11" onClick={onDone}>
+          <Button type="button" variant="pill" className="h-11 px-5" onClick={onDone}>
             {t("users.temp.done")}
           </Button>
         </DialogFooter>

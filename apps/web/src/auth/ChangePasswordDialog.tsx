@@ -308,7 +308,7 @@ function PasswordForm({
             {t("pw.cancel")}
           </Button>
         )}
-        <Button type="submit" variant="pill" className="h-11" disabled={pending}>
+        <Button type="submit" variant="pill" className="h-11 px-5" disabled={pending}>
           {pending ? t("pw.submitting") : t("pw.submit")}
         </Button>
       </DialogFooter>

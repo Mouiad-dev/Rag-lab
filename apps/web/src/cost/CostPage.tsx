@@ -1,6 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { AlertCircleIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { cn } from "@/lib/utils";
@@ -8,6 +7,7 @@ import type { ApiClient } from "../api/client.ts";
 import { STAGE_TO_STOP, STOP_ORDER, type StopId } from "../ask/stops.ts";
 import { LoadingState } from "../components/states.tsx";
 import { PROJECT_ID } from "../config.ts";
+import { ErrorLine } from "./ErrorLine.tsx";
 import { costLabel, formatCost } from "./money.ts";
 import { useUsageRuns, type UsageRunDetail } from "./costApi.ts";
 
@@ -16,7 +16,6 @@ import { useUsageRuns, type UsageRunDetail } from "./costApi.ts";
 // would be a guess. Money stays a decimal string; nothing is added on the client.
 
 const MIDDLE_DOT = "\u00b7";
-const MAX_WIDTH = "max-w-[1120px]";
 
 type Step = UsageRunDetail["steps"][number];
 
@@ -129,12 +128,20 @@ export default function CostPage({
     },
   });
 
-  const heading = <p className="text-sm text-muted-foreground">{t("cost.page.title")}</p>;
+  const retry = () => {
+    if (latest.isError) void latest.refetch();
+    if (run.isError) void run.refetch();
+  };
+
+  // A loaded run uses its question as the h1; every other state uses the page title.
+  let title: ReactNode = <h1 className="text-[28px] font-extrabold">{t("cost.page.title")}</h1>;
   let body;
-  if (runId === undefined && latest.isError) {
-    body = <ErrorLine text={t("flow.how.error")} />;
-  } else if (run.isError) {
-    body = <ErrorLine text={t("flow.how.error")} />;
+  if ((runId === undefined && latest.isError) || run.isError) {
+    body = (
+      <div className="rounded-card bg-card">
+        <ErrorLine text={t("flow.how.error")} onRetry={retry} />
+      </div>
+    );
   } else if (runId === undefined && latest.isPending) {
     body = <LoadingState />;
   } else if (runId === undefined && latestId === undefined) {
@@ -157,6 +164,7 @@ export default function CostPage({
       </div>
     );
   } else {
+    title = null;
     body = renderRun(run.data);
   }
 
@@ -219,9 +227,9 @@ export default function CostPage({
     return (
       <>
         <div className="flex flex-col gap-1.5">
-          {heading}
-          <h1 dir="auto" className="text-[28px] font-extrabold">
-            {r.question}
+          <p className="text-sm text-muted-foreground">{t("cost.page.title")}</p>
+          <h1 className="text-[28px] font-extrabold">
+            <bdi dir="auto">{r.question}</bdi>
           </h1>
           <p className="text-sm text-muted-foreground">{t("cost.page.askedAt", { time })}</p>
         </div>
@@ -249,7 +257,13 @@ export default function CostPage({
             sub={rows.every((x) => x.step.local !== null) ? t("cost.page.paidSub") : ""}
           />
         </div>
-        <div className="overflow-x-auto rounded-[18px] bg-card">
+        {/* Focusable so keyboard users can scroll it on narrow screens. */}
+        <div
+          role="region"
+          aria-label={t("cost.page.title")}
+          tabIndex={0}
+          className="overflow-x-auto rounded-[18px] bg-card outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+        >
           <table className="w-full min-w-[760px] border-collapse text-sm">
             <caption className="sr-only">{t("cost.page.title")}</caption>
             <thead>
@@ -355,14 +369,10 @@ export default function CostPage({
     );
   }
 
-  return <div className={cn("mx-auto flex w-full flex-col gap-[18px]", MAX_WIDTH)}>{body}</div>;
-}
-
-function ErrorLine({ text }: { text: string }) {
   return (
-    <div role="alert" className="flex items-start gap-2 text-destructive">
-      <AlertCircleIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
-      <p>{text}</p>
+    <div className="flex w-full flex-col gap-[18px]">
+      {title}
+      {body}
     </div>
   );
 }

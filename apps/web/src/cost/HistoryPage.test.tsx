@@ -249,7 +249,9 @@ test("a question links to the cost page and renders as plain text", async () => 
   const link = await screen.findByRole("link", { name: "<b>bold</b> why?" });
   expect(link).toHaveAttribute("href", "/cost?run=r1");
   expect(link.querySelector("b")).toBeNull();
-  expect(link.closest("th")).toHaveAttribute("dir", "auto");
+  // dir sits on the text, so the cell keeps the side of its column header in Arabic.
+  expect(link.querySelector("bdi")).toHaveAttribute("dir", "auto");
+  expect(link.closest("th")).not.toHaveAttribute("dir");
 });
 
 test("an error shows the error state with retry and never $0", async () => {

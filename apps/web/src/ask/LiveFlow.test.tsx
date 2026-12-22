@@ -171,6 +171,21 @@ test("side renders a vertical list and the costs slot", () => {
   expect(screen.getByText("cost slot")).toBeTruthy();
 });
 
+test("in Arabic a stop cost is isolated so the sign stays left of the number", async () => {
+  await i18n.changeLanguage("ar");
+  seq = 0;
+  const flow = build([
+    stage("generating", "started"),
+    stage("generating", "finished", { cost_usd: "0.001200", elapsed_ms: 100 }),
+  ]);
+  render(<LiveFlow flow={flow} />);
+  const name = i18n.t("ask.flow.see", { name: i18n.t("ask.stop.answer") });
+  fireEvent.click(screen.getByRole("button", { name }));
+  expect(document.querySelector("[aria-live='polite']")?.textContent).toContain(
+    "\u2066$0.0012\u2069",
+  );
+});
+
 test("Arabic is right to left with Arabic names and no mojibake", async () => {
   await i18n.changeLanguage("ar");
   const { container } = render(<LiveFlow flow={sample()} />);

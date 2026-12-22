@@ -274,7 +274,10 @@ test("stops go waiting, running, done and After shows counting then Free", async
     k: 5,
     question: "What is the capital of France?",
   });
-  expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("What is the capital");
+  const asked = screen.getByRole("heading", { level: 1 });
+  expect(asked).toHaveTextContent("What is the capital");
+  expect(asked).not.toHaveAttribute("dir");
+  expect(asked.querySelector("bdi")).toHaveTextContent("What is the capital");
   expect(stopTexts().every((s) => s.includes(en["ask.flow.waiting"]))).toBe(true);
   expect(after()).toBe(en["ask.flow.counting"]);
   live.push(frame(1, "run_started", {}) + stage(2, "understanding", "started"));
@@ -354,6 +357,19 @@ test.each([
   await waitFor(() => {
     expect(after()).toBe(shown);
   });
+});
+
+test("After keeps the dollar sign left of the amount in Arabic", async () => {
+  stubSse(() => fixedStream(frame(1, "run_completed", { response: response("0.00310") })));
+  setup();
+  await ask();
+  await waitFor(() => {
+    expect(after()).toBe("$0.0031");
+  });
+  await act(async () => {
+    await i18n.changeLanguage("ar");
+  });
+  expect(after()).toBe("\u2066$0.0031\u2069");
 });
 
 test("run_failed marks the running stop failed and shows the error", async () => {

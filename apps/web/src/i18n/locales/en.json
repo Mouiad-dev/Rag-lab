@@ -1343,6 +1343,7 @@
   "files.sub": "Add files. See each file get ready.",
   "files.upload.form": "Add a file",
   "files.upload.label": "Choose a file",
+  "files.upload.none": "No file chosen",
   "files.upload.add": "Add file",
   "files.upload.busy": "Adding...",
   "files.upload.done": "{{name}} added.",

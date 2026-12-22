@@ -274,7 +274,7 @@ function AddUserForm({ client, projectIds, onClose, onCreated }: AddUserDialogPr
         <Button type="button" variant="ghost" onClick={onClose}>
           {t("pw.cancel")}
         </Button>
-        <Button type="submit" variant="pill" className="h-11" disabled={pending}>
+        <Button type="submit" variant="pill" className="h-11 px-5" disabled={pending}>
           {pending ? t("users.add.submitting") : t("users.add.submit")}
         </Button>
       </DialogFooter>

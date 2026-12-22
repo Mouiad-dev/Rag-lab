@@ -103,7 +103,7 @@ export default function ControlRow({
       data-testid={`control-row-${item.id}`}
       className="flex flex-wrap items-center justify-between gap-3 border-t border-border py-2.5 first:border-t-0"
     >
-      <div className="min-w-0 flex-1 text-start">
+      <div className="min-w-0 grow basis-36 text-start">
         <div className="text-sm font-bold">{label}</div>
         <div className="text-xs text-muted-foreground">{effect}</div>
         {item.locked ? (
@@ -117,26 +117,28 @@ export default function ControlRow({
             {h}
           </div>
         ))}
-        {projectMode && onLock ? (
-          <button
-            type="button"
-            aria-pressed={item.locked}
-            aria-label={t("controls.lock")}
-            onClick={() => onLock(!item.locked)}
-            className="mt-1 text-xs font-semibold text-primary underline underline-offset-2"
-          >
-            {t(item.locked ? "controls.unlock" : "controls.lock")}
-          </button>
-        ) : null}
-        {item.user_value !== null && !item.locked && onUseProject ? (
-          <button
-            type="button"
-            onClick={onUseProject}
-            className="mt-1 text-xs font-semibold text-primary underline underline-offset-2"
-          >
-            {t("controls.use_project")}
-          </button>
-        ) : null}
+        <div className="flex flex-wrap gap-x-3">
+          {projectMode && onLock ? (
+            <button
+              type="button"
+              aria-pressed={item.locked}
+              aria-label={t("controls.lock")}
+              onClick={() => onLock(!item.locked)}
+              className="mt-1 text-xs font-semibold text-primary underline underline-offset-2"
+            >
+              {t(item.locked ? "controls.unlock" : "controls.lock")}
+            </button>
+          ) : null}
+          {item.user_value !== null && !item.locked && onUseProject ? (
+            <button
+              type="button"
+              onClick={onUseProject}
+              className="mt-1 text-xs font-semibold text-primary underline underline-offset-2"
+            >
+              {t("controls.use_project")}
+            </button>
+          ) : null}
+        </div>
       </div>
       {item.kind === "switch" ? (
         <button
@@ -174,7 +176,7 @@ export default function ControlRow({
         </div>
       ) : null}
       {item.kind === "money" ? (
-        <div className="flex items-center gap-1 text-sm">
+        <div dir="ltr" className="flex items-center gap-1 text-sm">
           <span aria-hidden="true">$</span>
           <input
             type="text"

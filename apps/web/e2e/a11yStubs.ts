@@ -219,7 +219,30 @@ const USAGE: Schemas["UsageSummaryView"] = {
   who: "mine",
 };
 
+// A long name and an unknown page count: together they once made the whole page scroll sideways.
+const FILES: Schemas["FilesPageView"] = {
+  limit: 20,
+  offset: 0,
+  items: [
+    { name: "handbook.pdf", page_count: 12, media_type: "application/pdf" },
+    {
+      name: "Quarterly_financial_report_for_the_whole_company_2026_final_version.txt",
+      page_count: null,
+      media_type: "text/plain",
+    },
+  ].map((file, i) => ({
+    ...file,
+    added_at: "2026-11-01T10:00:00Z",
+    document_id: `00000000-0000-4000-8000-0000000004f${String(i)}`,
+    latest_version_id: `00000000-0000-4000-8000-0000000004e${String(i)}`,
+    status: "ready",
+    updated_at: "2026-11-01T10:00:00Z",
+    version_count: 1,
+  })),
+};
+
 export const A11Y_STUBS: Stub[] = [
+  [new RegExp(`^${PROJECT}/files$`), FILES],
   [/^\/api\/v1\/admin\/users$/, USERS],
   [new RegExp(`^${PROJECT}/controls$`), CONTROLS],
   [new RegExp(`^${PROJECT}/index-versions$`), INDEX_VERSIONS],

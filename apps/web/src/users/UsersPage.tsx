@@ -104,7 +104,7 @@ export default function UsersPage({ client }: { client: ApiClient }) {
     );
   } else {
     body = (
-      <Card className="gap-0 overflow-x-auto py-0">
+      <Card className="relative gap-0 overflow-x-auto py-0">
         <table className="w-full min-w-[640px] border-collapse text-sm">
           <thead>
             <tr className="border-b border-secondary">
@@ -133,8 +133,8 @@ export default function UsersPage({ client }: { client: ApiClient }) {
               <tr key={u.id} className="border-b border-secondary last:border-b-0">
                 <td className={TD}>
                   <div className="font-bold">{u.display_name}</div>
-                  <div dir="ltr" className="text-start text-xs text-muted-foreground">
-                    {u.username}
+                  <div className="text-xs text-muted-foreground">
+                    <span dir="ltr">{u.username}</span>
                   </div>
                 </td>
                 <td className={TD}>
@@ -208,7 +208,7 @@ export default function UsersPage({ client }: { client: ApiClient }) {
           >
             {t("users.title")}
           </h1>
-          <p className="m-0 text-muted-foreground">{t("users.lede")}</p>
+          <p className="m-0 text-sm text-muted-foreground">{t("users.lede")}</p>
         </div>
         {!notAdmin && addButton}
         {!notAdmin && me.isError && (

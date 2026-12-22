@@ -1,5 +1,4 @@
 import { Link } from "@tanstack/react-router";
-import { AlertCircleIcon } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -9,6 +8,7 @@ import { useMe } from "../components/useMe.ts";
 import { PROJECT_ID } from "../config.ts";
 import { useUsageRuns, useUsageSummary, type UsageSummary, type Who } from "./costApi.ts";
 import { DailyCostChart } from "./DailyCostChart.tsx";
+import { ErrorLine } from "./ErrorLine.tsx";
 import { costLabel, formatCost, formatSpent } from "./money.ts";
 
 // Design note: every number comes from the usage endpoints. Money stays a decimal string.
@@ -16,7 +16,6 @@ import { costLabel, formatCost, formatSpent } from "./money.ts";
 // Question previews are untrusted text and are rendered as plain text only.
 
 const MIDDLE_DOT = "\u00b7";
-const MAX_WIDTH = "max-w-[1120px]";
 
 function Pills<T extends string | number>({
   label,
@@ -211,13 +210,13 @@ export default function HistoryPage({ client }: { client: ApiClient }) {
             {items.map((r) => (
               <tr key={r.run_id} className="border-t border-border">
                 <td className={cn(td, "whitespace-nowrap")}>{timeOf(r.created_at)}</td>
-                <th scope="row" dir="auto" className={cn(td, "text-start font-normal")}>
+                <th scope="row" className={cn(td, "text-start font-normal")}>
                   <Link
                     to="/cost"
                     search={{ run: r.run_id }}
                     className="text-primary underline underline-offset-4"
                   >
-                    {r.question}
+                    <bdi dir="auto">{r.question}</bdi>
                   </Link>
                 </th>
                 {who === "all" ? <td className={td}>{r.actor}</td> : null}
@@ -292,7 +291,7 @@ export default function HistoryPage({ client }: { client: ApiClient }) {
   }
 
   return (
-    <div className={cn("mx-auto flex w-full flex-col gap-[18px]", MAX_WIDTH)}>
+    <div className="flex w-full flex-col gap-[18px]">
       <div className="flex flex-col gap-1">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h1 className="text-[28px] font-extrabold">{t("history.title")}</h1>
@@ -326,23 +325,6 @@ export default function HistoryPage({ client }: { client: ApiClient }) {
         <h2 className="px-[18px] pt-4 pb-2 text-base font-extrabold">{t("history.recent")}</h2>
         {renderRuns()}
       </section>
-    </div>
-  );
-}
-
-function ErrorLine({ text, onRetry }: { text: string; onRetry: () => void }) {
-  const { t } = useTranslation();
-  return (
-    <div role="alert" className="flex flex-wrap items-center gap-3 px-[18px] py-3 text-destructive">
-      <AlertCircleIcon aria-hidden="true" className="size-4 shrink-0" />
-      <p>{text}</p>
-      <button
-        type="button"
-        onClick={onRetry}
-        className="min-h-11 rounded-full bg-muted px-4 text-sm font-semibold text-foreground outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
-      >
-        {t("history.retry")}
-      </button>
     </div>
   );
 }

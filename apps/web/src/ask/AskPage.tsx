@@ -81,14 +81,7 @@ function AnswerText({ response, onChip }: { response: RunResponse; onChip: ChipC
 function AfterCard({ flow }: { flow: FlowView }) {
   const { t } = useTranslation();
   const cost = afterCost(flow);
-  const value =
-    cost.kind === "counting"
-      ? t("ask.flow.counting")
-      : cost.kind === "free"
-        ? t("ask.flow.free")
-        : cost.kind === "unknown"
-          ? t("ask.flow.unknown")
-          : `$${cost.usd}`;
+  const value = cost.kind === "counting" ? t("ask.flow.counting") : formatCost(cost, t);
   return (
     <div
       data-testid="after-card"
@@ -224,13 +217,12 @@ export default function AskPage({ client, before }: AskPageProps) {
 
   const heading = (
     <h1
-      dir="auto"
       className={cn(
         "font-extrabold break-words",
         hasRun && asked !== "" ? "text-[28px] leading-tight" : "text-[32px] leading-tight",
       )}
     >
-      {hasRun && asked !== "" ? asked : t("ask.title")}
+      {hasRun && asked !== "" ? <bdi>{asked}</bdi> : t("ask.title")}
     </h1>
   );
 

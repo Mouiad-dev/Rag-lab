@@ -2,14 +2,8 @@ import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import {
-  currentStop,
-  displayStatus,
-  isZeroUsd,
-  trimUsd,
-  type FlowView,
-  type StopStatus,
-} from "./flowState.ts";
+import { costLabel, formatCost } from "../cost/money.ts";
+import { currentStop, displayStatus, type FlowView, type StopStatus } from "./flowState.ts";
 import { STOP_ORDER, type StopId } from "./stops.ts";
 
 export type LiveFlowPlacement = "top" | "bottom" | "side";
@@ -73,11 +67,7 @@ function useStopInfo(flow: FlowView): (id: StopId) => StopInfo {
     }
 
     const hints: string[] = [];
-    let cost: string | null = null;
-    if (stop.costUsd === null) cost = t("ask.flow.unknown");
-    else if (stop.costUsd !== undefined) {
-      cost = isZeroUsd(stop.costUsd) ? t("ask.flow.free") : "$" + trimUsd(stop.costUsd);
-    }
+    const cost = stop.costUsd === undefined ? null : formatCost(costLabel(stop.costUsd), t);
     const time =
       stop.elapsedMs === undefined
         ? null
@@ -177,12 +167,12 @@ function TopFlow({ flow, costs, hints }: LiveFlowProps) {
       className="sticky top-0 z-10 flex flex-col gap-3 rounded-card border bg-card px-5 pt-4 pb-3.5"
     >
       <div className="flex flex-wrap items-center gap-5">
-        <div className="min-w-0 flex-1 overflow-x-auto">
-          <ol className="grid min-w-[640px] grid-cols-5">
+        <div className="min-w-0 flex-1 basis-full overflow-x-auto lg:basis-0">
+          <ol className="grid grid-cols-5 sm:min-w-[520px]">
             {STOP_ORDER.map((id, i) => {
               const s = info(id);
               return (
-                <li key={id} className="flex flex-col gap-2">
+                <li key={id} className="relative flex flex-col gap-2">
                   <div className="flex items-center">
                     {i > 0 ? <Bar on={i <= done} /> : <span className="flex-1" />}
                     <button
@@ -200,7 +190,8 @@ function TopFlow({ flow, costs, hints }: LiveFlowProps) {
                       <span className="flex-1" />
                     )}
                   </div>
-                  <div className="px-1.5 text-center">
+                  {/* No room for five labels on a phone: the line below names the current stop. */}
+                  <div className="px-1.5 text-center max-sm:sr-only">
                     <div className="text-sm font-extrabold">{s.name}</div>
                     <div className="text-xs leading-snug text-muted-foreground">{s.statusWord}</div>
                   </div>

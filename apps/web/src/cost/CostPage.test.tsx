@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory } from "@tanstack/react-router";
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, expect, test } from "vitest";
 import App from "../App.tsx";
 import { createApiClient } from "../api/client.ts";
@@ -11,6 +11,7 @@ import en from "../i18n/locales/en.json";
 
 const BASE = `/api/v1/projects/${PROJECT_ID}`;
 const DOT = "\u00b7";
+const QUESTION = "What is the refund window?";
 
 beforeEach(async () => {
   window.localStorage.clear();
@@ -67,7 +68,7 @@ const run = (over: Record<string, unknown> = {}, steps: unknown[] = LOCAL_STEPS)
   estimated_max_usd: "0",
   local: true,
   model_profile_id: "local-chat",
-  question: "What is the refund window?",
+  question: QUESTION,
   run_id: "run-latest",
   saved_percent: null,
   status: "answered",
@@ -81,6 +82,10 @@ interface Data {
   detail?: Record<string, unknown>;
   localEmbed?: boolean;
   seen?: string[];
+  /** Mutable: these paths answer 500 while they are in the set. */
+  failing?: Set<string>;
+  /** These paths never answer. */
+  hanging?: Set<string>;
 }
 
 function setup(path: string, data: Data = {}) {
@@ -89,6 +94,8 @@ function setup(path: string, data: Data = {}) {
     const req = input instanceof Request ? input : new Request(input, init);
     const p = new URL(req.url).pathname;
     seen.push(p);
+    if (data.hanging?.has(p) === true) return new Promise(() => undefined);
+    if (data.failing?.has(p) === true) return Promise.resolve(json({ detail: "x" }, 500));
     if (p === "/health") return Promise.resolve(json({ status: "ok", version: "1.0.0" }));
     if (p === "/api/v1/auth/me")
       return Promise.resolve(json({ mode: "dev", project_ids: [PROJECT_ID] }));
@@ -157,14 +164,18 @@ function setup(path: string, data: Data = {}) {
   );
 }
 
-const heading = () => screen.findByRole("heading", { level: 1 }, { timeout: 5000 });
+const heading = (name = QUESTION) =>
+  screen.findByRole("heading", { level: 1, name }, { timeout: 5000 });
 const text = (key: string) => (en as Record<string, string>)[key] ?? "";
 const arText = (key: string) => (ar as Record<string, string>)[key] ?? "";
 
 test("an all-local run shows Free everywhere and 0 of 5 paid", async () => {
   setup("/cost");
-  expect(await heading()).toHaveTextContent("What is the refund window?");
-  expect(screen.getByRole("heading", { level: 1 })).toHaveAttribute("dir", "auto");
+  const h1 = await heading();
+  // dir sits on the text, so an English question stays on the start side in Arabic.
+  expect(h1).not.toHaveAttribute("dir");
+  expect(within(h1).getByText(QUESTION)).toHaveAttribute("dir", "auto");
+  expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
   const rows = within(screen.getByRole("table")).getAllByRole("row");
   // header + 5 steps + total
   expect(rows).toHaveLength(7);
@@ -255,6 +266,28 @@ test("?run= loads that run and does not ask for the latest list", async () => {
   expect(seen).not.toContain(`${BASE}/usage/runs`);
 });
 
+test("the loading state has the page title as h1", async () => {
+  setup("/cost", { hanging: new Set([`${BASE}/usage/runs`]) });
+  expect(await heading(text("cost.page.title"))).toBeInTheDocument();
+  expect(screen.getByText(text("state.loading"))).toBeInTheDocument();
+});
+
+test.each([
+  ["the latest list", "/cost", `${BASE}/usage/runs`],
+  ["the run", "/cost?run=abc-123", `${BASE}/usage/runs/abc-123`],
+])("an error on %s shows the title and Try again loads the run", async (_name, path, failed) => {
+  const failing = new Set([failed]);
+  setup(path, { failing });
+  const alert = await screen.findByRole("alert", undefined, { timeout: 5000 });
+  expect(alert).toHaveTextContent(text("flow.how.error"));
+  expect(await heading(text("cost.page.title"))).toBeInTheDocument();
+  failing.clear();
+  fireEvent.click(within(alert).getByRole("button", { name: "Try again" }));
+  expect(await heading()).toBeInTheDocument();
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
+});
+
 test("no runs shows the empty card with a link home", async () => {
   setup("/cost", { runs: [] });
   expect(
@@ -264,6 +297,7 @@ test("no runs shows the empty card with a link home", async () => {
     "href",
     "/",
   );
+  expect(await heading(text("cost.page.title"))).toBeInTheDocument();
   expect(screen.queryByRole("table")).toBeNull();
 });
 
@@ -272,6 +306,7 @@ test("an unknown run id shows the not-found text", async () => {
   expect(
     await screen.findByText(text("cost.page.notFound"), undefined, { timeout: 5000 }),
   ).toBeInTheDocument();
+  expect(await heading(text("cost.page.title"))).toBeInTheDocument();
   expect(screen.queryByRole("table")).toBeNull();
 });
 

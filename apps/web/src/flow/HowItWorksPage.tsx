@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { AlertCircleIcon, ArrowLeftIcon } from "lucide-react";
+import { useId } from "react";
 import { useTranslation } from "react-i18next";
 import { cn } from "@/lib/utils";
 import type { ApiClient } from "../api/client.ts";
@@ -46,10 +47,13 @@ function Line({
   tone: Tone;
   columns: string;
 }) {
+  const titleId = useId();
   return (
     <section className="flex flex-col gap-[18px] rounded-[20px] bg-card px-6 py-[22px]">
       <div className="flex flex-wrap items-baseline justify-between gap-3">
-        <h2 className="text-xl font-extrabold">{title}</h2>
+        <h2 id={titleId} className="text-xl font-extrabold">
+          {title}
+        </h2>
         <span className={cn("text-sm font-bold", tone.text)}>
           {cost}
           {costLink ? (
@@ -62,7 +66,13 @@ function Line({
           ) : null}
         </span>
       </div>
-      <div className="overflow-x-auto">
+      {/* Focusable so keyboard users can scroll it on narrow screens. */}
+      <div
+        role="region"
+        aria-labelledby={titleId}
+        tabIndex={0}
+        className="overflow-x-auto rounded-lg outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+      >
         <ol className={cn("grid min-w-[560px] gap-0", columns)}>
           {stops.map((s, i) => (
             <li key={s.key} className="flex flex-col gap-2.5">
@@ -136,12 +146,12 @@ export default function HowItWorksPage({ client }: { client: ApiClient }) {
   });
 
   const back = (
-    <header className="flex items-center gap-4">
+    <header className="flex flex-col items-start gap-1 sm:flex-row sm:items-center sm:gap-4">
       <Link to="/" className="inline-flex items-center gap-1.5 text-sm font-semibold text-primary">
         <ArrowLeftIcon aria-hidden="true" className="size-4 rtl:-scale-x-100" />
         {t("flow.how.back")}
       </Link>
-      <h1 className="flex-1 text-lg font-extrabold">{t("flow.how.title")}</h1>
+      <h1 className="text-[28px] font-extrabold">{t("flow.how.title")}</h1>
     </header>
   );
 

@@ -188,17 +188,16 @@ function FilesContent({
             const key = typeKey(f.media_type);
             return (
               <tr key={f.document_id} className="border-t border-border">
-                <th scope="row" dir="auto" className={cn(td, "text-start font-normal")}>
+                <th scope="row" className={cn(td, "text-start font-normal")}>
                   <button
                     type="button"
-                    dir="auto"
                     className="rounded text-start font-semibold text-primary underline underline-offset-4 outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
                     onClick={(event) => {
                       returnTo.current = event.currentTarget;
                       setOpenId(f.document_id);
                     }}
                   >
-                    {f.name}
+                    <bdi dir="auto">{f.name}</bdi>
                   </button>
                 </th>
                 <td className={td}>{key !== null ? t(key) : f.media_type}</td>
@@ -235,7 +234,7 @@ function FilesContent({
   }
 
   return (
-    <div className="mx-auto flex w-full max-w-[1120px] flex-col gap-[18px]">
+    <div className="flex w-full flex-col gap-[18px]">
       <div className="flex flex-col gap-1">
         {showTitle && (
           <PageTitle className="text-[28px] font-extrabold">{t("files.title")}</PageTitle>
@@ -246,23 +245,15 @@ function FilesContent({
         <form
           onSubmit={onSubmit}
           aria-label={t("files.upload.form")}
-          className="flex flex-wrap items-end gap-3"
+          className="flex flex-wrap items-center gap-3"
         >
-          <div className="flex min-w-[240px] flex-1 flex-col gap-1.5">
-            <label htmlFor="files-upload-input" className="text-sm font-semibold">
-              {t("files.upload.label")}
-            </label>
-            <input
-              key={inputKey}
-              id="files-upload-input"
-              type="file"
-              accept={ACCEPT}
-              className="text-sm"
-              onChange={(event) => {
-                setFile(event.target.files?.[0] ?? null);
-              }}
-            />
-          </div>
+          <FilePicker
+            key={inputKey}
+            id="files-upload-input"
+            file={file}
+            onChange={setFile}
+            className="min-w-[240px] flex-1"
+          />
           <button type="submit" disabled={!file || upload.isPending} className={PILL}>
             {upload.isPending ? t("files.upload.busy") : t("files.upload.add")}
           </button>
@@ -281,7 +272,7 @@ function FilesContent({
           </p>
         )}
       </section>
-      <section className="overflow-x-auto rounded-card bg-card">
+      <section className="relative overflow-x-auto rounded-card bg-card">
         <h2 className="px-[18px] pt-4 pb-2 text-base font-extrabold">{t("files.list.title")}</h2>
         {renderBody()}
       </section>
@@ -335,6 +326,51 @@ function FilesContent({
   );
 }
 
+/**
+ * The native file input shows its text in the browser's language, so it is visually hidden (still
+ * focusable) and its label is the visible button. Change the key to clear the input.
+ */
+function FilePicker({
+  id,
+  file,
+  onChange,
+  className,
+}: {
+  id: string;
+  file: File | null;
+  onChange: (file: File | null) => void;
+  className?: string;
+}) {
+  const { t } = useTranslation();
+  const nameId = `${id}-name`;
+  return (
+    <div className={cn("relative flex flex-wrap items-center gap-3", className)}>
+      <input
+        id={id}
+        type="file"
+        accept={ACCEPT}
+        aria-describedby={nameId}
+        className="peer sr-only"
+        onChange={(event) => {
+          onChange(event.target.files?.[0] ?? null);
+        }}
+      />
+      <label
+        htmlFor={id}
+        className={cn(
+          PILL_SOFT,
+          "inline-flex cursor-pointer items-center peer-focus-visible:ring-3 peer-focus-visible:ring-ring/50",
+        )}
+      >
+        {t("files.upload.label")}
+      </label>
+      <span id={nameId} className="min-w-0 text-sm wrap-anywhere text-muted-foreground">
+        {file === null ? t("files.upload.none") : <bdi dir="auto">{file.name}</bdi>}
+      </span>
+    </div>
+  );
+}
+
 function FileSheet({
   client,
   row,
@@ -383,7 +419,9 @@ function FileSheet({
   return (
     <>
       <SheetHeader>
-        <SheetTitle dir="auto">{row.name}</SheetTitle>
+        <SheetTitle>
+          <bdi dir="auto">{row.name}</bdi>
+        </SheetTitle>
         <SheetDescription>{t("files.sheet.desc")}</SheetDescription>
       </SheetHeader>
       <div className="flex flex-col gap-4 overflow-y-auto px-4 pb-4">
@@ -469,16 +507,7 @@ function FileSheet({
           <label htmlFor="files-version-input" className="text-sm font-semibold">
             {t("files.sheet.newVersion")}
           </label>
-          <input
-            key={inputKey}
-            id="files-version-input"
-            type="file"
-            accept={ACCEPT}
-            className="text-sm"
-            onChange={(event) => {
-              setNext(event.target.files?.[0] ?? null);
-            }}
-          />
+          <FilePicker key={inputKey} id="files-version-input" file={next} onChange={setNext} />
           <div>
             <button type="submit" className={PILL_SOFT} disabled={!next || addVersion.isPending}>
               {addVersion.isPending ? t("files.upload.busy") : t("files.sheet.addVersion")}

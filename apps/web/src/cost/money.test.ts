@@ -28,6 +28,17 @@ test("formatCost words", () => {
   expect(formatCost(costLabel("0.00310"), t, { upTo: true })).toBe("up to $0.0031");
 });
 
+test("in Arabic the amount is isolated left-to-right", async () => {
+  await i18n.changeLanguage("ar");
+  const t = i18n.t.bind(i18n);
+  expect(formatSpent("1.2500")).toBe("\u2066$1.25\u2069");
+  expect(formatCost(costLabel("0.0031"), t)).toBe("\u2066$0.0031\u2069");
+  expect(formatCost(costLabel("0.0031"), t, { upTo: true })).toBe(
+    t("ask.cost.upTo", { usd: "\u2066$0.0031\u2069" }),
+  );
+  expect(formatCost({ kind: "free" }, t)).toBe(t("ask.flow.free"));
+});
+
 test("formatSpent shows zero as $0", () => {
   expect(formatSpent("0.000000")).toBe("$0");
   expect(formatSpent("1.2500")).toBe("$1.25");

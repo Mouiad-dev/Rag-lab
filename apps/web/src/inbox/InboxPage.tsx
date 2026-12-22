@@ -471,7 +471,7 @@ export default function InboxPage({ client }: { client: ApiClient }) {
     <section className="flex flex-col gap-3.5">
       <header className="flex flex-col gap-1">
         <PageTitle className="text-[28px] font-extrabold">{t("inbox.title")}</PageTitle>
-        <p className="m-0 text-muted-foreground">{t("inbox.sub")}</p>
+        <p className="m-0 text-sm text-muted-foreground">{t("inbox.sub")}</p>
       </header>
       <div role="group" aria-label={t("inbox.sections")} className="flex flex-wrap gap-2">
         {(["approvals", "tasks"] as const).map((s) => (

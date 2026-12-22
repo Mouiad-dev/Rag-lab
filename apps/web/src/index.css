@@ -11,6 +11,9 @@
 @custom-variant data-active (&[data-state="active"]);
 
 :root {
+  /* Native controls (checkbox, radio, date picker, scrollbar) follow the theme. */
+  color-scheme: light;
+  accent-color: var(--primary);
   --background: #f3f6f4;
   --foreground: #0b1f17;
   --card: #ffffff;
@@ -44,6 +47,7 @@
 }
 
 .dark {
+  color-scheme: dark;
   --background: #0e1a15;
   --foreground: #e6efea;
   --card: #15241d;

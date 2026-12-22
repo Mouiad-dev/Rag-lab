@@ -4,7 +4,7 @@ import { A11Y_STUBS } from "./a11yStubs.ts";
 import { APPROVAL_TOOL, stubBackend, type StubLog } from "./stubs.ts";
 
 // axe scan (WCAG 2.0/2.1 A and AA) of the main pages in English and Arabic against the stubbed
-// backend, plus the dark theme in English. No rule is disabled. This is an automated check
+// backend, plus the dark theme in English and a phone size in both languages. No rule is disabled. This is an automated check
 // only; it does not replace manual keyboard or screen-reader testing (not done).
 
 // Route, the path it ends on, and content that only the loaded page shows. The scan waits for
@@ -56,8 +56,6 @@ async function scan(
   await expect(page.locator("html")).toHaveClass(theme === "dark" ? /dark/ : /^(?!.*dark).*$/);
   await expect(page.getByRole("heading", { level: 1 }).first()).toBeVisible();
   await expect(content(page).first()).toBeVisible();
-  await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
-  await expect(page.locator('[role="alert"]:visible')).toHaveCount(0);
   expect(new URL(page.url()).pathname).toBe(path);
 
   // Scan the loaded, settled page: a button that has just been enabled fades in for 150 ms, and
@@ -69,6 +67,26 @@ async function scan(
       .every((a) => a.playState !== "running" || a.effect?.getTiming().iterations === Infinity),
   );
 
+  await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
+  await expect(page.locator('[role="alert"]:visible')).toHaveCount(0);
+
+  // Wide tables and strips scroll inside their own box; the page itself never scrolls sideways.
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  );
+  expect(overflow, "sideways page scroll in px").toBeLessThanOrEqual(0);
+
+  // The current page's pill is fully visible in the top bar (it scrolls sideways on a phone).
+  const pill = page.locator('header nav [aria-current="page"]');
+  if ((await pill.count()) > 0) {
+    const hidden = await pill.evaluate((el) => {
+      const nav = el.closest("nav")?.getBoundingClientRect();
+      const box = el.getBoundingClientRect();
+      return nav ? Math.max(nav.left - box.left, box.right - nav.right) : 0;
+    });
+    expect(hidden, "px of the current pill cut off").toBeLessThanOrEqual(1);
+  }
+
   const results = await new AxeBuilder({ page }).withTags(TAGS).analyze();
   const report = results.violations.map(
     (v) =>
@@ -77,12 +95,18 @@ async function scan(
   expect(report, `axe violations on ${route} (${lang}, ${theme})`).toEqual([]);
 }
 
-for (const [lang, theme] of [
-  ["en", "light"],
-  ["ar", "light"],
-  ["en", "dark"],
+const DESKTOP = { width: 1280, height: 720 };
+const PHONE = { width: 390, height: 844 };
+
+for (const [lang, theme, size, viewport] of [
+  ["en", "light", "desktop", DESKTOP],
+  ["ar", "light", "desktop", DESKTOP],
+  ["en", "dark", "desktop", DESKTOP],
+  ["en", "light", "phone", PHONE],
+  ["ar", "light", "phone", PHONE],
 ] as const) {
-  test.describe(`a11y (${lang}, ${theme})`, () => {
+  test.describe(`a11y (${lang}, ${theme}, ${size})`, () => {
+    test.use({ viewport });
     for (const entry of PAGES) {
       test(`${entry.route} has no axe violations`, async ({ page }) => {
         await scan(page, entry, lang, theme);

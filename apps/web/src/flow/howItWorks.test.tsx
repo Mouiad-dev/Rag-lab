@@ -122,6 +122,11 @@ test("both lines and all stop names show, with real index data in the hints", as
   await page();
   expect(await screen.findByRole("heading", { name: en["flow.how.line1"] })).toBeInTheDocument();
   expect(screen.getByRole("heading", { name: en["flow.how.line2"] })).toBeInTheDocument();
+  for (const k of ["flow.how.line1", "flow.how.line2"] as const) {
+    const region = screen.getByRole("region", { name: en[k] });
+    expect(region).toHaveAttribute("tabindex", "0");
+    expect(within(region).getByRole("list")).toBeInTheDocument();
+  }
   const lists = screen.getAllByRole("list");
   const line1 = lists.find((l) => within(l).queryByText(en["flow.how.split"]));
   const line2 = lists.find((l) => within(l).queryByText(en["ask.stop.understand"]));

@@ -66,8 +66,8 @@ export default function ConfirmDialog({
               variant={danger ? "default" : "pill"}
               className={
                 danger
-                  ? "h-11 rounded-full bg-danger font-bold text-danger-foreground hover:bg-danger/80"
-                  : "h-11"
+                  ? "h-11 rounded-full px-5 bg-danger font-bold text-danger-foreground hover:bg-danger/80"
+                  : "h-11 px-5"
               }
               disabled={pending}
               onClick={onConfirm}

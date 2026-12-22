@@ -177,7 +177,9 @@ test("a name with HTML is shown as text", async () => {
   setup({ files: [row({ name: "<b>bold</b>.txt" })] });
   const button = await screen.findByRole("button", { name: "<b>bold</b>.txt" });
   expect(button.querySelector("b")).toBeNull();
-  expect(button).toHaveAttribute("dir", "auto");
+  // dir sits on the text, so the cell keeps the side of its column header in Arabic.
+  expect(button.querySelector("bdi")).toHaveAttribute("dir", "auto");
+  expect(button.closest("th")).not.toHaveAttribute("dir");
 });
 
 test("the empty state invites the first file", async () => {
@@ -232,6 +234,31 @@ test("upload sends one multipart then one enqueue", async () => {
   ).toHaveLength(1);
   expect(sent).toHaveLength(1);
   expect((sent[0]?.get("file") as File).name).toBe("note.txt");
+});
+
+test("the picker shows its own text and the chosen name, and resets after an upload", async () => {
+  spyRequest();
+  setup();
+  await screen.findByRole("table", { name: "Files list" });
+  const input = screen.getByLabelText("Choose a file");
+  const add = screen.getByRole("button", { name: "Add file" });
+  expect(input).toHaveClass("sr-only");
+  expect(input).toHaveAccessibleName("Choose a file");
+  expect(input).toHaveAccessibleDescription("No file chosen");
+  expect(add).toBeDisabled();
+  input.focus();
+  expect(input).toHaveFocus();
+  fireEvent.change(input, {
+    target: { files: [new File(["hello"], "note.txt", { type: "text/plain" })] },
+  });
+  expect(screen.getByText("note.txt")).toHaveAttribute("dir", "auto");
+  expect(input).toHaveAccessibleDescription("note.txt");
+  expect(add).toBeEnabled();
+  fireEvent.click(add);
+  await screen.findByText("report.pdf added.");
+  expect(screen.getByText("No file chosen")).toBeInTheDocument();
+  expect(screen.queryByText("note.txt")).toBeNull();
+  expect(add).toBeDisabled();
 });
 
 test("a deduplicated upload does not enqueue a read", async () => {
@@ -301,6 +328,9 @@ test("renders in Arabic with rtl", async () => {
   const table = await screen.findByRole("table", { name: ar["files.list.label"] });
   expect(within(table).getByRole("columnheader", { name: ar["files.col.name"] })).toBeVisible();
   expect(within(table).getByText(ar["files.status.ready"])).toBeInTheDocument();
+  expect(screen.getByLabelText(ar["files.upload.label"])).toHaveAccessibleDescription(
+    ar["files.upload.none"],
+  );
 });
 
 test("an empty page after the first says there are no more files", async () => {

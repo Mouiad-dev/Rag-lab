@@ -1,5 +1,5 @@
-import type { ReactNode } from "react";
-import { Link } from "@tanstack/react-router";
+import { useEffect, useRef, type ReactNode } from "react";
+import { Link, useRouterState } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -47,16 +47,41 @@ export default function TopBar({
   /** Extra account menu items (for example Change password). */
   extraItems?: ReactNode;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const navRef = useRef<HTMLElement>(null);
+  const pathname = useRouterState({ select: (s) => s.location.pathname });
+  // On a narrow screen the pills scroll sideways: keep the current page's pill in view, also when
+  // the web font arrives, the language changes or the window is resized.
+  useEffect(() => {
+    const show = () => {
+      const nav = navRef.current;
+      const pill = nav?.querySelector<HTMLElement>('[aria-current="page"]');
+      if (!nav || !pill) return;
+      const n = nav.getBoundingClientRect();
+      const p = pill.getBoundingClientRect();
+      if (p.left < n.left) nav.scrollLeft += Math.floor(p.left - n.left);
+      else if (p.right > n.right) nav.scrollLeft += Math.ceil(p.right - n.right);
+    };
+    show();
+    // jsdom has no document.fonts.
+    const fonts = document.fonts as FontFaceSet | undefined;
+    fonts?.addEventListener("loadingdone", show);
+    window.addEventListener("resize", show);
+    return () => {
+      fonts?.removeEventListener("loadingdone", show);
+      window.removeEventListener("resize", show);
+    };
+  }, [pathname, i18n.language]);
   const actor = me?.actor_id ?? "";
   const roles = me?.roles ?? [];
   const isAdmin = roles.includes("admin");
   return (
-    <header className="flex min-h-16 flex-wrap items-center gap-3.5 px-7">
+    <header className="flex min-h-16 flex-wrap items-center gap-3.5 px-7 py-2">
       <span className="text-lg font-extrabold">{t("app.title")}</span>
       <nav
+        ref={navRef}
         aria-label={t("nav.pages")}
-        className="order-last flex w-full gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden md:order-none md:w-auto md:flex-1 md:justify-center md:overflow-visible"
+        className="order-last flex w-full gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden lg:order-none lg:w-auto lg:flex-1 lg:justify-center lg:overflow-visible"
       >
         {PILLS.map(({ to, key, exact }) => (
           <Link key={to} to={to} activeOptions={{ exact }} className={PILL_CLASS}>
@@ -64,7 +89,7 @@ export default function TopBar({
           </Link>
         ))}
       </nav>
-      <div className="ms-auto flex flex-wrap items-center gap-2 md:ms-0">
+      <div className="ms-auto flex flex-wrap items-center gap-2 lg:ms-0">
         <LanguageSwitch />
         <ThemeToggle />
         <Button asChild variant="dev" className="h-9 px-3.5 text-sm font-semibold">
@@ -89,14 +114,14 @@ export default function TopBar({
                   data-initial={actor.slice(0, 1) || "?"}
                   className="grid size-7 place-items-center rounded-full bg-primary text-xs font-bold text-primary-foreground uppercase before:content-[attr(data-initial)]"
                 />
-                <span dir="ltr" className="max-w-32 truncate">
+                <span dir="ltr" className="max-w-20 truncate sm:max-w-32">
                   {actor}
                 </span>
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-56">
               <DropdownMenuLabel className="flex flex-col gap-1">
-                <span dir="ltr" className="text-sm font-bold break-all text-foreground">
+                <span dir="ltr" className="self-start text-sm font-bold break-all text-foreground">
                   {actor}
                 </span>
                 {roles.length > 0 && (

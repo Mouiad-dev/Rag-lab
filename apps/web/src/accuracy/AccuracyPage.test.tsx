@@ -436,6 +436,10 @@ test("the run dialog renders in Arabic with dir rtl", async () => {
   fireEvent.click(button);
   const dialog = await screen.findByRole("dialog");
   expect(within(dialog).getByText(ar["accuracy.run.title"])).toBeInTheDocument();
+  expect(within(dialog).queryByText("Close")).not.toBeInTheDocument();
+  expect(dialog.querySelector("[data-slot=dialog-close]")).toHaveTextContent(
+    ar["accuracy.run.close"],
+  );
   await waitFor(() => expect(document.documentElement).toHaveAttribute("dir", "rtl"));
 });
 
@@ -448,7 +452,7 @@ test("renders record metrics and null answer metrics as Not recorded", async () 
   await ready();
   expect(screen.getAllByText(en["accuracy.notRecorded"])).toHaveLength(3);
   expect(screen.getAllByText(en["accuracy.searchOnly"])).toHaveLength(3);
-  expect(screen.getByText(/staff-handbook, 5 questions/)).toBeInTheDocument();
+  expect(screen.getByText(/\u2068staff-handbook\u2069, 5 questions/)).toBeInTheDocument();
   expect(screen.getByText(/Speed: not recorded/)).toBeInTheDocument();
   expect(screen.getByText("80%")).toBeInTheDocument();
 });
@@ -514,6 +518,7 @@ test("one trend point shows its hint and no data shows an empty state", async ()
     }),
   });
   expect(await screen.findByText(en["accuracy.trend.hint"])).toBeInTheDocument();
+  expect(screen.getAllByRole("button", { name: /: 50%/ })).toHaveLength(1);
   expect(screen.getByText(en["accuracy.review.empty"])).toBeInTheDocument();
   cleanup();
   setup({ body: overview({ latest: null, unreadable: 0 }) });
@@ -572,8 +577,25 @@ test("null trend points leave gaps and draw no dot", async () => {
   });
   await ready();
   expect(screen.getAllByRole("button", { name: /: \d+%/ })).toHaveLength(2);
-  expect(document.querySelectorAll("svg circle")).toHaveLength(2);
+  expect(document.querySelectorAll("svg circle")).toHaveLength(0);
   expect(document.querySelectorAll("svg line.stroke-chart-1")).toHaveLength(0);
+});
+
+test("a question id keeps its own direction without moving the row header", async () => {
+  await i18n.changeLanguage("ar");
+  setup();
+  await ready();
+  const id = screen.getByText("case-a");
+  expect(id).toHaveAttribute("dir", "ltr");
+  expect(id.closest("th")).not.toHaveAttribute("dir");
+});
+
+test("the review table is a labelled region the keyboard can scroll", async () => {
+  setup();
+  await ready();
+  const region = screen.getByRole("region", { name: /questions to look at/ });
+  expect(region).toHaveAttribute("tabindex", "0");
+  expect(within(region).getByRole("table")).toBeInTheDocument();
 });
 
 test("loading shows the header and a skeleton", async () => {
