@@ -4,6 +4,8 @@
 #   docker compose --profile ollama up -d --build --wait
 # Auth is on by default (tokens). Create the first admin token (printed once):
 #   docker compose run --rm api rag-foundry-auth bootstrap
+# Password sign-in also needs RAG_FOUNDRY_JWT_SECRET in .env and a first admin user:
+#   docker compose run --rm api rag-foundry-auth bootstrap --username <name>
 name: rag-foundry
 
 services:
@@ -59,6 +61,13 @@ services:
       # Bearer tokens by default. Create the first admin token (printed once):
       #   docker compose run --rm api rag-foundry-auth bootstrap
       RAG_FOUNDRY_AUTH_MODE: ${RAG_FOUNDRY_AUTH_MODE:-tokens}
+      # Password sign-in signing key. No value here: compose passes it only when .env or the shell sets
+      # it, and an unset key keeps password sign-in off. `:-` would pass an empty key, which is refused.
+      RAG_FOUNDRY_JWT_SECRET:
+      # Optional provider key store; empty means off. The key id cannot be empty, so it has a default.
+      RAG_FOUNDRY_SECRETS_KEY: ${RAG_FOUNDRY_SECRETS_KEY:-}
+      RAG_FOUNDRY_SECRETS_KEY_ID: ${RAG_FOUNDRY_SECRETS_KEY_ID:-k1}
+      RAG_FOUNDRY_SECRETS_PREVIOUS_KEYS: ${RAG_FOUNDRY_SECRETS_PREVIOUS_KEYS:-}
       RAG_FOUNDRY_TECHNIQUES_CATALOGUE: /app/config/techniques.json
       RAG_FOUNDRY_OLLAMA_BASE_URL: ${RAG_FOUNDRY_OLLAMA_BASE_URL:-http://ollama:11434}
     ports:
@@ -100,6 +109,10 @@ services:
       RAG_FOUNDRY_LOG_LEVEL: ${RAG_FOUNDRY_LOG_LEVEL:-INFO}
       RAG_FOUNDRY_TECHNIQUES_CATALOGUE: /app/config/techniques.json
       RAG_FOUNDRY_OLLAMA_BASE_URL: ${RAG_FOUNDRY_OLLAMA_BASE_URL:-http://ollama:11434}
+      # Optional provider key store; empty means off. The key id cannot be empty, so it has a default.
+      RAG_FOUNDRY_SECRETS_KEY: ${RAG_FOUNDRY_SECRETS_KEY:-}
+      RAG_FOUNDRY_SECRETS_KEY_ID: ${RAG_FOUNDRY_SECRETS_KEY_ID:-k1}
+      RAG_FOUNDRY_SECRETS_PREVIOUS_KEYS: ${RAG_FOUNDRY_SECRETS_PREVIOUS_KEYS:-}
     healthcheck:
       test: ["CMD", "rag-foundry-worker", "--check-heartbeat", "/tmp/worker.heartbeat"]
       interval: 15s
