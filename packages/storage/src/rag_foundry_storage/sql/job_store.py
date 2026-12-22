@@ -175,6 +175,29 @@ class SqlJobStore:
 
         return await self._execute(work)
 
+    async def list_recent(
+        self, scope: Scope, job_types: tuple[str, ...], ended_since: datetime, limit: int
+    ) -> list[JobListItem]:
+        """Active jobs first, then jobs that ended at or after `ended_since`. Never returns payloads."""
+        if limit < 1:
+            raise JobError("job_store_invalid", retryable=False)
+        _check_time(ended_since)
+        columns = ", ".join(c.strip() for c in _JOB_COLUMNS.split(",") if c.strip() not in {"payload_json"})
+
+        async def work(session):
+            result = await session.execute(
+                text(
+                    f"SELECT {columns} FROM jobs WHERE tenant_id=:t AND project_id=:p "
+                    "AND job_type = ANY(CAST(:types AS text[])) "
+                    "AND (status IN ('queued','running','retry_wait') OR updated_at >= :since) "
+                    "ORDER BY (status IN ('queued','running','retry_wait')) DESC, created_at DESC, job_id DESC LIMIT :lim"
+                ),
+                {**_scope_params(scope), "types": list(job_types), "since": ended_since, "lim": limit},
+            )
+            return [JobListItem(record=_record(row), job_type=str(row["job_type"])) for row in result.mappings()]
+
+        return await self._execute(work)
+
     async def get_spec(self, job_id: str) -> JobSpec | None:
         """Load the immutable handler input and retry policy for an execution."""
 

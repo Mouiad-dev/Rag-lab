@@ -641,7 +641,11 @@ export interface paths {
         /** List Index Versions */
         get: operations["list_index_versions_api_v1_projects__project_id__index_versions_get"];
         put?: never;
-        post?: never;
+        /**
+         * Index Project Files
+         * @description Enqueue an index.build job for the newest view of every read file (ADR-0037 D11). No model call here.
+         */
+        post: operations["index_project_files_api_v1_projects__project_id__index_versions_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -713,6 +717,23 @@ export interface paths {
         put?: never;
         /** Cancel Job */
         post: operations["cancel_job_api_v1_projects__project_id__jobs__job_id__cancel_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/pipeline-status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Pipeline Status */
+        get: operations["get_pipeline_status_api_v1_projects__project_id__pipeline_status_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2375,6 +2396,22 @@ export interface components {
             /** Name */
             name?: string | null;
         };
+        /** PipelineBuildingIndexView */
+        PipelineBuildingIndexView: {
+            /** Chunks Planned */
+            chunks_planned: number | null;
+            /** Chunks Saved */
+            chunks_saved: number;
+            /** Files */
+            files: number;
+            /** Id */
+            id: string;
+            /**
+             * Started At
+             * Format: date-time
+             */
+            started_at: string;
+        };
         /** PipelineCreateRequest */
         PipelineCreateRequest: {
             /**
@@ -2386,6 +2423,22 @@ export interface components {
             name: string;
             spec: components["schemas"]["RetrievalPipelineSpec"];
         };
+        /** PipelineFilesView */
+        PipelineFilesView: {
+            /** Count */
+            count: number;
+            /** Last Added At */
+            last_added_at: string | null;
+            /** Versions */
+            versions: number;
+        };
+        /** PipelineIndexView */
+        PipelineIndexView: {
+            building: components["schemas"]["PipelineBuildingIndexView"] | null;
+            /** Files Not Indexed */
+            files_not_indexed: number;
+            ready: components["schemas"]["PipelineReadyIndexView"] | null;
+        };
         /** PipelineIssueView */
         PipelineIssueView: {
             /** Code */
@@ -2396,6 +2449,78 @@ export interface components {
             stage: string;
             /** Technique Id */
             technique_id: string;
+        };
+        /** PipelineJobView */
+        PipelineJobView: {
+            /** Attempt */
+            attempt: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Error Code */
+            error_code: string | null;
+            /** Job Id */
+            job_id: string;
+            /** Job Type */
+            job_type: string;
+            status: components["schemas"]["JobStatus"];
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /** PipelineReadingView */
+        PipelineReadingView: {
+            /** Blocks */
+            blocks: number;
+            /** Chars */
+            chars: number;
+            /** Files Read */
+            files_read: number;
+            /** Files Waiting */
+            files_waiting: number;
+            /** Pages */
+            pages: number | null;
+        };
+        /** PipelineReadyIndexView */
+        PipelineReadyIndexView: {
+            /** Build Ms */
+            build_ms: number | null;
+            /** Chunk Count */
+            chunk_count: number;
+            /** Chunker Id */
+            chunker_id: string;
+            /** Embedding Dim */
+            embedding_dim: number;
+            /** Embedding Model */
+            embedding_model: string;
+            /** Files */
+            files: number;
+            /** Id */
+            id: string;
+            /** Ready At */
+            ready_at: string | null;
+        };
+        /** PipelineStatusView */
+        PipelineStatusView: {
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /**
+             * Contract Version
+             * @constant
+             */
+            contract_version: "1.0";
+            files: components["schemas"]["PipelineFilesView"];
+            index: components["schemas"]["PipelineIndexView"];
+            /** Jobs */
+            jobs: components["schemas"]["PipelineJobView"][] | null;
+            reading: components["schemas"]["PipelineReadingView"];
         };
         /** PipelineSummaryView */
         PipelineSummaryView: {
@@ -5183,6 +5308,37 @@ export interface operations {
             };
         };
     };
+    index_project_files_api_v1_projects__project_id__index_versions_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobAccepted"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     rebuild_index_version_api_v1_projects__project_id__index_versions__index_version_id__rebuild_post: {
         parameters: {
             query?: never;
@@ -5301,6 +5457,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["JobStatusResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_pipeline_status_api_v1_projects__project_id__pipeline_status_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PipelineStatusView"];
                 };
             };
             /** @description Validation Error */

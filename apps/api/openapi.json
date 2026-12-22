@@ -3366,6 +3366,48 @@
         "title": "PatchCredentialRequest",
         "type": "object"
       },
+      "PipelineBuildingIndexView": {
+        "additionalProperties": false,
+        "properties": {
+          "chunks_planned": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chunks Planned"
+          },
+          "chunks_saved": {
+            "title": "Chunks Saved",
+            "type": "integer"
+          },
+          "files": {
+            "title": "Files",
+            "type": "integer"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "started_at": {
+            "format": "date-time",
+            "title": "Started At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "chunks_saved",
+          "chunks_planned",
+          "files",
+          "started_at"
+        ],
+        "title": "PipelineBuildingIndexView",
+        "type": "object"
+      },
       "PipelineCreateRequest": {
         "additionalProperties": false,
         "properties": {
@@ -3387,6 +3429,74 @@
           "spec"
         ],
         "title": "PipelineCreateRequest",
+        "type": "object"
+      },
+      "PipelineFilesView": {
+        "additionalProperties": false,
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "last_added_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Added At"
+          },
+          "versions": {
+            "title": "Versions",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "count",
+          "versions",
+          "last_added_at"
+        ],
+        "title": "PipelineFilesView",
+        "type": "object"
+      },
+      "PipelineIndexView": {
+        "additionalProperties": false,
+        "properties": {
+          "building": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PipelineBuildingIndexView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "files_not_indexed": {
+            "title": "Files Not Indexed",
+            "type": "integer"
+          },
+          "ready": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PipelineReadyIndexView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "ready",
+          "building",
+          "files_not_indexed"
+        ],
+        "title": "PipelineIndexView",
         "type": "object"
       },
       "PipelineIssueView": {
@@ -3419,6 +3529,211 @@
           "fields"
         ],
         "title": "PipelineIssueView",
+        "type": "object"
+      },
+      "PipelineJobView": {
+        "additionalProperties": false,
+        "properties": {
+          "attempt": {
+            "title": "Attempt",
+            "type": "integer"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "error_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Code"
+          },
+          "job_id": {
+            "title": "Job Id",
+            "type": "string"
+          },
+          "job_type": {
+            "title": "Job Type",
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/JobStatus"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "job_id",
+          "job_type",
+          "status",
+          "attempt",
+          "error_code",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "PipelineJobView",
+        "type": "object"
+      },
+      "PipelineReadingView": {
+        "additionalProperties": false,
+        "properties": {
+          "blocks": {
+            "title": "Blocks",
+            "type": "integer"
+          },
+          "chars": {
+            "title": "Chars",
+            "type": "integer"
+          },
+          "files_read": {
+            "title": "Files Read",
+            "type": "integer"
+          },
+          "files_waiting": {
+            "title": "Files Waiting",
+            "type": "integer"
+          },
+          "pages": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pages"
+          }
+        },
+        "required": [
+          "files_read",
+          "files_waiting",
+          "pages",
+          "chars",
+          "blocks"
+        ],
+        "title": "PipelineReadingView",
+        "type": "object"
+      },
+      "PipelineReadyIndexView": {
+        "additionalProperties": false,
+        "properties": {
+          "build_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Build Ms"
+          },
+          "chunk_count": {
+            "title": "Chunk Count",
+            "type": "integer"
+          },
+          "chunker_id": {
+            "title": "Chunker Id",
+            "type": "string"
+          },
+          "embedding_dim": {
+            "title": "Embedding Dim",
+            "type": "integer"
+          },
+          "embedding_model": {
+            "title": "Embedding Model",
+            "type": "string"
+          },
+          "files": {
+            "title": "Files",
+            "type": "integer"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "ready_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ready At"
+          }
+        },
+        "required": [
+          "id",
+          "chunk_count",
+          "files",
+          "embedding_model",
+          "embedding_dim",
+          "chunker_id",
+          "ready_at",
+          "build_ms"
+        ],
+        "title": "PipelineReadyIndexView",
+        "type": "object"
+      },
+      "PipelineStatusView": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "contract_version": {
+            "const": "1.0",
+            "title": "Contract Version",
+            "type": "string"
+          },
+          "files": {
+            "$ref": "#/components/schemas/PipelineFilesView"
+          },
+          "index": {
+            "$ref": "#/components/schemas/PipelineIndexView"
+          },
+          "jobs": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/PipelineJobView"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Jobs"
+          },
+          "reading": {
+            "$ref": "#/components/schemas/PipelineReadingView"
+          }
+        },
+        "required": [
+          "contract_version",
+          "at",
+          "files",
+          "reading",
+          "index",
+          "jobs"
+        ],
+        "title": "PipelineStatusView",
         "type": "object"
       },
       "PipelineSummaryView": {
@@ -9408,6 +9723,44 @@
           }
         },
         "summary": "List Index Versions"
+      },
+      "post": {
+        "description": "Enqueue an index.build job for the newest view of every read file (ADR-0037 D11). No model call here.",
+        "operationId": "index_project_files_api_v1_projects__project_id__index_versions_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobAccepted"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Index Project Files"
       }
     },
     "/api/v1/projects/{project_id}/index-versions/{index_version_id}:rebuild": {
@@ -9642,6 +9995,45 @@
           }
         },
         "summary": "Cancel Job"
+      }
+    },
+    "/api/v1/projects/{project_id}/pipeline-status": {
+      "get": {
+        "operationId": "get_pipeline_status_api_v1_projects__project_id__pipeline_status_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PipelineStatusView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Pipeline Status"
       }
     },
     "/api/v1/projects/{project_id}/pipelines": {

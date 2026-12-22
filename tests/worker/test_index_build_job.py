@@ -16,6 +16,7 @@ from rag_foundry_jobs.index_build import (
     INDEX_BUILD_JOB_TYPE,
     IndexBuildJobPayload,
     index_build_idempotency_key,
+    index_views_idempotency_key,
 )
 from rag_foundry_jobs.ports import JobError
 from rag_foundry_providers.errors import ProviderError
@@ -103,6 +104,50 @@ def test_builds_new_ready_version_with_pinned_chunk_size(tmp_path):
         )
         again = await index.list_chunks(scope, old.id)
         assert [r.text for r in again] == [r.text for r in old_chunks]
+
+    asyncio.run(run())
+
+
+def test_payload_needs_exactly_one_input():
+    pair = {"chunk_size": 400, "chunk_overlap": 0}
+    assert IndexBuildJobPayload(extraction_view_ids=["a", "b"], **pair).source_index_version_id is None
+    for values in (
+        {},
+        {"source_index_version_id": "v1", "extraction_view_ids": ["a"]},
+        {"extraction_view_ids": []},
+        {"extraction_view_ids": ["a", "a"]},
+        {"extraction_view_ids": [f"v{i}" for i in range(101)]},
+    ):
+        with pytest.raises(ValidationError):
+            IndexBuildJobPayload(**values, **pair)
+
+
+def test_views_key_ignores_order_and_changes_with_every_part():
+    base = index_views_idempotency_key(["a", "b"], "k", 400, 40, 0)
+    assert base == index_views_idempotency_key(["b", "a"], "k", 400, 40, 0)
+    assert len(base) <= 200
+    others = {
+        index_views_idempotency_key(["a"], "k", 400, 40, 0),
+        index_views_idempotency_key(["a", "b"], "other", 400, 40, 0),
+        index_views_idempotency_key(["a", "b"], "k", 300, 40, 0),
+        index_views_idempotency_key(["a", "b"], "k", 400, 20, 0),
+        index_views_idempotency_key(["a", "b"], "k", 400, 40, 1),
+    }
+    assert len(others) == 5 and base not in others
+
+
+def test_builds_from_named_views_and_rechecks_scope(tmp_path):
+    async def run():
+        scope, view, index, _service, old, handler = await _env(tmp_path, LexicalTestEmbedder())
+        payload = IndexBuildJobPayload(extraction_view_ids=[view.id], chunk_size=200, chunk_overlap=20)
+        with pytest.raises(JobError) as info:
+            await handler.run(Ctx(make_scope()), payload)
+        assert (info.value.code, info.value.retryable) == ("index_source_not_found", False)
+        assert len(await index.list_index_versions(scope)) == 1
+        await handler.run(Ctx(scope), payload)
+        (new,) = [v for v in await index.list_index_versions(scope) if v.id != old.id]
+        assert new.state == IndexState.READY and new.extraction_view_ids == (view.id,)
+        assert new.planned_chunk_count == new.chunk_count > 0
 
     asyncio.run(run())
 

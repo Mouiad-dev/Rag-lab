@@ -28,6 +28,7 @@ from rag_foundry_domain.extraction import (
     ExtractionView,
     NewExtraction,
 )
+from rag_foundry_domain.pipeline_status import CorpusStats
 from rag_foundry_domain.ports import DocumentRepository, DocumentSummary, ExtractionRepository
 
 Clock = Callable[[], datetime]
@@ -519,6 +520,45 @@ class InMemoryExtractionRepository:
     async def list_views(self, scope: Scope, document_version_id: str) -> list[ExtractionView]:
         self._require_version(scope, document_version_id)
         return self._order([v for v in self._in_scope(scope) if v.document_version_id == document_version_id])
+
+    def _latest_versions(self, scope: Scope) -> dict[str, DocumentVersion]:
+        latest: dict[str, DocumentVersion] = {}
+        for v in self._documents._versions:
+            if (v.tenant_id, v.project_id) != (scope.tenant_id, scope.project_id):
+                continue
+            if v.document_id not in latest or v.version_number > latest[v.document_id].version_number:
+                latest[v.document_id] = v
+        return latest
+
+    def newest_views(self, scope: Scope) -> list[ExtractionView]:
+        """Newest view of every document's latest version (test implementation detail, not part of the port)."""
+        latest = {v.id for v in self._latest_versions(scope).values()}
+        # Views are visited oldest first, so the newest view of a version wins.
+        views = {
+            v.document_version_id: v for v in self._order(self._in_scope(scope)) if v.document_version_id in latest
+        }
+        return [v for version_id, v in views.items() if version_id in latest]
+
+    async def corpus_stats(self, scope: Scope) -> CorpusStats:
+        own = (scope.tenant_id, scope.project_id)
+        versions = [v for v in self._documents._versions if (v.tenant_id, v.project_id) == own]
+        views = self.newest_views(scope)
+        pages = [v.page_count for v in views if v.page_count is not None]
+        return CorpusStats(
+            files=sum((d.tenant_id, d.project_id) == own for d in self._documents._documents.values()),
+            versions=len(versions),
+            last_added_at=max((v.created_at for v in versions), default=None),
+            files_read=len(views),
+            files_waiting=len(self._latest_versions(scope)) - len(views),
+            pages=sum(pages) if pages else None,
+            chars=sum(v.char_count for v in views),
+            blocks=sum(v.block_count for v in views),
+        )
+
+    async def latest_view_ids(self, scope: Scope, *, limit: int) -> tuple[str, ...]:
+        if limit < 1:
+            raise ValueError("invalid limit")
+        return tuple(sorted(v.id for v in self.newest_views(scope))[:limit])
 
 
 def make_new_extraction(

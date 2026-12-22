@@ -46,6 +46,7 @@ class NewIndexVersion(IndexConfig):
     extraction_view_ids: Annotated[tuple[Uuid4, ...], Field(min_length=1, max_length=100)]
     corpus_sha256: Sha256Hex
     unanchored_chunk_count: Annotated[int, Field(ge=0)]
+    planned_chunk_count: Annotated[int, Field(ge=0)] | None = None  # None: created before migration 0028
 
     @model_validator(mode="after")
     def _view_order(self) -> "NewIndexVersion":

@@ -198,7 +198,9 @@ def test_upgrade_downgrade():
         try:
             async with db.sessionmaker() as session:
                 assert await session.scalar(text("SELECT to_regclass('pdf_page_sets')")) is not None
-                assert await session.scalar(text("SELECT version_num FROM alembic_version")) == "0027_credentials"
+                assert (
+                    await session.scalar(text("SELECT version_num FROM alembic_version")) == "0028_index_planned_chunks"
+                )
         finally:
             await db.dispose()
 

@@ -173,6 +173,8 @@ async def test_migration_0025_roundtrip():
         await asyncio.to_thread(run_migrations, _url(), "upgrade", "head")
         async with db.engine.connect() as connection:
             assert await connection.scalar(text("SELECT to_regclass('run_usage_runs') IS NOT NULL"))
-            assert await connection.scalar(text("SELECT version_num FROM alembic_version")) == "0027_credentials"
+            assert (
+                await connection.scalar(text("SELECT version_num FROM alembic_version")) == "0028_index_planned_chunks"
+            )
     finally:
         await factory.close()

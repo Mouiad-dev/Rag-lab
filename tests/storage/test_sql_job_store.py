@@ -126,7 +126,7 @@ async def test_schema_migration_and_scope_filtered_reads():
         assert await store.get(row.job_id, other_scope) is None
         async with db.sessionmaker() as session:
             result = await session.execute(text("SELECT version_num FROM alembic_version"))
-            assert result.scalar_one() == "0027_credentials"
+            assert result.scalar_one() == "0028_index_planned_chunks"
             tables = await session.execute(
                 text("""SELECT count(*) FROM information_schema.tables
                 WHERE table_schema=current_schema() AND table_name IN ('jobs','job_events','job_schedules')""")
@@ -390,6 +390,44 @@ async def test_list_jobs_order_paging_and_scope_without_payload():
         page = await store.list_jobs(scope, 1, rows[0].record.created_at)
         assert [r.record.job_id for r in page] == [ids[1]]
         assert await store.list_jobs(scope, 10, _T0) == []
+    finally:
+        await db.dispose()
+
+
+@run
+async def test_list_recent_filters_type_scope_and_end_time():
+    from rag_foundry_storage.sql.job_queue import SqlJobQueue
+
+    db, scope, store = await _store()
+    other = _scope()
+    await ensure_local_scope(db.uow, other)
+    try:
+        queue = SqlJobQueue(store, lambda *_: None)
+
+        async def add(sc, key, job_type, minutes):
+            spec = _spec(sc, key).model_copy(update={"job_type": job_type})
+            return (await store.insert_or_get(spec, now=_T0 + timedelta(minutes=minutes))).job_id
+
+        waiting = await add(scope, "waiting", "index.build", 0)
+        ended_early = await add(scope, "ended-early", "index.build", 1)
+        ended_late = await add(scope, "ended-late", "extraction.run", 2)
+        await add(scope, "other-type", "scout.run", 3)
+        await add(other, "foreign", "index.build", 4)
+        await store.request_cancel(ended_early, scope, _T0 + timedelta(minutes=10))
+        await store.request_cancel(ended_late, scope, _T0 + timedelta(minutes=30))
+
+        async def recent(limit):
+            rows = await queue.list_recent(
+                scope,
+                job_types=("extraction.run", "index.build"),
+                ended_since=_T0 + timedelta(minutes=20),
+                limit=limit,
+            )
+            return [(r.record.job_id, r.job_type) for r in rows]
+
+        # The active job comes first although it is older, so a small limit never drops it.
+        assert await recent(10) == [(waiting, "index.build"), (ended_late, "extraction.run")]
+        assert await recent(1) == [(waiting, "index.build")]
     finally:
         await db.dispose()
 
