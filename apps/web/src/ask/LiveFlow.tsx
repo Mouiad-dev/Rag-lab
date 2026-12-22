@@ -167,7 +167,7 @@ function TopFlow({ flow, costs, hints }: LiveFlowProps) {
       className="sticky top-0 z-10 flex flex-col gap-3 rounded-card border bg-card px-5 pt-4 pb-3.5"
     >
       <div className="flex flex-wrap items-center gap-5">
-        <div className="min-w-0 flex-1 basis-full overflow-x-auto lg:basis-0">
+        <div className="-my-1 min-w-0 flex-1 basis-full overflow-x-auto py-1 lg:basis-0">
           <ol className="grid grid-cols-5 sm:min-w-[520px]">
             {STOP_ORDER.map((id, i) => {
               const s = info(id);
