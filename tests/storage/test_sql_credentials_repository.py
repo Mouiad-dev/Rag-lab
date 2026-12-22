@@ -70,7 +70,7 @@ async def _truncate():
 
 
 def _cipher():
-    return AesGcmSecretCipher({"test-key": b"K" * 32}, "test-key")
+    return AesGcmSecretCipher(("test-key", b"K" * 32), {})
 
 
 class _MappedRepo:

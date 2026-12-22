@@ -7,7 +7,7 @@ from contextlib import asynccontextmanager
 import pytest
 from pydantic import ValidationError
 from rag_foundry_core.settings import Settings
-from rag_foundry_worker.main import main
+from rag_foundry_worker.main import is_fresh, main
 
 
 @pytest.fixture(autouse=True)
@@ -59,6 +59,15 @@ def test_check_heartbeat_exclusive_with_once(tmp_path):
 def test_check_heartbeat_exclusive_with_heartbeat_file(tmp_path):
     with pytest.raises(SystemExit):
         main(["--check-heartbeat", str(tmp_path / "hb"), "--heartbeat-file", str(tmp_path / "x")])
+
+
+def test_is_fresh_allows_a_small_clock_difference_only(tmp_path):
+    hb = tmp_path / "hb"
+    hb.touch()
+    mtime = hb.stat().st_mtime
+    assert is_fresh(hb, 30, mtime - 0.02)
+    assert not is_fresh(hb, 30, mtime - 5)
+    assert not is_fresh(hb, 30, mtime + 31)
 
 
 def test_check_heartbeat_future_mtime_is_stale(tmp_path):

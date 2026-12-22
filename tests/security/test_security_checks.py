@@ -132,6 +132,19 @@ def test_audit_python_clean_report_passes(monkeypatch: pytest.MonkeyPatch) -> No
     assert sc.audit_python(set()) == 0
 
 
+def test_detect_secrets_runs_in_utf8_mode(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Without it, Windows skips files it cannot decode and reports nothing for them.
+    seen: list[dict] = []
+
+    def fake_run(cmd, **kwargs):
+        seen.append(kwargs)
+        return _completed(cmd, json.dumps({"results": {}}))
+
+    monkeypatch.setattr(sc.subprocess, "run", fake_run)
+    sc.run_detect_secrets(["a.md"])
+    assert seen[0]["env"]["PYTHONUTF8"] == "1"
+
+
 def test_cmd_secrets_end_to_end_with_mocked_subprocess(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys) -> None:
     known = "".join(["kno", "wn"])
     fresh = "".join(["fre", "sh"])

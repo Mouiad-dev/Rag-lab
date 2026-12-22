@@ -38,10 +38,8 @@ Work on branch `v1.2/calm-ui-and-login`, not yet merged. The package versions ar
 
 ### Not run
 
-- `-m db` tests for migrations 0026 and 0027: these migrations have never run on Postgres. Migrations 0024 and 0025 passed on 2026-12-16.
 - Live Ollama runs and paid provider runs of the new features. Test connection was tested only with mock transports.
 - The new sign-in and pages by hand against the Docker stack.
-- The `web-e2e` CI job: not proven until the branch is pushed.
 - A manual screen-reader audit. The axe scan is automated and does not replace one.
 - A native-speaker review of the new Arabic text.
 

@@ -103,7 +103,10 @@ def run_detect_secrets(names: list[str]) -> dict:
             cwd=ROOT,
             capture_output=True,
             text=True,
+            encoding="utf-8",
             check=False,
+            # Without UTF-8 mode, detect-secrets on Windows silently skips files it cannot decode.
+            env={**os.environ, "PYTHONUTF8": "1"},
         )
         if proc.returncode != 0:
             raise RuntimeError(f"detect-secrets exited {proc.returncode}")

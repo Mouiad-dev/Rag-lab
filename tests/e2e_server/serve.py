@@ -208,7 +208,7 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     password = os.environ.get(PASSWORD_ENV, "")
     if not password:
-        print(f"refused: {PASSWORD_ENV} is not set", file=sys.stderr)
+        print("refused: the admin password environment variable is not set", file=sys.stderr)
         return 2
     app = build_app(password)
     loop = "asyncio:SelectorEventLoop" if sys.platform == "win32" else "auto"

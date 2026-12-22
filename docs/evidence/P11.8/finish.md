@@ -43,10 +43,17 @@ A visual check of all 12 routes (1440x900 and 390x844, English and Arabic, light
 - `apps/api/openapi.json` and `apps/web/src/api/schema.d.ts` were already current: regenerating both gave no diff.
 - `uv run python scripts/security_checks.py secrets`: 37 new hits were read one by one and added to `.secrets.baseline`. All are field names, UI labels, timestamps, one hash of an empty config, or made-up test values. Rerun: 112 findings, 112 baselined, 0 new.
 
+## First CI run (PR 6, run 51063744620, 2026-12-22)
+
+- Passed: `web-e2e` (first run, Playwright Chromium on Linux), `web`, `check (ubuntu-latest)`, `security-tests-windows`, `dependency-audit`, three CodeQL analyses.
+- `db-tests`: 229 passed, 2 failed, 6 skipped. All migrations up to 0027 ran on Postgres for the first time. Both failures were in the tests: they built the cipher with the wrong arguments. `security-tests` failed on the same tests.
+- `check (windows-latest)`: 1 failed, 5431 passed. The worker health check called a file stale when its time was a few ms ahead of the clock. It now allows 1 s.
+- `secret-scan`: 1 new hit, a CSS class name in a P11.2 spec. The scan on Windows had silently skipped files it could not decode; it now runs in UTF-8 mode and gives the same 113 findings as Linux.
+- CodeQL: an error message in the test server printed the name (not the value) of the password variable. The message no longer uses it.
+- Local after the fixes: `pytest tests/worker/test_main.py tests/security/test_security_checks.py tests/e2e_server` 50 passed; secret scan 0 new. The two database tests need Postgres, so only the next CI run can prove them.
+
 ## Not run
 
-- The `web-e2e` CI job (added, not proven until the branch is pushed). It uses the Playwright Chromium on Linux, so results may differ from local Chrome.
-- `-m db` tests for migrations 0026 and 0027: they have never run on Postgres (Docker cannot start on this machine).
 - Live Ollama or paid provider runs of the new features.
 - Manual screen-reader and keyboard-only audits. Dialogs and open menus are not in the axe scan.
 - Native-speaker review of the new Arabic text.

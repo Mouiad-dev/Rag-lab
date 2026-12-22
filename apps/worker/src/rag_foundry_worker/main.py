@@ -60,13 +60,17 @@ async def _seed_scout_schedule_if_enabled(settings: Settings, config: ScoutConfi
     await ensure_scout_schedule(settings.job_engine, engine, LOCAL_DEV_SCOPE, config.schedule_cron)
 
 
+# File times and time.time() come from different clocks (on Windows they differ by some ms).
+_CLOCK_SKEW_SECONDS = 1.0
+
+
 def is_fresh(path: Path, max_age: float, now: float) -> bool:
     """Return True if path exists and its mtime is at most max_age seconds old (not in the future)."""
     try:
         mtime = path.stat().st_mtime
     except OSError:
         return False
-    return 0 <= now - mtime <= max_age
+    return -_CLOCK_SKEW_SECONDS <= now - mtime <= max_age
 
 
 def _touch(path: Path | None) -> None:
