@@ -44,7 +44,7 @@ from rag_foundry_core.settings import Settings  # noqa: E402
 from rag_foundry_domain import LOCAL_DEV_SCOPE  # noqa: E402
 from rag_foundry_domain.documents import new_id  # noqa: E402
 from rag_foundry_domain.index_testing import InMemoryIndexRepository  # noqa: E402
-from rag_foundry_domain.runtime_settings import RuntimeSettings  # noqa: E402
+from rag_foundry_domain.runtime_settings import AnswerSettings, RuntimeSettings  # noqa: E402
 from rag_foundry_domain.testing import InMemoryDocumentRepository, InMemoryExtractionRepository  # noqa: E402
 from rag_foundry_domain.uow_testing import InMemoryUnitOfWorkFactory  # noqa: E402
 from rag_foundry_domain.users import User  # noqa: E402
@@ -83,7 +83,8 @@ def _responder(request):
     """Cite the retrieved fact (Arabic one if the question is Arabic); else report insufficient evidence."""
     user = next(m.content for m in request.messages if m.role == "user")
     blocks = [(m.group(1), m.group(3)) for m in _EVIDENCE.finditer(user)]
-    arabic = any("؀" <= c <= "ۿ" for c in user[: user.find("<<<EVIDENCE")] if user.find("<<<EVIDENCE") > 0)
+    asked = _EVIDENCE.sub("", user)  # the question and instructions, without the evidence blocks
+    arabic = any("؀" <= c <= "ۿ" for c in asked)
     for fact in (FACT_AR, FACT_EN) if arabic else (FACT_EN, FACT_AR):
         for marker, body in blocks:
             if fact in body:
@@ -158,7 +159,11 @@ def _make_lifespan(settings: Settings, password: str, info: dict):
             def factory(ledger, _budget, _retry, _tokens):
                 return RecordingChatModel(chat, ledger), RecordingEmbeddingModel(embed, ledger)
 
-            runner = LocalRunner(uow, anchors, model_factory=factory, base=RuntimeSettings())
+            # The answer gate needs a score floor keyed provider/model/dim; the lexical embedder has none.
+            profile = embed.profile
+            floor_key = f"{profile.provider}/{profile.model}/{profile.capabilities.embedding_dim}"
+            base = RuntimeSettings(answer=AnswerSettings(min_scores={floor_key: 0.0}))
+            runner = LocalRunner(uow, anchors, model_factory=factory, base=base)
             container = AppContainer(
                 settings,
                 intake,

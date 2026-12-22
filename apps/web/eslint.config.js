@@ -23,7 +23,7 @@ export default tseslint.config(
     rules: reactHooks.configs.recommended.rules,
   },
   {
-    files: ["scripts/**/*.{js,mjs,ts}", "*.config.{js,ts}", "e2e/**/*.ts"],
+    files: ["scripts/**/*.{js,mjs,ts}", "*.config.{js,ts}", "e2e/**/*.ts", "e2e-full/**/*.ts"],
     languageOptions: { globals: globals.node },
   },
 );
