@@ -5,6 +5,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 Versions are tracked in the workspace packages and `apps/web/package.json`; `scripts/release.py check` verifies they agree.
 
+## [1.3.0] - unreleased
+
+Work on branch `v1.3/pipeline-3d`, on top of 1.2.0.
+
+### Added
+
+- 3D view of the whole pipeline on the How it works page (`/flow`): 12 steps that you can turn, click and walk through, with live counts and a link to each step's screen. English and Arabic, light and dark, desktop and phone. No 3D library is used. The moving boxes show the direction only, not real traffic.
+- A link from Ask to the How it works page.
+
 ## [1.2.0] - unreleased
 
 Work on branch `v1.2/calm-ui-and-login`, not yet merged. The package versions are still 0.1.0. Details and exact results are in `docs/PROGRESS.md` (P11 rows).

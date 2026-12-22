@@ -472,6 +472,14 @@ export default function AskPage({ client, before }: AskPageProps) {
         {costLine}
         {placement === "bottom" && flowNode}
         {composer}
+        {!hasRun && (
+          <Link
+            to="/flow"
+            className="self-start text-sm font-semibold text-primary underline underline-offset-4"
+          >
+            {t("ask.howItWorks")}
+          </Link>
+        )}
       </div>
       {placement === "side" && flowNode}
       <SourceDrawer

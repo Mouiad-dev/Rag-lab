@@ -9,6 +9,7 @@ import { ASK_K } from "../ask/AskPage.tsx";
 import { STOP_ORDER } from "../ask/stops.ts";
 import { LoadingState } from "../components/states.tsx";
 import { PROJECT_ID } from "../config.ts";
+import Pipeline3D from "./pipeline3d/Pipeline3D.tsx";
 
 const MAX_NAMES = 3;
 
@@ -285,6 +286,7 @@ export default function HowItWorksPage({ client }: { client: ApiClient }) {
   return (
     <div className="mx-auto flex w-full max-w-[1160px] flex-col gap-7">
       {back}
+      <Pipeline3D client={client} />
       {content}
     </div>
   );

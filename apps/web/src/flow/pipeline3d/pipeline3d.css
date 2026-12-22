@@ -1,0 +1,45 @@
+/* Material colours of the 3D pipeline scene; the lane colours follow the Calm theme. */
+.p3 {
+  --p3-files: var(--chart-1);
+  --p3-ask: #d08a1d;
+  --p3-learn: #55799b;
+  --p3-paper: #ffffff;
+  --p3-ink: #8fa79b;
+  --p3-pad: #f8faf9;
+  --p3-belt: #c3d1c9;
+  --p3-side: #0b1f17;
+}
+.dark .p3 {
+  --p3-ask: #f0b64a;
+  --p3-learn: #8fb4d6;
+  --p3-paper: #dcebe3;
+  --p3-ink: #6b8578;
+  --p3-pad: #2b4137;
+  --p3-belt: #44594f;
+  --p3-side: #000000;
+}
+.p3-packet {
+  animation: p3-move 2.6s linear infinite;
+}
+.p3-paused .p3-packet {
+  animation-play-state: paused;
+}
+@keyframes p3-move {
+  0% {
+    transform: translate(0, 0);
+    opacity: 0;
+  }
+  15%,
+  85% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate(var(--p3-dx), var(--p3-dy));
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .p3-packet {
+    animation: none;
+  }
+}
