@@ -33,22 +33,24 @@ The API requires a token by default: paste an API token (created with the bootst
 
 ## End-to-end tests
 
-Playwright tests in `e2e/*.e2e.ts` cover the main journeys of the pipeline flow and the step pages:
+There are two Playwright suites. Neither downloads a browser (do not run `npx playwright install`); both use your installed Google Chrome. Neither is part of `npm test`, CI or `scripts/tasks.py`.
 
-- `/` redirects to `/flow`, which shows the ordered list of the 12 steps.
-- A step link or canvas card opens its step page, and selecting a card updates the Inspector.
-- The step strip moves between steps and marks exactly the current step.
-- Each step page shows one h1, "Step N of 12", the step strip and the Inspector "What it does".
-- Switching to Arabic sets `dir="rtl"`.
-- At 375 px there is no horizontal scroll, and the Inspector opens as a sheet.
+### Stubbed suite: `npm run e2e`
 
-The API is stubbed in the browser (`e2e/stubs.ts`): every `/api/**` and `/health` call gets JSON shaped like `apps/api/openapi.json`, `/api/v1/auth/me` returns a dev-mode user, and requests to any other host are blocked. No API server, database or keys are needed.
+Tests in `e2e/*.e2e.ts` run against the Vite dev server. The API is stubbed in the browser (`e2e/stubs.ts`): every `/api/**` and `/health` call gets JSON typed with `components["schemas"]` from `src/api/schema.d.ts` (so API drift fails `npm run typecheck`), `/api/v1/auth/me` returns a signed-in admin, the session refresh returns a fake token, and requests to any other host are blocked and asserted empty. No API server, database or keys are needed.
+
+- `flow.e2e.ts`: old routes redirect (`/documents`, `/chunking`, `/tasks`); `/dev/overview` lists the 12 steps; step links, canvas cards and the step strip; each step page under `/dev/*` has one h1, its title, "Step N of 12" and the Inspector; Arabic sets `dir="rtl"`; at 375 px there is no horizontal scroll.
+- `followups.e2e.ts`: Inspector wording on Experiments, safe catalogue error messages, Inspector sheet on narrow screens.
+- `pages.e2e.ts`: in English and Arabic, light read-only checks of `/accuracy` (title and "Not recorded"), `/dev/keys` (masked key only), `/files` (two rows) and `/inbox` (approval with Approve and Reject, task with Cancel); one h1 per page; Arabic sets `dir="rtl"`. Nothing is confirmed, so no write is sent.
+
+### Full-stack suite: `npm run e2e:full`
+
+`e2e-full/journey.e2e.ts` runs a real browser against a real local API server with in-memory storage and fake models (`playwright.fullstack.config.ts`). It signs in, asks a question in English and in Arabic, watches the live flow, opens a source, checks cost and signs out. Only localhost traffic is allowed.
 
 Run from `apps/web`:
 
 ```bash
 npm run e2e                       # starts Vite on 127.0.0.1:5174 and uses your installed Google Chrome
 E2E_CHANNEL=msedge npm run e2e    # use installed Microsoft Edge instead
+npm run e2e:full                  # the full-stack journey
 ```
-
-No browser is downloaded (do not run `npx playwright install`). These tests are not part of `npm test`, CI or `scripts/tasks.py`.
