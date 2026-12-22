@@ -203,7 +203,7 @@ def test_history_runs_gitleaks_with_redaction(monkeypatch: pytest.MonkeyPatch) -
 
     monkeypatch.setattr(sc.subprocess, "run", fake_run)
     assert sc.main(["history"]) == 1
-    assert calls == [["/bin/gitleaks", "git", "--redact", "--no-banner", "--exit-code", "1"]]
+    assert calls == [["/bin/gitleaks", "git", "--redact", "--verbose", "--no-banner", "--exit-code", "1"]]
 
 
 def _npm_report() -> dict:
