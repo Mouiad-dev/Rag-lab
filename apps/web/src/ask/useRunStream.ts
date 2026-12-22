@@ -15,6 +15,14 @@ import { flowReducer, initialFlow, type FlowView } from "./flowState.ts";
 
 const API_BASE: string = import.meta.env.VITE_API_BASE_URL ?? "";
 
+/** The event stream of one run; stored events are sent again from the start. */
+export function runEventsUrl(projectId: string, runId: string): string {
+  return (
+    `${API_BASE}/api/v1/projects/${encodeURIComponent(projectId)}` +
+    `/runs/${encodeURIComponent(runId)}/events`
+  );
+}
+
 export type RunBody =
   | { contract_version: "1.1"; k: number; question: string; technique_id: "R01" }
   | {
@@ -146,8 +154,20 @@ export interface RunStream {
   reconnect: () => void;
 }
 
-export function useRunStream(client: ApiClient, projectId: string): RunStream {
-  const [state, dispatch] = useReducer(streamReducer, initialStream);
+export function useRunStream(
+  client: ApiClient,
+  projectId: string,
+  /** Also gets every action, in order (the 3D view paces them). Must be stable. */
+  onAction?: (action: RunAction) => void,
+): RunStream {
+  const [state, apply] = useReducer(streamReducer, initialStream);
+  const dispatch = useCallback(
+    (action: RunAction) => {
+      apply(action);
+      onAction?.(action);
+    },
+    [onAction],
+  );
   const [cancelling, setCancelling] = useState(false);
   const [cancelFailed, setCancelFailed] = useState(false);
   const controller = useRef<AbortController | null>(null);
@@ -166,9 +186,7 @@ export function useRunStream(client: ApiClient, projectId: string): RunStream {
       const ctl = new AbortController();
       controller.current = ctl;
       const current = () => controller.current === ctl;
-      const url =
-        `${API_BASE}/api/v1/projects/${encodeURIComponent(projectId)}` +
-        `/runs/${encodeURIComponent(runId)}/events`;
+      const url = runEventsUrl(projectId, runId);
       void subscribeEvents({
         url,
         ...(lastSeq !== null ? { lastEventId: String(lastSeq) } : {}),
@@ -197,7 +215,7 @@ export function useRunStream(client: ApiClient, projectId: string): RunStream {
         },
       });
     },
-    [projectId],
+    [projectId, dispatch],
   );
 
   // Resume this project's stored run after a reload: full replay (no Last-Event-ID) so the
@@ -220,7 +238,7 @@ export function useRunStream(client: ApiClient, projectId: string): RunStream {
       controller.current?.abort();
       controller.current = null;
     };
-  }, [projectId, attach]);
+  }, [projectId, attach, dispatch]);
 
   const busy = run.phase === "starting" || (run.phase === "running" && run.conn !== "failed");
 
@@ -255,7 +273,7 @@ export function useRunStream(client: ApiClient, projectId: string): RunStream {
       dispatch({ kind: "attached", runId: started.runId });
       attach(started.runId, null);
     },
-    [client, projectId, attach],
+    [client, projectId, attach, dispatch],
   );
 
   const cancel = useCallback(async () => {
@@ -284,7 +302,7 @@ export function useRunStream(client: ApiClient, projectId: string): RunStream {
     } finally {
       setCancelling(false);
     }
-  }, [client, projectId, run.runId, cancelling]);
+  }, [client, projectId, run.runId, cancelling, dispatch]);
 
   const reconnect = useCallback(() => {
     if (run.runId !== null) attach(run.runId, seqRef.current);

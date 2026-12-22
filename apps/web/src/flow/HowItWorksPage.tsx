@@ -5,7 +5,7 @@ import { useId } from "react";
 import { useTranslation } from "react-i18next";
 import { cn } from "@/lib/utils";
 import type { ApiClient } from "../api/client.ts";
-import { ASK_K } from "../ask/AskPage.tsx";
+import { ASK_K } from "../ask/useAskRun.ts";
 import { STOP_ORDER } from "../ask/stops.ts";
 import { LoadingState } from "../components/states.tsx";
 import { PROJECT_ID } from "../config.ts";

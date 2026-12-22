@@ -86,11 +86,12 @@ export async function uploadVersion(
   return data;
 }
 
+/** Queue the reading job of a version and return its state; asking twice gives the same job. */
 export async function enqueueRead(
   client: ApiClient,
   documentId: string,
   versionId: string,
-): Promise<void> {
+): Promise<{ jobId: string; failed: boolean }> {
   const { data, error } = await client.POST(
     "/api/v1/projects/{project_id}/documents/{document_id}/versions/{version_id}/extractions",
     {
@@ -102,6 +103,10 @@ export async function enqueueRead(
   if (error || !data) {
     throw new Error("extraction_request_failed");
   }
+  return {
+    jobId: data.job_id,
+    failed: data.status === "failed" || data.status === "cancelled",
+  };
 }
 
 /** Short label key for a media type; null when the raw type should be shown. */

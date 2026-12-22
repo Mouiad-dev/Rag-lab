@@ -26,7 +26,8 @@ export default defineConfig({
   },
   webServer: [
     {
-      command: "uv run python ../../tests/e2e_server/serve.py --port 8765",
+      command:
+        "uv run python ../../tests/e2e_server/serve.py --port 8765 --embed-delay-ms 250 --batch-size 4",
       url: "http://127.0.0.1:8765/health",
       reuseExistingServer: false,
       timeout: 120_000,

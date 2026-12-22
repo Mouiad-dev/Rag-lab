@@ -11,8 +11,22 @@ Work on branch `v1.3/pipeline-3d`, on top of 1.2.0.
 
 ### Added
 
-- 3D view of the whole pipeline on the How it works page (`/flow`): 12 steps that you can turn, click and walk through, with live counts and a link to each step's screen. English and Arabic, light and dark, desktop and phone. No 3D library is used. The moving boxes show the direction only, not real traffic.
+- Live 3D view of the whole pipeline on the How it works page (`/flow`): 12 steps that you can turn, click and walk through. Ask a question or add a file there and watch the real run go through: each step lights up when it works and shows the number and time the system reported. Nothing moves when nothing runs. The last question can be replayed from its stored events. English and Arabic, light and dark, desktop and phone. No 3D library is used.
+- "Make them searchable": admins can index every file that was read, from the 3D view. Before this, a file added in the web app was read but never reached the search index; only the `rag-foundry-index` command could add it.
+- `GET /projects/{id}/pipeline-status` with real counts, job states and index build progress, and `POST /projects/{id}/index-versions` to index all read files. Migration 0028 adds `index_versions.planned_chunk_count`.
 - A link from Ask to the How it works page.
+
+### Known limits
+
+- Reading a file has no progress inside it: Extract, Normalize and Source anchors run in one job and light up together.
+- Questions from Ask do not use the Rerank step yet; the view says so.
+- An index holds at most 100 files.
+
+### Not run
+
+- Migration 0028 and the new SQL on Postgres before the first CI run.
+- The live view with real Ollama models, on a real phone, or with a screen reader.
+- A native-speaker review of the new Arabic text.
 
 ## [1.2.0] - unreleased
 

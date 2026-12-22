@@ -37,7 +37,7 @@ const PLATFORM = 0.32;
 /** How far the selected station rises above its platform. */
 export const LIFT = 0.24;
 /** Height of the point a label hangs on, above the pad. */
-export const LABEL_Z = 1.75;
+export const LABEL_Z = 1.9;
 
 const col = (i: number) => (i - 2.5) * GAP;
 
@@ -59,110 +59,214 @@ const LAYOUT: Station[] = [
 /** [x, y, z, w, d, h, tone], relative to the middle of the pad's top. */
 type Block = readonly [number, number, number, number, number, number, Tone];
 
-const grid = [-0.48, -0.14, 0.2];
+/** What the models are built from. Every field is a real number from the system, or empty. */
+export interface SceneData {
+  files: number;
+  pages: number;
+  blocks: number;
+  pieces: number;
+  /** 0..1: how much of the index is saved; 1 when it is ready, 0 when there is none. */
+  indexed: number;
+  /** One entry per piece found for the question, best first. */
+  hits: { score: number; used: boolean }[];
+  /** Pieces found before their scores arrive. */
+  found: number;
+  kept: number;
+  /** Characters of the answer so far. */
+  written: number;
+  cited: number;
+  checked: boolean;
+  /** Hit rates (0..1) of the last tests, oldest first. */
+  hitRates: number[];
+}
 
-const MODELS: Record<string, readonly Block[]> = {
-  // A page dropping into a tray.
-  upload: [
-    [-0.55, -0.4, 0, 1.1, 0.8, 0.2, "lane"],
-    [-0.36, -0.06, 0.2, 0.72, 0.12, 0.9, "paper"],
-    [-0.22, 0.06, 0.82, 0.44, 0.04, 0.09, "ink"],
-    [-0.22, 0.06, 0.62, 0.44, 0.04, 0.09, "ink"],
-    [-0.22, 0.06, 0.42, 0.28, 0.04, 0.09, "ink"],
-  ],
-  // A page under a scanner gate.
-  extract: [
-    [-0.42, -0.6, 0, 0.84, 1.2, 0.1, "paper"],
-    [-0.28, -0.46, 0.1, 0.56, 0.1, 0.04, "ink"],
-    [-0.28, 0.2, 0.1, 0.56, 0.1, 0.04, "ink"],
-    [-0.28, 0.4, 0.1, 0.36, 0.1, 0.04, "ink"],
-    [-0.62, -0.1, 0, 0.14, 0.2, 0.75, "lane"],
-    [0.48, -0.1, 0, 0.14, 0.2, 0.75, "lane"],
-    [-0.62, -0.1, 0.75, 1.24, 0.2, 0.16, "lane"],
-  ],
-  // Even, tidy lines.
-  normalize: [
-    [-0.55, -0.52, 0, 1.1, 0.26, 0.34, "paper"],
-    [-0.55, -0.13, 0, 1.1, 0.26, 0.34, "lane"],
-    [-0.55, 0.26, 0, 1.1, 0.26, 0.34, "paper"],
-  ],
-  // Pins in a page.
-  anchors: [
-    [-0.5, -0.58, 0, 1, 1.16, 0.1, "paper"],
-    [-0.31, -0.32, 0.1, 0.08, 0.08, 0.55, "ink"],
-    [-0.4, -0.41, 0.65, 0.26, 0.26, 0.26, "lane"],
-    [0.23, -0.02, 0.1, 0.08, 0.08, 0.38, "ink"],
-    [0.14, -0.11, 0.48, 0.26, 0.26, 0.26, "lane"],
-    [-0.21, 0.3, 0.1, 0.08, 0.08, 0.24, "ink"],
-    [-0.3, 0.21, 0.34, 0.26, 0.26, 0.26, "lane"],
-  ],
-  // One block cut into pieces.
-  chunk: [
-    [-0.52, -0.52, 0, 0.46, 0.46, 0.46, "lane"],
-    [0.06, -0.52, 0, 0.46, 0.46, 0.46, "paper"],
-    [-0.52, 0.06, 0, 0.46, 0.46, 0.46, "paper"],
-    [0.06, 0.06, 0, 0.46, 0.46, 0.46, "lane"],
-    [-0.52, -0.52, 0.54, 0.46, 0.46, 0.46, "paper"],
-  ],
-  // A stack of drawers.
-  index: [
-    [-0.5, -0.5, 0, 1, 1, 0.24, "lane"],
-    [-0.44, -0.44, 0.24, 0.88, 0.88, 0.06, "ink"],
-    [-0.5, -0.5, 0.3, 1, 1, 0.24, "paper"],
-    [-0.44, -0.44, 0.54, 0.88, 0.88, 0.06, "ink"],
-    [-0.5, -0.5, 0.6, 1, 1, 0.24, "lane"],
-    [-0.44, -0.44, 0.84, 0.88, 0.88, 0.06, "ink"],
-    [-0.5, -0.5, 0.9, 1, 1, 0.24, "paper"],
-  ],
-  // Many pieces, three found.
-  retrieve: grid.flatMap((x, i) =>
-    grid.map((y, j): Block => {
-      const hit = (i === 0 && j === 1) || (i === 1 && j === 2) || (i === 2 && j === 0);
-      return [x, y, 0, 0.28, 0.28, hit ? 0.78 : 0.2, hit ? "lane" : "paper"];
-    }),
-  ),
-  // Best first.
-  rerank: [
-    [-0.6, -0.35, 0, 0.27, 0.7, 1, "lane"],
-    [-0.29, -0.35, 0, 0.27, 0.7, 0.72, "paper"],
-    [0.02, -0.35, 0, 0.27, 0.7, 0.46, "paper"],
-    [0.33, -0.35, 0, 0.27, 0.7, 0.22, "paper"],
-  ],
-  // An open box with the chosen pieces.
-  pack: [
-    [-0.58, -0.58, 0, 1.16, 0.1, 0.5, "paper"],
-    [-0.58, -0.48, 0, 0.1, 0.96, 0.5, "paper"],
-    [0.48, -0.48, 0, 0.1, 0.96, 0.5, "paper"],
-    [-0.58, 0.48, 0, 1.16, 0.1, 0.5, "paper"],
-    [-0.4, -0.4, 0, 0.36, 0.36, 0.72, "lane"],
-    [0.04, -0.32, 0, 0.36, 0.36, 0.58, "lane"],
-    [-0.24, 0.06, 0, 0.36, 0.36, 0.64, "lane"],
-  ],
-  // A screen with the answer.
-  generate: [
-    [-0.34, -0.22, 0, 0.68, 0.44, 0.08, "ink"],
-    [-0.07, -0.06, 0.08, 0.14, 0.12, 0.16, "ink"],
-    [-0.62, -0.07, 0.24, 1.24, 0.14, 0.86, "paper"],
-    [-0.46, 0.07, 0.86, 0.92, 0.04, 0.1, "lane"],
-    [-0.46, 0.07, 0.65, 0.92, 0.04, 0.1, "lane"],
-    [-0.46, 0.07, 0.44, 0.56, 0.04, 0.1, "lane"],
-  ],
-  // A board with a check mark.
-  validate: [
-    [-0.56, -0.08, 0, 1.12, 0.16, 1.1, "paper"],
-    [-0.38, 0.08, 0.44, 0.16, 0.08, 0.16, "lane"],
-    [-0.22, 0.08, 0.28, 0.16, 0.08, 0.16, "lane"],
-    [-0.06, 0.08, 0.44, 0.16, 0.08, 0.16, "lane"],
-    [0.1, 0.08, 0.6, 0.16, 0.08, 0.16, "lane"],
-    [0.26, 0.08, 0.76, 0.16, 0.08, 0.16, "lane"],
-  ],
-  // A bar chart.
-  evaluate: [
-    [-0.56, -0.2, 0, 0.32, 0.4, 0.4, "paper"],
-    [-0.16, -0.2, 0, 0.32, 0.4, 0.72, "paper"],
-    [0.24, -0.2, 0, 0.32, 0.4, 1.06, "lane"],
-  ],
+export const EMPTY_SCENE: SceneData = {
+  files: 0,
+  pages: 0,
+  blocks: 0,
+  pieces: 0,
+  indexed: 0,
+  hits: [],
+  found: 0,
+  kept: 0,
+  written: 0,
+  cited: 0,
+  checked: false,
+  hitRates: [],
 };
+
+export const DRAWERS = 8;
+export const LINE_CHARS = 40;
+const LINES = 6;
+
+/** Small counts are shown one by one; large ones grow slowly, so the model never overflows. */
+export function scaled(n: number, max: number): number {
+  if (!(n > 0)) return 0;
+  const small = Math.min(4, max);
+  return Math.min(max, n <= small ? Math.floor(n) : Math.floor(small + Math.log2(n / small)));
+}
+
+const times = (n: number, make: (i: number) => Block): Block[] =>
+  Array.from({ length: n }, (_, i) => make(i));
+
+function models(d: SceneData): Record<string, readonly Block[]> {
+  const sheets = scaled(d.files, 12);
+  const pins = scaled(d.blocks, 9);
+  const cubes = scaled(d.pieces, 12);
+  const full = Math.min(DRAWERS, Math.floor(d.indexed * DRAWERS + 1e-9));
+  const bars =
+    d.hits.length > 0
+      ? d.hits.slice(0, 10)
+      : Array.from({ length: Math.min(10, d.found) }, () => null);
+  const best = Math.max(...d.hits.map((h) => h.score), 0);
+  const kept = Math.min(8, d.kept);
+  const lines = Math.min(LINES, d.written / LINE_CHARS);
+  const cited = Math.min(5, d.cited);
+  const rates = d.hitRates.slice(-5);
+  return {
+    // One sheet per file on a tray.
+    upload: [
+      [-0.55, -0.5, 0, 1.1, 1, 0.14, "lane"],
+      ...times(sheets, (i): Block => [
+        -0.42 + (i % 2) * 0.05,
+        -0.38 + (i % 3) * 0.03,
+        0.16 + i * 0.08,
+        0.78,
+        0.68,
+        0.06,
+        "paper",
+      ]),
+    ],
+    // A page under a scanner gate; a thicker pile for more pages.
+    extract: [
+      ...times(Math.max(1, scaled(d.pages, 6)), (i): Block => [
+        -0.42,
+        -0.6,
+        i * 0.06,
+        0.84,
+        1.2,
+        0.05,
+        "paper",
+      ]),
+      [-0.62, -0.1, 0, 0.14, 0.2, 0.75, "lane"],
+      [0.48, -0.1, 0, 0.14, 0.2, 0.75, "lane"],
+      [-0.62, -0.1, 0.75, 1.24, 0.2, 0.16, "lane"],
+    ],
+    // Even, tidy lines.
+    normalize: [
+      [-0.55, -0.52, 0, 1.1, 0.26, 0.34, "paper"],
+      [-0.55, -0.13, 0, 1.1, 0.26, 0.34, "lane"],
+      [-0.55, 0.26, 0, 1.1, 0.26, 0.34, "paper"],
+    ],
+    // Pins in a page: more pins for more text blocks.
+    anchors: [
+      [-0.56, -0.56, 0, 1.12, 1.12, 0.1, "paper"],
+      ...Array.from({ length: pins }, (_, i) => i).flatMap((i): Block[] => {
+        const x = -0.36 + (i % 3) * 0.36;
+        const y = -0.36 + Math.floor(i / 3) * 0.36;
+        const h = 0.22 + ((i * 2) % 3) * 0.12;
+        return [
+          [x - 0.03, y - 0.03, 0.1, 0.06, 0.06, h, "ink"],
+          [x - 0.1, y - 0.1, 0.1 + h, 0.2, 0.2, 0.2, "lane"],
+        ];
+      }),
+    ],
+    // The pieces the text was cut into.
+    chunk: times(cubes, (i): Block => {
+      const layer = Math.floor(i / 6);
+      const at = i % 6;
+      return [
+        -0.56 + (at % 3) * 0.39,
+        -0.38 + Math.floor(at / 3) * 0.39,
+        layer * 0.38,
+        0.33,
+        0.33,
+        0.33,
+        (at + layer) % 2 === 0 ? "lane" : "paper",
+      ];
+    }),
+    // Drawers that fill up while the pieces are saved.
+    index: Array.from({ length: DRAWERS }, (_, i) => i).flatMap((i): Block[] => [
+      [-0.5, -0.5, i * 0.16, 1, 1, 0.13, i < full ? "lane" : "paper"],
+      [-0.44, -0.44, i * 0.16 + 0.13, 0.88, 0.88, 0.03, "ink"],
+    ]),
+    // One bar per piece found; its height is the search score against the best one.
+    retrieve: bars.map((hit, i): Block => {
+      const share = hit && best > 0 ? Math.max(0, hit.score) / best : 0;
+      return [
+        -0.62 + (i % 5) * 0.26,
+        -0.32 + Math.floor(i / 5) * 0.36,
+        0,
+        0.2,
+        0.28,
+        0.12 + share * 0.9,
+        hit?.used ? "lane" : "paper",
+      ];
+    }),
+    // Best first. The Ask run does not use this step yet.
+    rerank: [
+      [-0.6, -0.35, 0, 0.27, 0.7, 1, "lane"],
+      [-0.29, -0.35, 0, 0.27, 0.7, 0.72, "paper"],
+      [0.02, -0.35, 0, 0.27, 0.7, 0.46, "paper"],
+      [0.33, -0.35, 0, 0.27, 0.7, 0.22, "paper"],
+    ],
+    // An open box with the pieces that were kept.
+    pack: [
+      [-0.58, -0.58, 0, 1.16, 0.1, 0.42, "paper"],
+      [-0.58, -0.48, 0, 0.1, 0.96, 0.42, "paper"],
+      [0.48, -0.48, 0, 0.1, 0.96, 0.42, "paper"],
+      [-0.58, 0.48, 0, 1.16, 0.1, 0.42, "paper"],
+      ...times(kept, (i): Block => [
+        -0.4 + (i % 2) * 0.42,
+        -0.4 + (Math.floor(i / 2) % 2) * 0.42,
+        Math.floor(i / 4) * 0.4,
+        0.36,
+        0.36,
+        0.36,
+        "lane",
+      ]),
+    ],
+    // A screen that fills with lines as the answer is written.
+    generate: [
+      [-0.34, -0.22, 0, 0.68, 0.44, 0.08, "ink"],
+      [-0.07, -0.06, 0.08, 0.14, 0.12, 0.16, "ink"],
+      [-0.62, -0.07, 0.24, 1.24, 0.14, 0.92, "paper"],
+      ...times(Math.ceil(lines), (i): Block => [
+        -0.5,
+        0.07,
+        1.01 - i * 0.14,
+        Math.max(0.04, Math.min(1, lines - i)),
+        0.04,
+        0.08,
+        "lane",
+      ]),
+    ],
+    // A board with one mark per checked source, and a check mark when the answer passed.
+    validate: [
+      [-0.56, -0.08, 0, 1.12, 0.16, 1.1, "paper"],
+      ...times(cited, (i): Block => [-0.42 + i * 0.18, 0.08, 0.1, 0.12, 0.06, 0.1, "lane"]),
+      ...(d.checked
+        ? ([
+            [-0.38, 0.08, 0.52, 0.16, 0.08, 0.16, "lane"],
+            [-0.22, 0.08, 0.36, 0.16, 0.08, 0.16, "lane"],
+            [-0.06, 0.08, 0.52, 0.16, 0.08, 0.16, "lane"],
+            [0.1, 0.08, 0.68, 0.16, 0.08, 0.16, "lane"],
+            [0.26, 0.08, 0.84, 0.16, 0.08, 0.16, "lane"],
+          ] satisfies Block[])
+        : []),
+    ],
+    // The hit rate of the last tests.
+    evaluate: rates.map((rate, i): Block => [
+      -0.6 + i * 0.25,
+      -0.2,
+      0,
+      0.19,
+      0.4,
+      0.04 + Math.min(1, Math.max(0, rate)) * 1.1,
+      i === rates.length - 1 ? "lane" : "paper",
+    ]),
+  };
+}
 
 export interface Scene {
   stations: Station[];
@@ -175,8 +279,9 @@ export interface Scene {
 }
 
 /** Build the scene. `rtl` mirrors where things stand, so Arabic runs from right to left. */
-export function buildScene(rtl: boolean): Scene {
+export function buildScene(rtl: boolean, data: SceneData = EMPTY_SCENE): Scene {
   const m = rtl ? -1 : 1;
+  const shapes = models(data);
   const stations = LAYOUT.map((s) => ({ ...s, x: s.x * m }));
   const parts = stations.flatMap((s): Part[] => [
     {
@@ -190,7 +295,7 @@ export function buildScene(rtl: boolean): Scene {
       lane: s.lane,
       step: s.id,
     },
-    ...(MODELS[s.id] ?? []).map(([x, y, z, w, d, h, tone]): Part => ({
+    ...(shapes[s.id] ?? []).map(([x, y, z, w, d, h, tone]): Part => ({
       x: s.x + x,
       y: s.y + y,
       z: PAD_H + z,

@@ -19,7 +19,7 @@
   --p3-side: #000000;
 }
 .p3-packet {
-  animation: p3-move 2.6s linear infinite;
+  animation: p3-move 1.1s linear infinite;
 }
 .p3-paused .p3-packet {
   animation-play-state: paused;
@@ -40,6 +40,27 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .p3-packet {
+    animation: none;
+  }
+}
+
+/* A step that is working right now. */
+.p3-pulse,
+.p3-dot {
+  animation: p3-pulse 1.1s ease-in-out infinite;
+}
+.p3-paused .p3-pulse,
+.p3-paused .p3-dot {
+  animation: none;
+}
+@keyframes p3-pulse {
+  50% {
+    opacity: 0.45;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .p3-pulse,
+  .p3-dot {
     animation: none;
   }
 }
