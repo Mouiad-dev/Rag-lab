@@ -83,12 +83,12 @@ export default function TopBar({
                 className="h-9 gap-2 rounded-full ps-1 pe-3"
                 aria-label={`${t("shell.account")}: ${actor}`}
               >
+                {/* CSS content, so the button's visible text is only the name (WCAG 2.5.3). */}
                 <span
                   aria-hidden="true"
-                  className="grid size-7 place-items-center rounded-full bg-primary text-xs font-bold text-primary-foreground uppercase"
-                >
-                  {actor.slice(0, 1) || "?"}
-                </span>
+                  data-initial={actor.slice(0, 1) || "?"}
+                  className="grid size-7 place-items-center rounded-full bg-primary text-xs font-bold text-primary-foreground uppercase before:content-[attr(data-initial)]"
+                />
                 <span dir="ltr" className="max-w-32 truncate">
                   {actor}
                 </span>

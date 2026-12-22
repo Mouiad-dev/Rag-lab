@@ -199,7 +199,7 @@ export default function ControlsPage({ client }: { client: ApiClient }) {
       <div>
         <h1 className="text-[28px] font-extrabold">{t("controls.title")}</h1>
         <p className="text-sm text-muted-foreground">{t("controls.subtitle")}</p>
-        <div className="mt-3 inline-flex flex-wrap items-center gap-1 rounded-full bg-white px-4 py-2 text-sm font-semibold text-foreground shadow-sm">
+        <div className="mt-3 inline-flex flex-wrap items-center gap-1 rounded-full bg-card px-4 py-2 text-sm font-semibold text-card-foreground shadow-sm">
           <span>
             {t("controls.nextQuestion", {
               cost: estimate.isPending

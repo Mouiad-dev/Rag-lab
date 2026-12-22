@@ -10,6 +10,8 @@ const PROJECT = "/api/v1/projects/[^/]+";
 
 type Schemas = components["schemas"];
 type Body = unknown;
+/** A GET path pattern and its JSON answer. */
+export type Stub = [RegExp, Body];
 
 // The default project id baked into the dev build (src/config.ts); VITE_PROJECT_ID overrides it.
 const configSource = readFileSync(new URL("../src/config.ts", import.meta.url), "utf8");
@@ -144,8 +146,22 @@ const JOBS: Schemas["JobListView"][] = [
   },
 ];
 
+// One finished local question, so the Cost and History pages show data instead of empty states.
+const RUN_ITEM: Schemas["UsageRunItem"] = {
+  actor: "e2e-admin",
+  cost_usd: "0",
+  created_at: "2026-11-02T10:00:00Z",
+  estimated_max_usd: "0",
+  local: true,
+  model_profile_id: "e2e-local-model",
+  question: "What is in the handbook?",
+  run_id: "00000000-0000-4000-8000-0000000000d1",
+  status: "answered",
+  technique_id: "R02",
+};
+
 /** Exact GET responses by path pattern; first match wins. */
-const GET_STUBS: [RegExp, Body][] = [
+const GET_STUBS: Stub[] = [
   [/^\/health$/, { status: "ok", version: "0.0.0-e2e" }],
   [/^\/api\/v1\/auth\/me$/, ME],
   [new RegExp(`^${PROJECT}/accuracy$`), ACCURACY],
@@ -173,6 +189,72 @@ const GET_STUBS: [RegExp, Body][] = [
       entries: [],
     },
   ],
+  [
+    new RegExp(`^${PROJECT}/usage/summary$`),
+    {
+      contract_version: "1.0",
+      daily: [],
+      days: 7,
+      per_question_usd: null,
+      who: "mine",
+      month: {
+        cap_percent: null,
+        cap_spent_usd: "0",
+        cost_usd: "0",
+        monthly_cap_usd: null,
+        questions: 1,
+        unknown_cost: 0,
+      },
+      today: { cost_usd: "0", questions: 0, unknown_cost: 0 },
+    } satisfies Schemas["UsageSummaryView"],
+  ],
+  [
+    new RegExp(`^${PROJECT}/usage/runs$`),
+    {
+      items: [RUN_ITEM],
+      next_before: null,
+      next_before_id: null,
+    } satisfies Schemas["UsageRunList"],
+  ],
+  [
+    new RegExp(`^${PROJECT}/usage/runs/[^/]+$`),
+    {
+      ...RUN_ITEM,
+      saved_percent: null,
+      steps: [
+        {
+          cached_tokens: 0,
+          cost_usd: "0",
+          estimated_max_usd: "0",
+          input_tokens: 120,
+          local: true,
+          model_profile_id: "e2e-local-model",
+          output_tokens: 40,
+          provider: "ollama",
+          step: "generating",
+        },
+      ],
+    } satisfies Schemas["UsageRunDetail"],
+  ],
+  [
+    new RegExp(`^${PROJECT}/controls/estimate$`),
+    {
+      contract_version: "1.0",
+      data_location: "this_computer",
+      estimate: {
+        blocked_by_cap: false,
+        contract_version: "1.1",
+        monthly_cap_usd: null,
+        paid_steps: 0,
+        steps: [],
+        total_max_usd: "0",
+      },
+    } satisfies Schemas["NextQuestionEstimateView"],
+  ],
+  [
+    new RegExp(`^${PROJECT}/controls$`),
+    { can_admin: true, contract_version: "1.0", items: [] } satisfies Schemas["ControlsView"],
+  ],
   [new RegExp(`^${PROJECT}/documents/[^/]+/versions$`), []],
   [new RegExp(`^${PROJECT}/scout/(proposals|runs)$`), []],
 ];
@@ -184,8 +266,11 @@ export interface StubLog {
   blocked: string[];
 }
 
-/** Install the stubs on a page. Returns a log of unexpected traffic for assertions. */
-export async function stubBackend(page: Page): Promise<StubLog> {
+/**
+ * Install the stubs on a page. `overrides` win over the defaults. Returns a log of unexpected
+ * traffic for assertions.
+ */
+export async function stubBackend(page: Page, overrides: Stub[] = []): Promise<StubLog> {
   const log: StubLog = { unknown: [], blocked: [] };
 
   await page.route("**/*", async (route: Route) => {
@@ -202,7 +287,7 @@ export async function stubBackend(page: Page): Promise<StubLog> {
     }
     const method = route.request().method();
     if (method === "GET") {
-      const hit = GET_STUBS.find(([re]) => re.test(path));
+      const hit = [...overrides, ...GET_STUBS].find(([re]) => re.test(path));
       if (hit) {
         await route.fulfill({ status: 200, json: hit[1] });
         return;
