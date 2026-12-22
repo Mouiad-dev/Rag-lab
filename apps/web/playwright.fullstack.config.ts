@@ -7,6 +7,10 @@ import { defineConfig } from "@playwright/test";
 process.env.E2E_ADMIN_PASSWORD ??= randomBytes(24).toString("base64url");
 const password = process.env.E2E_ADMIN_PASSWORD;
 
+// E2E_CHANNEL=bundled (CI) uses the Chromium installed by Playwright; the default is the installed Chrome.
+const channel =
+  process.env.E2E_CHANNEL === "bundled" ? undefined : (process.env.E2E_CHANNEL ?? "chrome");
+
 export default defineConfig({
   testDir: "e2e-full",
   testMatch: "**/*.e2e.ts",
@@ -16,7 +20,7 @@ export default defineConfig({
   use: {
     // "localhost" lets Chromium keep the Secure refresh cookie over plain http.
     baseURL: "http://localhost:5175",
-    channel: process.env.E2E_CHANNEL ?? "chrome",
+    channel,
     locale: "en-US",
     trace: "off",
   },
