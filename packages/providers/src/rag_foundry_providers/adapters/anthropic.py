@@ -41,6 +41,7 @@ from rag_foundry_providers.adapters._anthropic_http import (
     post_messages,
     read_api_key,
 )
+from rag_foundry_providers.adapters._keys import check_api_key
 from rag_foundry_providers.adapters._ollama_http import load_httpx, map_http_error
 from rag_foundry_providers.capabilities import Capabilities, ModelKind, ModelProfile
 from rag_foundry_providers.errors import (
@@ -186,6 +187,7 @@ class AnthropicChatModel:
         *,
         api_base: str = "https://api.anthropic.com",
         api_key_env: str = "ANTHROPIC_API_KEY",
+        api_key: SecretStr | None = None,
         timeout_s: float = 60.0,
         default_max_tokens: int | None = None,
         transport: Any = None,
@@ -197,7 +199,10 @@ class AnthropicChatModel:
         if default_max_tokens is not None and default_max_tokens <= 0:
             raise ValueError("default_max_tokens must be > 0")
         self.profile = profile
-        self._key: SecretStr = read_api_key(api_key_env)
+        if api_key is not None:
+            self._key = check_api_key(api_key, "provider API key")
+        else:
+            self._key = read_api_key(api_key_env)
         self._api_base = api_base
         self._timeout_s = timeout_s
         self._info = _PRICES.get(profile.model)

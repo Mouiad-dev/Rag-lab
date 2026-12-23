@@ -8,11 +8,10 @@ Tool arguments are returned as the stored text and are never logged.
 from __future__ import annotations
 
 import re
-from collections.abc import Callable
-from datetime import UTC, datetime
+from datetime import datetime
 from typing import Annotated, Literal
 
-from fastapi import Depends, FastAPI, Query
+from fastapi import FastAPI, Query
 from pydantic import BaseModel, ConfigDict, Field
 from rag_foundry_domain import NotFoundError
 from rag_foundry_domain.approvals import ApprovalRequest
@@ -21,22 +20,11 @@ from rag_foundry_domain.documents import new_id
 from rag_foundry_domain.errors import ApprovalError
 
 from rag_foundry_api.auth import Auth
-from rag_foundry_api.deps import UowDep
+from rag_foundry_api.deps import ClockDep, UowDep, get_clock  # noqa: F401 - re-export for dependency overrides
 from rag_foundry_api.errors import api_error
 
 _NOT_FOUND = (404, "not_found", "not found")
 _ID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
-
-
-def utc_now() -> datetime:
-    return datetime.now(UTC)
-
-
-def get_clock() -> Callable[[], datetime]:
-    return utc_now
-
-
-ClockDep = Annotated[Callable[[], datetime], Depends(get_clock)]
 
 
 class ApprovalView(BaseModel):

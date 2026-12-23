@@ -95,7 +95,7 @@ def test_fake_factory_passes_clock_even_when_none(monkeypatch: pytest.MonkeyPatc
             "AnthropicChatModel",
             {"api_key_env": "KEY"},
             False,
-            {"api_key_env": "KEY", "transport": "transport"},
+            {"api_key_env": "KEY", "api_key": None, "transport": "transport"},
         ),
         (
             "anthropic",
@@ -104,7 +104,13 @@ def test_fake_factory_passes_clock_even_when_none(monkeypatch: pytest.MonkeyPatc
             "AnthropicChatModel",
             {"api_key_env": "KEY", "base_url": "https://local"},
             True,
-            {"api_key_env": "KEY", "api_base": "https://local", "transport": "transport", "clock": "clock"},
+            {
+                "api_key_env": "KEY",
+                "api_key": None,
+                "api_base": "https://local",
+                "transport": "transport",
+                "clock": "clock",
+            },
         ),
         (
             "openai_compatible",
@@ -116,6 +122,7 @@ def test_fake_factory_passes_clock_even_when_none(monkeypatch: pytest.MonkeyPatc
             {
                 "api_base": "http://localhost",
                 "api_key_env": None,
+                "api_key": None,
                 "default_max_tokens": 99,
                 "max_tokens_field": "max_completion_tokens",
                 "supports_temperature": True,
@@ -132,6 +139,7 @@ def test_fake_factory_passes_clock_even_when_none(monkeypatch: pytest.MonkeyPatc
             {
                 "api_base": "http://localhost",
                 "api_key_env": None,
+                "api_key": None,
                 "default_max_tokens": 99,
                 "max_tokens_field": "max_completion_tokens",
                 "supports_temperature": False,
@@ -155,6 +163,7 @@ def test_fake_factory_passes_clock_even_when_none(monkeypatch: pytest.MonkeyPatc
             {
                 "api_base": "http://localhost",
                 "api_key_env": "KEY",
+                "api_key": None,
                 "default_max_tokens": 99,
                 "max_tokens_field": "max_tokens",
                 "supports_temperature": True,
@@ -168,7 +177,7 @@ def test_fake_factory_passes_clock_even_when_none(monkeypatch: pytest.MonkeyPatc
             "OpenAICompatibleEmbeddingModel",
             {"base_url": "http://localhost", "api_key_env": "KEY"},
             False,
-            {"api_base": "http://localhost", "api_key_env": "KEY", "transport": "transport"},
+            {"api_base": "http://localhost", "api_key_env": "KEY", "api_key": None, "transport": "transport"},
         ),
         ("fake", ModelKind.CHAT, "fake", "FakeChatModel", {}, True, {"clock": "clock"}),
         ("fake", ModelKind.CHAT, "fake", "FakeChatModel", {}, False, {"clock": None}),

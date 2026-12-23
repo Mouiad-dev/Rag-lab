@@ -1,23 +1,37 @@
 """Request authentication (ADR-0030): bearer parsing, an authenticator chain and the dev authenticator.
 
-The credential and the Authorization header are never logged or echoed.
+The credential and the Authorization header are never logged or echoed. An expired session token is correctly
+signed and is not a guessing attempt; the web client uses ``auth_expired`` to refresh it.
+
+Password-change gate (ADR-0033 D9): when an authenticator returns a context with ``must_change_password`` set,
+only ``GET /api/v1/auth/me``, ``POST /api/v1/auth/password`` and ``POST /api/v1/auth/logout`` are served (matched
+exactly on the route path and method); every other route answers 403 ``password_change_required``. Token, OIDC
+and dev contexts never set the flag, so they are unaffected. The logout entry is documentation only: logout has
+no Auth dependency (it works from the refresh cookie), so the gate never runs for it.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import datetime
 from typing import Annotated, Literal, Protocol
 
 from fastapi import Depends, Request
 from rag_foundry_domain import LOCAL_DEV_SCOPE, NotFoundError, Scope
 
 from rag_foundry_api.auth_rate_limit import FailedAuthLimiter
-from rag_foundry_api.deps import SettingsDep
+from rag_foundry_api.deps import ClockDep, SettingsDep
 from rag_foundry_api.errors import api_error
 
 _MAX_HEADER_BYTES = 8 * 1024
 _WWW_AUTHENTICATE = {"WWW-Authenticate": "Bearer"}
+_PASSWORD_GATE_ALLOWED = frozenset(
+    {
+        ("GET", "/api/v1/auth/me"),
+        ("POST", "/api/v1/auth/password"),
+        ("POST", "/api/v1/auth/logout"),
+    }
+)
 
 
 @dataclass(frozen=True)
@@ -25,8 +39,11 @@ class AuthContext:
     tenant_id: str
     project_ids: tuple[str, ...]
     actor_id: str
-    mode: Literal["dev", "token", "oidc"] = "token"
+    mode: Literal["dev", "token", "oidc", "session"] = "token"
     roles: frozenset[str] = field(default_factory=frozenset)
+    session_id: str | None = None
+    must_change_password: bool = False
+    display_name: str | None = None
 
     def scope_for(self, project_id: str) -> Scope:
         """Out-of-scope and unknown projects raise the same NotFoundError."""
@@ -36,6 +53,10 @@ class AuthContext:
 
     def scopes(self) -> list[Scope]:
         return [Scope(tenant_id=self.tenant_id, project_id=p) for p in sorted(self.project_ids)]
+
+
+class CredentialExpired(Exception):
+    """A correctly signed credential whose access lifetime has elapsed."""
 
 
 class Authenticator(Protocol):
@@ -71,7 +92,16 @@ def parse_bearer(header: str | None) -> str:
     return parts[1]
 
 
-async def get_auth_context(request: Request, settings: SettingsDep) -> AuthContext:
+def _enforce_password_gate(request: Request, context: AuthContext) -> None:
+    if not context.must_change_password:
+        return
+    route = request.scope.get("route")
+    route_path = getattr(route, "path", None)
+    if (request.method, route_path) not in _PASSWORD_GATE_ALLOWED:
+        raise api_error(403, "password_change_required", "password change required")
+
+
+async def get_auth_context(request: Request, settings: SettingsDep, clock: ClockDep) -> AuthContext:
     if settings.auth_mode == "dev":
         return _dev_context()
     authenticators = getattr(request.app.state, "authenticators", ())
@@ -95,10 +125,14 @@ async def get_auth_context(request: Request, settings: SettingsDep) -> AuthConte
         if retry_after is not None:
             raise api_error(429, "auth_rate_limited", "too many failed attempts", {"Retry-After": str(retry_after)})
     if credential is not None:
-        now = datetime.now(UTC)
+        now = clock()
         for authenticator in authenticators:
-            context = await authenticator.authenticate(credential, now)
+            try:
+                context = await authenticator.authenticate(credential, now)
+            except CredentialExpired:
+                raise api_error(401, "auth_expired", "authentication expired", _WWW_AUTHENTICATE) from None
             if context is not None:
+                _enforce_password_gate(request, context)
                 return context
     if limiter is not None:
         limiter.record_failure(ip, prefix)

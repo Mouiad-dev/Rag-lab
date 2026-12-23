@@ -68,7 +68,7 @@ test("experiments: the inspector labels techniques as used in the selected run",
   page,
 }) => {
   await stubExperiments(page);
-  await page.goto("/experiments");
+  await page.goto("/dev/experiments");
   const panel = inspector(page);
   await expect(panel).toContainText(t("experiments.inspector.none"));
   await expect(panel).not.toContainText(t("inspector.techniques.selected_run"));
@@ -92,8 +92,8 @@ test("catalogue: a registry outage shows the plain unavailable message", async (
       retryable: true,
     },
   });
-  await page.goto("/catalogue");
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText(t("catalogue.title"));
+  await page.goto("/dev/catalogue");
+  await expect(page.getByRole("heading", { level: 2, name: t("catalogue.title") })).toBeVisible();
   await expect(page.getByText(t("catalogue.unavailable"))).toBeVisible();
   await expect(page.getByRole("table")).toHaveCount(0);
 });
@@ -101,7 +101,7 @@ test("catalogue: a registry outage shows the plain unavailable message", async (
 test("catalogue: an unexpected error body shows only the generic code", async ({ page }) => {
   // Not an API error shape: the page must not echo arbitrary server text.
   await stubCatalogueError(page, 500, { detail: "<b>Traceback</b> secret=abc" });
-  await page.goto("/catalogue");
+  await page.goto("/dev/catalogue");
   await expect(
     page.getByText(t("catalogue.error", { code: "catalogue_request_failed" })),
   ).toBeVisible();
@@ -111,7 +111,8 @@ test("catalogue: an unexpected error body shows only the generic code", async ({
 test.describe("narrow screen (375 px)", () => {
   test.use({ viewport: { width: 375, height: 812 } });
 
-  for (const route of ["/pipelines", "/experiments", "/catalogue", "/scout", "/tasks"]) {
+  // The old /tasks page moved to /inbox, which has no Inspector, so it is not listed here.
+  for (const route of ["/dev/pipelines", "/dev/experiments", "/dev/catalogue", "/dev/scout"]) {
     test(`${route}: the inspector opens as a sheet and Escape returns focus`, async ({ page }) => {
       await page.goto(route);
       await expect(page.getByRole("heading", { level: 1 })).toBeVisible();

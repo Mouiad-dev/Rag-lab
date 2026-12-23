@@ -5,6 +5,44 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 Versions are tracked in the workspace packages and `apps/web/package.json`; `scripts/release.py check` verifies they agree.
 
+## [1.2.0] - unreleased
+
+Work on branch `v1.2/calm-ui-and-login`, not yet merged. The package versions are still 0.1.0. Details and exact results are in `docs/PROGRESS.md` (P11 rows).
+
+### Added
+
+- Sign-in with username and password: short-lived access tokens, rotating refresh sessions, "Stay signed in for 7 days", change password and sign out. An admin manages users on the Users page or with `rag-foundry-auth` (`bootstrap --username`, `create-user`, `reset-password`, `disable-user`). Password sign-in is off until the operator sets `RAG_FOUNDRY_JWT_SECRET`.
+- Ask page as the home page: a live flow of five steps (Understand, Search, Pick, Answer, Check), numbered sources, and a drawer that shows the cited text in the file. Run events contract 1.2 carries the step data.
+- Cost: the most a question could cost before you ask, the real cost after, a Cost details page and a History page with a daily chart. Unknown costs stay "unknown". `rag-foundry-usage purge` deletes old usage rows; nothing schedules it.
+- Controls page for money, privacy, answers, search, speed and files, per user or per project, with admin locks and a monthly spending limit.
+- Accuracy page: search results of past tests (hit rate, recall and nDCG at 5, and MRR), a trend, and questions to look at. Admins can start a test after they confirm its estimated cost. Tests use local models only.
+- Provider key store: keys encrypted with AES-256-GCM, managed by admins on the Keys tab, with Test connection and `rag-foundry-auth rotate-credentials`. It is off until the operator sets `RAG_FOUNDRY_SECRETS_KEY`.
+- Files page (upload, versions, status) and Inbox page (approvals and background tasks).
+- Browser tests: `npm run e2e` (stubbed API, including an axe accessibility scan of 12 routes in English, Arabic, the dark theme and at phone size) and `npm run e2e:full` (sign in, ask and check a source against a local in-memory API with fake models).
+- CI job `web-e2e` that runs both browser suites.
+
+### Changed
+
+- New Calm design for the web UI, with a top bar: Ask, Files, Cost, History, Accuracy, Controls and For dev.
+- The technical pages moved under For dev (`/dev/*`). Old links redirect: `/documents` to `/files`, `/tasks` to `/inbox`, `/settings` to `/dev/models`, and the other lab pages to the same name under `/dev/`.
+- The web UI signs in with username and password. API tokens still work, under "Use an API token instead".
+- Database migrations 0024 (users and sessions), 0025 (usage), 0026 (controls) and 0027 (provider keys).
+
+### Known limits
+
+- `compose.yaml` does not mount a test-set folder or pass `RAG_FOUNDRY_TEST_SETS_DIR`, so test sets need your own compose override.
+- Ask runs local models only. The paid-model and spending controls are stored and checked, but no paid model runs from the Ask page yet.
+- Ask does not use these controls yet: search the web, keep full file text in logs, always show sources, allow "I don't know", search by, check best results again, look again, and reuse past answers.
+- The Accuracy page shows "Not recorded" for answer quality and speed. No test sets are shipped.
+- Only the default embedding model (`bge-m3`) has an answer score floor. With another embedding model, asking fails with `abstention_threshold_unset` until a floor is set.
+
+### Not run
+
+- Live Ollama runs and paid provider runs of the new features. Test connection was tested only with mock transports.
+- The new sign-in and pages by hand against the Docker stack.
+- A manual screen-reader audit. The axe scan is automated and does not replace one.
+- A native-speaker review of the new Arabic text.
+
 ## [0.1.0] - unreleased
 
 Pre-release. Source-available under the PolyForm Strict License 1.0.0 (current license; use requires the owner's permission).

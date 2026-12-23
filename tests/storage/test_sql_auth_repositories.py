@@ -127,6 +127,6 @@ async def test_database_guards_digest_only_and_migration_roundtrip():
         async with factory.databases[0].engine.connect() as connection:
             for table in ("api_tokens", "auth_audit", "project_auth_policies"):
                 assert await connection.scalar(text(f"SELECT to_regclass('{table}') IS NOT NULL"))
-            assert await connection.scalar(text("SELECT version_num FROM alembic_version")) == "0023_pdf_page_sets"
+            assert await connection.scalar(text("SELECT version_num FROM alembic_version")) == "0027_credentials"
     finally:
         await factory.close()

@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Calm: For dev</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&amp;display=swap">
+<style>
+body{margin:0}
+a{color:#065F46;text-decoration:none}a:hover{color:#064E3B}
+</style>
+</helmet>
+<div style="position: relative; min-height: 800px; background: #F3F6F4; font-family: Manrope, sans-serif; color: #0B1F17; display: flex; flex-direction: column">
+<header style="height: 64px; padding: 0 20px; border-bottom: 1px solid #DCE5E0; background: #FFFFFF; display: flex; align-items: center; gap: 16px; flex-wrap: wrap">
+<a href="02-ask-live-flow-top.dc.html" style="font-size: 14px; color: #0B1F17">← Back to chat</a>
+<span style="font-weight: 700; font-size: 17px; flex: 1">For dev</span>
+<span style="font-size: 13px; color: #3F5A4E">Only admins see this</span>
+</header>
+<div style="flex: 1; display: flex; flex-wrap: wrap; gap: 20px; padding: 20px; box-sizing: border-box">
+<nav aria-label="Dev sections" style="flex: 1 1 200px; max-width: 220px; display: flex; flex-direction: column; gap: 4px">
+<sc-for list="{{tabs}}" as="t" hint-placeholder-count="5">
+<a href="#" style="{{t.style}}">{{t.name}}</a>
+</sc-for>
+</nav>
+<main style="flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column; gap: 16px">
+<div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px">
+<div>
+<h1 style="margin: 0; font-size: 24px">Keys and providers</h1>
+<p style="margin: 4px 0 0; font-size: 14px; color: #3F5A4E">Pick local models or add an API key. Keys are saved locked on the server.</p>
+</div>
+<button type="button" onClick="{{openPick}}" style="height: 44px; padding: 0 18px; border: 0; border-radius: 999px; background: #065F46; color: #FFFFFF; font-size: 15px; font-weight: 600; font-family: inherit; cursor: pointer">+ Add credential</button>
+</div>
+<div style="background: #FFFFFF; border: 1px solid #DCE5E0; border-radius: 12px; overflow: hidden">
+<sc-for list="{{creds}}" as="c" hint-placeholder-count="3">
+<div style="display: flex; align-items: center; gap: 14px; padding: 14px 18px; border-bottom: 1px solid #F3F6F4; flex-wrap: wrap">
+<span style="width: 40px; height: 40px; border-radius: 10px; background: {{c.tint}}; color: #FFFFFF; display: flex; align-items: center; justify-content: center; font-weight: 700">{{c.letter}}</span>
+<div style="flex: 1; min-width: 180px">
+<div style="font-weight: 600; font-size: 15px">{{c.name}}</div>
+<div style="font-size: 13px; color: #3F5A4E">{{c.type}} · {{c.used}}</div>
+</div>
+<span style="{{c.badgeStyle}}">{{c.badge}}</span>
+</div>
+</sc-for>
+</div>
+<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px">
+<sc-for list="{{steps}}" as="s" hint-placeholder-count="3">
+<div style="background: #FFFFFF; border: 1px solid #DCE5E0; border-radius: 12px; padding: 14px">
+<div style="font-size: 13px; color: #3F5A4E">{{s.step}}</div>
+<div style="font-size: 15px; font-weight: 600; margin-top: 4px">{{s.model}}</div>
+<div style="font-size: 13px; color: #334155; margin-top: 4px">{{s.cost}}</div>
+</div>
+</sc-for>
+</div>
+</main>
+</div>
+<sc-if value="{{showModal}}" hint-placeholder-val="{{ false }}">
+<div style="position: absolute; inset: 0; background: rgba(15, 23, 42, 0.45); display: flex; align-items: center; justify-content: center; padding: 20px">
+<div role="dialog" aria-label="Add credential" style="width: 100%; max-width: 520px; background: #FFFFFF; border-radius: 14px; padding: 24px; box-sizing: border-box; display: flex; flex-direction: column; gap: 14px">
+<div style="display: flex; justify-content: space-between; align-items: center">
+<h2 style="margin: 0; font-size: 20px">{{modalTitle}}</h2>
+<button type="button" onClick="{{close}}" aria-label="Close" style="width: 44px; height: 44px; border: 0; background: #F3F6F4; border-radius: 10px; font-size: 18px; cursor: pointer">×</button>
+</div>
+<sc-if value="{{pick}}" hint-placeholder-val="{{ true }}">
+<label for="find" style="font-size: 14px; font-weight: 600">Which app?</label>
+<input id="find" placeholder="Search apps" style="height: 44px; border: 1px solid #C9D6CF; border-radius: 10px; padding: 0 12px; font-size: 15px; font-family: inherit">
+<div style="display: flex; flex-direction: column; gap: 6px">
+<sc-for list="{{apps}}" as="a" hint-placeholder-count="5">
+<button type="button" onClick="{{a.go}}" style="display: flex; align-items: center; gap: 12px; padding: 10px; border: 1px solid #DCE5E0; background: #FFFFFF; border-radius: 10px; font-size: 15px; font-family: inherit; text-align: left; cursor: pointer">
+<span style="width: 28px; height: 28px; border-radius: 7px; background: {{a.tint}}; color: #FFFFFF; display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 700">{{a.letter}}</span>{{a.name}}<span style="margin-left: auto; font-size: 13px; color: #3F5A4E">{{a.kind}}</span>
+</button>
+</sc-for>
+</div>
+</sc-if>
+<sc-if value="{{form}}" hint-placeholder-val="{{ false }}">
+<div style="padding: 10px 12px; border-radius: 10px; background: #DCFCE7; color: #14532D; font-size: 14px">✓ Connection tested successfully</div>
+<label for="cn" style="font-size: 14px; font-weight: 600">Name</label>
+<input id="cn" value="Anthropic account" style="height: 44px; border: 1px solid #C9D6CF; border-radius: 10px; padding: 0 12px; font-size: 15px; font-family: inherit">
+<label for="ck" style="font-size: 14px; font-weight: 600">API Key</label>
+<input id="ck" type="password" value="************************" style="height: 44px; border: 1px solid #C9D6CF; border-radius: 10px; padding: 0 12px; font-size: 15px; font-family: inherit">
+<label for="cu" style="font-size: 14px; font-weight: 600">Base URL (optional)</label>
+<input id="cu" placeholder="Leave empty for the default" style="height: 44px; border: 1px solid #C9D6CF; border-radius: 10px; padding: 0 12px; font-size: 15px; font-family: inherit">
+<div style="display: flex; justify-content: flex-end; gap: 8px">
+<button type="button" onClick="{{openPick}}" style="height: 44px; padding: 0 16px; border: 1px solid #C9D6CF; background: #FFFFFF; border-radius: 10px; font-size: 15px; font-family: inherit; cursor: pointer">Back</button>
+<button type="button" onClick="{{close}}" style="height: 44px; padding: 0 20px; border: 0; background: #065F46; color: #FFFFFF; border-radius: 10px; font-size: 15px; font-weight: 600; font-family: inherit; cursor: pointer">Save</button>
+</div>
+</sc-if>
+</div>
+</div>
+</sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":800}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { m: 0 }; }
+  renderVals() {
+    const m = this.state.m;
+    const tab = 'display: block; padding: 10px 12px; border-radius: 8px; font-size: 15px; color: #334155';
+    const badge = (ok) => 'padding: 4px 10px; border-radius: 999px; font-size: 13px; ' + (ok ? 'background: #DCFCE7; color: #14532D' : 'background: #FEF3C7; color: #78350F');
+    const go = () => this.setState({ m: 2 });
+    return {
+      tabs: ['Keys and providers', 'Models per step', 'Techniques', 'Pipelines', 'Lab (chunking, search)'].map((n, i) => ({ name: n, style: tab + (i === 0 ? '; background: #D1FAE5; color: #064E3B; font-weight: 600' : '') })),
+      creds: [
+        { letter: 'O', tint: '#334155', name: 'Ollama (this computer)', type: 'Local · no key', used: 'Used by Embed, Search', badge: 'Connected', badgeStyle: badge(true) },
+        { letter: 'A', tint: '#B45309', name: 'Anthropic account', type: 'API key', used: 'Used by Answer', badge: 'Connected', badgeStyle: badge(true) },
+        { letter: 'M', tint: '#1D4ED8', name: 'Moonshot account', type: 'OpenAI-compatible', used: 'Not used', badge: 'Not tested', badgeStyle: badge(false) }
+      ],
+      steps: [
+        { step: 'Embed', model: 'bge-m3 · Ollama', cost: 'Free (local)' },
+        { step: 'Answer', model: 'Anthropic · API', cost: '$3 in / $15 out per 1M tokens' },
+        { step: 'Spending cap', model: '$0.05 per question', cost: 'Stops before going over' }
+      ],
+      apps: [
+        { letter: 'O', tint: '#334155', name: 'Ollama', kind: 'Local' },
+        { letter: 'L', tint: '#7C3AED', name: 'LM Studio', kind: 'Local' },
+        { letter: 'A', tint: '#B45309', name: 'Anthropic', kind: 'API key' },
+        { letter: 'M', tint: '#1D4ED8', name: 'Moonshot', kind: 'API key' },
+        { letter: 'V', tint: '#0F766E', name: 'vLLM / OpenAI-compatible', kind: 'URL + key' }
+      ].map(a => ({ ...a, go })),
+      showModal: m > 0, pick: m === 1, form: m === 2,
+      modalTitle: m === 2 ? 'Anthropic account' : 'Add credential',
+      openPick: () => this.setState({ m: 1 }), close: () => this.setState({ m: 0 })
+    };
+  }
+}
+</script>
+</body>
+</html>

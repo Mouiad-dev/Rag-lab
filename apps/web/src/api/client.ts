@@ -20,7 +20,7 @@ const authMiddleware: Middleware = {
     return request;
   },
   async onResponse({ request, response }) {
-    if (response.status === 401 || response.status === 429) {
+    if (response.status === 401 || response.status === 429 || response.status === 403) {
       await reportAuthResponse(response, bearerToken(request.headers.get("Authorization")));
     }
     return undefined;

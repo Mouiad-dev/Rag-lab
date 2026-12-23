@@ -28,7 +28,7 @@ from rag_foundry_storage.sql._tx import read, write
 
 _TOKEN_COLUMNS = """id, public_id, sha256, tenant_id, project_ids, actor_id, role, created_by, created_at,
     expires_at, revoked_at, revoked_by"""
-_AUDIT_COLUMNS = "id, tenant_id, action, actor, at, token_id, project_id, allow_self_approval"
+_AUDIT_COLUMNS = "id, tenant_id, action, actor, at, token_id, project_id, allow_self_approval, user_id"
 
 
 def _uuid(value: object) -> str | None:
@@ -112,6 +112,25 @@ class SqlApiTokenRepository:
             )
         return None if row is None else _token(row)
 
+    async def actor_exists(self, tenant_id: str, actor_id: str) -> bool:
+        tenant = _uuid(tenant_id)
+        if tenant is None:
+            return False
+        try:
+            check_actor(actor_id)
+        except ValueError:
+            return False
+        async with read(self._session) as session:
+            return bool(
+                await session.scalar(
+                    text(
+                        "SELECT EXISTS (SELECT 1 FROM api_tokens WHERE tenant_id = CAST(:t AS uuid) "
+                        "AND actor_id = :actor)"
+                    ),
+                    {"t": tenant, "actor": actor_id},
+                )
+            )
+
     async def _fetch(self, session: AsyncSession, tenant_id: str, token_id: str, lock: bool) -> ApiToken:
         tenant, tid = _uuid(tenant_id), _uuid(token_id)
         if tenant is None or tid is None:
@@ -185,7 +204,7 @@ class SqlAuthAuditRepository:
                 await session.execute(
                     text(f"""INSERT INTO auth_audit ({_AUDIT_COLUMNS})
                         VALUES (CAST(:id AS uuid), CAST(:t AS uuid), :action, :actor, :at,
-                         CAST(:token_id AS uuid), CAST(:project_id AS uuid), :allow)"""),
+                         CAST(:token_id AS uuid), CAST(:project_id AS uuid), :allow, CAST(:user_id AS uuid))"""),
                     {
                         "id": entry.id,
                         "t": entry.tenant_id,
@@ -195,6 +214,7 @@ class SqlAuthAuditRepository:
                         "token_id": entry.token_id,
                         "project_id": entry.project_id,
                         "allow": entry.allow_self_approval,
+                        "user_id": entry.user_id,
                     },
                 )
         except IntegrityError as exc:
@@ -231,6 +251,7 @@ class SqlAuthAuditRepository:
                 token_id=_opt(row["token_id"]),
                 project_id=_opt(row["project_id"]),
                 allow_self_approval=row["allow_self_approval"],
+                user_id=_opt(row["user_id"]),
             )
             for row in rows
         ]

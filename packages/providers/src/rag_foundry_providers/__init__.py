@@ -8,7 +8,9 @@ from rag_foundry_providers.budget import (
     Reservation,
     RunBudget,
     worst_case_chat_cost,
+    worst_case_chat_tokens,
     worst_case_embed_cost,
+    worst_case_embed_tokens,
 )
 from rag_foundry_providers.capabilities import Capabilities, Capability, ModelKind, ModelProfile
 from rag_foundry_providers.errors import (
@@ -69,7 +71,9 @@ __all__ = [
     "RunBudget",
     "UnboundedCostError",
     "worst_case_chat_cost",
+    "worst_case_chat_tokens",
     "worst_case_embed_cost",
+    "worst_case_embed_tokens",
     "Capabilities",
     "Capability",
     "CapabilityProblem",

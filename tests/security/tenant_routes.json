@@ -30,10 +30,146 @@
     },
     {
       "method": "GET",
+      "path": "/api/v1/admin/users",
+      "check": "own_test",
+      "evidence": [
+        "tests/security/test_admin_users.py::test_admin_sees_and_edits_only_users_in_own_projects"
+      ],
+      "gap": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/credentials",
+      "check": "own_test",
+      "evidence": [
+        "tests/security/test_admin_credentials.py::test_other_tenant_credential_is_not_found"
+      ],
+      "gap": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/provider-endpoints/{endpoint_id}/test",
+      "check": "own_test",
+      "evidence": [
+        "tests/security/test_admin_connection_test.py::test_admin_only_and_unknown_endpoint",
+        "tests/security/test_admin_connection_test.py::test_other_tenant_row_is_never_used_or_touched"
+      ],
+      "gap": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/credentials",
+      "check": "own_test",
+      "evidence": [
+        "tests/security/test_admin_credentials.py::test_other_tenant_credential_is_not_found"
+      ],
+      "gap": null
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/v1/admin/credentials/{credential_id}",
+      "check": "own_test",
+      "evidence": [
+        "tests/security/test_admin_credentials.py::test_other_tenant_credential_is_not_found"
+      ],
+      "gap": null
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/admin/credentials/{credential_id}",
+      "check": "own_test",
+      "evidence": [
+        "tests/security/test_admin_credentials.py::test_other_tenant_credential_is_not_found"
+      ],
+      "gap": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/users",
+      "check": "own_test",
+      "evidence": [
+        "tests/security/test_admin_users.py::test_admin_cannot_grant_foreign_project_on_create_or_patch"
+      ],
+      "gap": null
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/v1/admin/users/{user_id}",
+      "check": "own_test",
+      "evidence": [
+        "tests/security/test_admin_users.py::test_admin_sees_and_edits_only_users_in_own_projects"
+      ],
+      "gap": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/users/{user_id}/reset-password",
+      "check": "own_test",
+      "evidence": [
+        "tests/security/test_admin_users.py::test_admin_sees_and_edits_only_users_in_own_projects"
+      ],
+      "gap": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/users/{user_id}/disable",
+      "check": "own_test",
+      "evidence": [
+        "tests/security/test_admin_users.py::test_admin_sees_and_edits_only_users_in_own_projects"
+      ],
+      "gap": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/users/{user_id}/enable",
+      "check": "own_test",
+      "evidence": [
+        "tests/security/test_admin_users.py::test_admin_sees_and_edits_only_users_in_own_projects"
+      ],
+      "gap": null
+    },
+    {
+      "method": "GET",
       "path": "/api/v1/auth/me",
       "check": "own_test",
       "evidence": [
         "tests/security/test_auth_isolation.py::test_me_reflects_token_scope_only"
+      ],
+      "gap": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/auth/login",
+      "check": "own_test",
+      "evidence": [
+        "tests/security/test_login.py::test_csrf_fails_before_any_uow_is_opened"
+      ],
+      "gap": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/auth/refresh",
+      "check": "own_test",
+      "evidence": [
+        "tests/security/test_login.py::test_refresh_rotates_and_reuse_revokes_the_family"
+      ],
+      "gap": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/auth/password",
+      "check": "own_test",
+      "evidence": [
+        "tests/security/test_change_password.py::test_change_password_ok_revokes_other_families_and_keeps_current"
+      ],
+      "gap": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/auth/logout",
+      "check": "own_test",
+      "evidence": [
+        "tests/security/test_login.py::test_logout_clears_cookie_and_revokes_access_and_refresh"
       ],
       "gap": null
     },
@@ -49,6 +185,15 @@
       "path": "/api/v1/projects/{project_id}/anchors:resolve",
       "check": "write_body",
       "evidence": [],
+      "gap": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/projects/{project_id}/accuracy",
+      "check": "generic_get",
+      "evidence": [
+        "tests/api/test_accuracy_routes.py::test_cross_project_and_out_of_scope_isolation"
+      ],
       "gap": null
     },
     {
@@ -111,6 +256,15 @@
       "gap": null
     },
     {
+      "method": "GET",
+      "path": "/api/v1/projects/{project_id}/files",
+      "check": "generic_get",
+      "evidence": [
+        "tests/api/test_files_overview.py::test_project_documents_are_isolated"
+      ],
+      "gap": null
+    },
+    {
       "method": "POST",
       "path": "/api/v1/projects/{project_id}/documents",
       "check": "write_body",
@@ -159,6 +313,15 @@
       "path": "/api/v1/projects/{project_id}/index-versions",
       "check": "generic_get",
       "evidence": [],
+      "gap": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/projects/{project_id}/index-versions/{index_version_id}:rebuild",
+      "check": "write_body",
+      "evidence": [
+        "tests/api/test_index_rebuild.py::test_out_of_scope_project_and_tenant_are_404_and_nothing_enqueued"
+      ],
       "gap": null
     },
     {
@@ -285,6 +448,40 @@
       "gap": null
     },
     {
+      "method": "POST",
+      "path": "/api/v1/projects/{project_id}/runs:estimate",
+      "check": "write_body",
+      "evidence": [],
+      "gap": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/projects/{project_id}/usage/summary",
+      "check": "generic_get",
+      "evidence": [
+        "tests/api/test_usage_routes.py::test_out_of_scope_project_is_404"
+      ],
+      "gap": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/projects/{project_id}/usage/runs",
+      "check": "generic_get",
+      "evidence": [
+        "tests/api/test_usage_routes.py::test_out_of_scope_project_is_404"
+      ],
+      "gap": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/projects/{project_id}/usage/runs/{run_id}",
+      "check": "generic_get",
+      "evidence": [
+        "tests/api/test_usage_routes.py::test_out_of_scope_project_is_404"
+      ],
+      "gap": null
+    },
+    {
       "method": "GET",
       "path": "/api/v1/projects/{project_id}/scout/proposals",
       "check": "generic_get",
@@ -384,6 +581,69 @@
       "path": "/api/v1/projects/{project_id}/views/{view_id}/pages/{page_index}/image",
       "check": "generic_get",
       "evidence": [],
+      "gap": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/projects/{project_id}/controls",
+      "check": "generic_get",
+      "evidence": [
+        "tests/api/test_controls.py::test_out_of_scope_project_is_404"
+      ],
+      "gap": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/projects/{project_id}/controls/estimate",
+      "check": "generic_get",
+      "evidence": [
+        "tests/api/test_controls_estimate.py::test_estimate_for_project_out_of_scope_is_404_and_writes_nothing"
+      ],
+      "gap": null
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/projects/{project_id}/controls/{control_id}",
+      "check": "write_body",
+      "evidence": [
+        "tests/api/test_controls.py::test_out_of_scope_project_is_404"
+      ],
+      "gap": null
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/projects/{project_id}/controls/{control_id}",
+      "check": "write_body",
+      "evidence": [
+        "tests/api/test_controls.py::test_out_of_scope_project_is_404"
+      ],
+      "gap": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/projects/{project_id}/accuracy/test-sets",
+      "check": "generic_get",
+      "evidence": [
+        "tests/security/test_tenant_routes.py::test_generic_get_other_project_is_identical_404"
+      ],
+      "gap": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/projects/{project_id}/accuracy/tests:estimate",
+      "check": "write_body",
+      "evidence": [
+        "tests/security/test_tenant_routes.py::test_write_route_other_project_is_identical_404"
+      ],
+      "gap": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/projects/{project_id}/accuracy/tests",
+      "check": "write_body",
+      "evidence": [
+        "tests/api/test_accuracy_tests_start.py::test_cross_project_isolation"
+      ],
       "gap": null
     }
   ]

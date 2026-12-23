@@ -1,11 +1,13 @@
 // Auth signals raised by the API client and the SSE client (ADR-0030 D4).
-// Only 401 auth_required / auth_invalid / auth_not_configured and 429 auth_rate_limited
-// are translated; every other error is left to the caller.
+// Only 401 auth_required / auth_invalid / auth_not_configured, 429 auth_rate_limited and
+// 403 password_change_required are translated; every other error is left to the caller.
 
 export type AuthEvent =
   | { type: "auth-required"; invalid: boolean; sentToken: string | null }
   | { type: "auth-not-configured" }
-  | { type: "auth-rate-limited"; retryAfterSeconds: number | null };
+  | { type: "auth-rate-limited"; retryAfterSeconds: number | null }
+  | { type: "password-change-required" }
+  | { type: "signed-out" };
 
 type Listener = (event: AuthEvent) => void;
 
@@ -38,14 +40,18 @@ export function bearerToken(header: string | null): string | null {
   return header !== null && header.startsWith("Bearer ") ? header.slice(7) : null;
 }
 
-/** Inspects a 401/429 response (via a clone) and emits the matching event. Never throws. */
+/** Inspects a 401/403/429 response (via a clone) and emits the matching event. Never throws. */
 /** `sentToken` is the token the failed request carried (null when it carried none). */
 export async function reportAuthResponse(
   response: Response,
   sentToken: string | null,
 ): Promise<void> {
-  if (response.status !== 401 && response.status !== 429) return;
+  if (response.status !== 401 && response.status !== 429 && response.status !== 403) return;
   const code = await errorCode(response);
+  if (response.status === 403) {
+    if (code === "password_change_required") emitAuthEvent({ type: "password-change-required" });
+    return;
+  }
   if (response.status === 401) {
     if (code === "auth_required")
       emitAuthEvent({ type: "auth-required", invalid: false, sentToken });

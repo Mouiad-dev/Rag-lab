@@ -4,6 +4,8 @@ from typing import Any
 
 from rag_foundry_domain.approvals import ApprovalRequestRepository
 from rag_foundry_domain.auth import ApiTokenRepository, AuthAuditRepository, ProjectAuthPolicyRepository
+from rag_foundry_domain.controls import ControlsRepository
+from rag_foundry_domain.credentials import CredentialRepository
 from rag_foundry_domain.experiments import ExperimentRunRepository
 from rag_foundry_domain.pipelines import PipelineRepository
 from rag_foundry_domain.ports import (
@@ -19,8 +21,10 @@ from rag_foundry_domain.ports import (
 )
 from rag_foundry_domain.prompts import PromptTemplateStore
 from rag_foundry_domain.run_events import RunEventRepository
+from rag_foundry_domain.run_usage import RunUsageRepository
 from rag_foundry_domain.settings_store import SettingsOverrideRepository
 from rag_foundry_domain.uow import WRITE_METHODS, UnitOfWorkFactory
+from rag_foundry_domain.users import RefreshTokenRepository, UserRepository
 
 _PORTS = {
     "documents": DocumentRepository,
@@ -32,9 +36,14 @@ _PORTS = {
     "run_events": RunEventRepository,
     "approvals": ApprovalRequestRepository,
     "experiments": ExperimentRunRepository,
+    "run_usage": RunUsageRepository,
     "tokens": ApiTokenRepository,
     "auth_audit": AuthAuditRepository,
     "auth_policies": ProjectAuthPolicyRepository,
+    "users": UserRepository,
+    "refresh_tokens": RefreshTokenRepository,
+    "controls": ControlsRepository,
+    "credentials": CredentialRepository,
 }
 
 
@@ -102,3 +111,23 @@ def per_call_pipelines(factory: UnitOfWorkFactory) -> PerCall:
 
 def per_call_experiments(factory: UnitOfWorkFactory) -> PerCall:
     return PerCall(factory, "experiments")
+
+
+def per_call_run_usage(factory: UnitOfWorkFactory) -> PerCall:
+    return PerCall(factory, "run_usage")
+
+
+def per_call_users(factory: UnitOfWorkFactory) -> PerCall:
+    return PerCall(factory, "users")
+
+
+def per_call_refresh_tokens(factory: UnitOfWorkFactory) -> PerCall:
+    return PerCall(factory, "refresh_tokens")
+
+
+def per_call_controls(factory: UnitOfWorkFactory) -> PerCall:
+    return PerCall(factory, "controls")
+
+
+def per_call_credentials(factory: UnitOfWorkFactory) -> PerCall:
+    return PerCall(factory, "credentials")

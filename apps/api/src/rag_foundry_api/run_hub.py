@@ -19,9 +19,15 @@ from datetime import UTC, datetime
 from typing import Any, Protocol
 
 from rag_foundry_answering.events import AnswerEvent, AnswerSink, DeltaEvent, EvidenceEvent, StageEvent
-from rag_foundry_contracts.run_events import MAX_DELTA_CHARS, MAX_EVENT_BYTES, RunEvent, RunEventType
+from rag_foundry_contracts.run_events import (
+    MAX_DELTA_CHARS,
+    MAX_EVENT_BYTES,
+    RUN_EVENTS_CONTRACT_VERSION,
+    RunEvent,
+    RunEventType,
+    decimal_string,
+)
 from rag_foundry_contracts.runs import RunRequest, RunResponse
-from rag_foundry_contracts.source import CONTRACT_VERSION
 from rag_foundry_domain import NotFoundError, Scope
 from rag_foundry_domain.errors import RunEventError
 from rag_foundry_domain.run_events import StoredRunEvent
@@ -42,7 +48,7 @@ class RunSlotLike(Protocol):
 class HubRunner(Protocol):
     """Satisfied by `LocalRunner`. Any gated tool source built for a run must use the `actor` it receives."""
 
-    async def precheck(self, scope: Scope, request: RunRequest) -> None: ...
+    async def precheck(self, scope: Scope, request: RunRequest, *, actor: str | None = None) -> None: ...
 
     def reserve(self) -> Any: ...
 
@@ -101,7 +107,7 @@ def _key(scope: Scope, run_id: str) -> tuple[str, str, str]:
 def _to_event(stored: StoredRunEvent) -> RunEvent:
     return RunEvent.model_validate(
         {
-            "contract_version": CONTRACT_VERSION,
+            "contract_version": RUN_EVENTS_CONTRACT_VERSION,
             "run_id": stored.run_id,
             "seq": stored.seq,
             "at": stored.at,
@@ -137,7 +143,7 @@ class RunHub:
     async def start(self, scope: Scope, request: RunRequest, *, actor: str) -> str:
         if not isinstance(actor, str) or not actor:
             raise ValueError("actor_required")
-        await self._runner.precheck(scope, request)
+        await self._runner.precheck(scope, request, actor=actor)
         slot = self._runner.reserve()
         key = None
         try:
@@ -168,7 +174,23 @@ class RunHub:
 
         async def emit_mapped(event: AnswerEvent) -> None:
             if isinstance(event, StageEvent):
-                await self._emit(live, "stage", {"name": event.name})
+                data = {"name": event.name}
+                for key in (
+                    "phase",
+                    "elapsed_ms",
+                    "items_found",
+                    "items_kept",
+                    "files",
+                    "input_tokens",
+                    "output_tokens",
+                    "model_profile_id",
+                ):
+                    value = getattr(event, key)
+                    if value is not None:
+                        data[key] = value
+                if event.cost_usd is not None:
+                    data["cost_usd"] = decimal_string(event.cost_usd)
+                await self._emit(live, "stage", data)
             elif isinstance(event, EvidenceEvent):
                 for item in event.evidence:
                     await self._emit(live, "evidence", {"evidence": item.model_dump(mode="json")})
@@ -233,7 +255,7 @@ class RunHub:
     def _build(self, live: _Live, seq: int, type_: str, data: dict[str, Any]) -> RunEvent:
         return RunEvent.model_validate(
             {
-                "contract_version": CONTRACT_VERSION,
+                "contract_version": RUN_EVENTS_CONTRACT_VERSION,
                 "run_id": live.run_id,
                 "seq": seq,
                 "at": self._clock(),

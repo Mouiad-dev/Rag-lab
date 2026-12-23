@@ -2,6 +2,8 @@
 
 from typing import Any, Protocol
 
+from pydantic import SecretStr
+
 from rag_foundry_providers.capabilities import ModelKind, ModelProfile
 from rag_foundry_providers.config import Endpoint
 from rag_foundry_providers.errors import (
@@ -10,6 +12,7 @@ from rag_foundry_providers.errors import (
     UnknownAdapterError,
     UnsupportedModelKindError,
 )
+from rag_foundry_providers.keys import KeySource
 from rag_foundry_providers.usage import Clock
 
 
@@ -63,15 +66,24 @@ class AnthropicFactory:
     kinds = frozenset({ModelKind.CHAT})
     requires_base_url = False
     requires_api_key = True
+    accepts_api_key = True
 
-    def build(self, profile: ModelProfile, endpoint: Endpoint, *, transport: Any, clock: Clock | None) -> object:
-        if endpoint.api_key_env is None:
+    def build(
+        self,
+        profile: ModelProfile,
+        endpoint: Endpoint,
+        *,
+        transport: Any,
+        clock: Clock | None,
+        api_key: SecretStr | None = None,
+    ) -> object:
+        if api_key is None and endpoint.api_key_env is None:
             raise ProviderUnavailableError(profile.id)
         from rag_foundry_providers.adapters.anthropic import AnthropicChatModel
 
         extra = {} if endpoint.base_url is None else {"api_base": endpoint.base_url}
         return AnthropicChatModel(
-            profile, api_key_env=endpoint.api_key_env, transport=transport, **extra, **_clock(clock)
+            profile, api_key_env=endpoint.api_key_env, api_key=api_key, transport=transport, **extra, **_clock(clock)
         )
 
 
@@ -80,8 +92,17 @@ class OpenAICompatibleFactory:
     kinds = frozenset({ModelKind.CHAT, ModelKind.EMBEDDING})
     requires_base_url = True
     requires_api_key = False
+    accepts_api_key = True
 
-    def build(self, profile: ModelProfile, endpoint: Endpoint, *, transport: Any, clock: Clock | None) -> object:
+    def build(
+        self,
+        profile: ModelProfile,
+        endpoint: Endpoint,
+        *,
+        transport: Any,
+        clock: Clock | None,
+        api_key: SecretStr | None = None,
+    ) -> object:
         if endpoint.base_url is None:
             raise ProviderUnavailableError(profile.id)
         from rag_foundry_providers.adapters.openai_compat import (
@@ -94,6 +115,7 @@ class OpenAICompatibleFactory:
                 profile,
                 api_base=endpoint.base_url,
                 api_key_env=endpoint.api_key_env,
+                api_key=api_key,
                 default_max_tokens=endpoint.default_max_tokens,
                 max_tokens_field=endpoint.max_tokens_field or "max_completion_tokens",
                 supports_temperature=(
@@ -106,6 +128,7 @@ class OpenAICompatibleFactory:
             profile,
             api_base=endpoint.base_url,
             api_key_env=endpoint.api_key_env,
+            api_key=api_key,
             transport=transport,
             **_clock(clock),
         )
@@ -138,6 +161,7 @@ class AdapterRegistry:
         *,
         transport: Any = None,
         clock: Clock | None = None,
+        keys: KeySource | None = None,
     ) -> object:
         try:
             factory = self.get(endpoint.adapter)
@@ -147,8 +171,11 @@ class AdapterRegistry:
             raise UnsupportedModelKindError(profile.id, endpoint.adapter, profile.kind.value)
         if factory.requires_base_url and endpoint.base_url is None:
             raise ProviderUnavailableError(profile.id)
-        if factory.requires_api_key and endpoint.api_key_env is None:
+        key = keys.key_for(endpoint.id) if keys is not None and getattr(factory, "accepts_api_key", False) else None
+        if factory.requires_api_key and key is None and endpoint.api_key_env is None:
             raise ProviderUnavailableError(profile.id)
+        if key is not None:
+            return factory.build(profile, endpoint, transport=transport, clock=clock, api_key=key)
         return factory.build(profile, endpoint, transport=transport, clock=clock)
 
 

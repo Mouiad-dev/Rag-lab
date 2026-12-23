@@ -42,6 +42,7 @@ class JobError(Exception):
             "scout_providers_config_missing",
             "scout_failed_after_spend",
             "scout_store_failed",
+            "scout_credential_unavailable",
             "scout_run_failed",
             "unsupported_extractor",
             "extraction_failed",
@@ -51,6 +52,14 @@ class JobError(Exception):
             "unsupported_media",
             "page_set_source_not_found",
             "page_set_failed",
+            "index_source_not_found",
+            "non_local_model",
+            "provider_unavailable",
+            "index_build_failed",
+            "test_set_not_found",
+            "test_set_changed",
+            "binding_failed",
+            "experiment_failed",
         }
     )
 

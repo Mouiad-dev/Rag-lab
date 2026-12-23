@@ -14,6 +14,7 @@ if _URL:
     from rag_foundry_domain.approval_testing import NOW, make_request
     from rag_foundry_domain.auth import AuthAuditEntry
     from rag_foundry_domain.auth_testing import make_token
+    from rag_foundry_domain.credentials import CredentialAudit, StoredCredential
     from rag_foundry_domain.errors import IndexingError, NotFoundError, PromptError, SettingsError, StoreError
     from rag_foundry_domain.experiment_testing import make_new_experiment_run
     from rag_foundry_domain.graphs import EntityGraph, GraphSpan
@@ -24,10 +25,13 @@ if _URL:
     from rag_foundry_domain.prompts import PromptTemplate, prompt_sha256
     from rag_foundry_domain.representations import RepresentationSet
     from rag_foundry_domain.run_event_testing import make_event
+    from rag_foundry_domain.run_usage_testing import make_new_run_usage
+    from rag_foundry_domain.secrets import SealedSecret
     from rag_foundry_domain.settings_store import NewSettingOverride
     from rag_foundry_domain.summary_tree import SummaryTree, TreeNode, node_id_for
     from rag_foundry_domain.testing import make_new_extraction, make_new_version, make_scope
     from rag_foundry_domain.uow import WRITE_METHODS
+    from rag_foundry_domain.users_testing import make_refresh, make_user
     from rag_foundry_storage.sql.database import create_database, run_db_main
     from rag_foundry_storage.sql.migrate import run_migrations
     from rag_foundry_storage.sql.uow import ensure_local_scope
@@ -147,6 +151,26 @@ async def test_read_only_uow_rejects_every_repository_write():
             content_sha256=prompt_sha256("INSUFFICIENT_EVIDENCE [S1]"),
         )
         setting = NewSettingOverride("project", scope, "answer.temperature", 0.2, "test", "test")
+        from datetime import UTC, datetime
+
+        credential_now = datetime.now(UTC)
+        credential_id = "00000000-0000-4000-8000-000000000011"
+        credential_row = StoredCredential(
+            credential_id,
+            scope.tenant_id,
+            "credential-endpoint",
+            "credential",
+            SealedSecret("test-key", b"n" * 12, b"c" * 17),
+            None,
+            "test",
+            credential_now,
+            "test",
+            credential_now,
+            None,
+            None,
+        )
+        user_id = "00000000-0000-4000-8000-000000000001"
+        user_hash = "$argon2id$x"
         async with db.uow(read_only=True) as uow:
             methods = {
                 "documents": {
@@ -271,6 +295,35 @@ async def test_read_only_uow_rejects_every_repository_write():
                     ),
                 },
                 "experiments": {"record": uow.experiments.record(scope, make_new_experiment_run(), NOW)},
+                "run_usage": {
+                    "record": uow.run_usage.record(scope, make_new_run_usage("ro-usage"), NOW),
+                    "purge_before": uow.run_usage.purge_before(NOW),
+                },
+                "controls": {
+                    "set_project": uow.controls.set_project(
+                        scope, "paid_models", True, locked=False, actor="test", now=NOW
+                    ),
+                    "clear_project": uow.controls.clear_project(scope, "paid_models"),
+                    "set_user": uow.controls.set_user(scope, "test", "paid_models", True, NOW),
+                    "clear_user": uow.controls.clear_user(scope, "test", "paid_models"),
+                },
+                "credentials": {
+                    "insert": uow.credentials.insert(credential_row),
+                    "update": uow.credentials.update(credential_row),
+                    "delete": uow.credentials.delete(scope.tenant_id, credential_id),
+                    "append_audit": uow.credentials.append_audit(
+                        CredentialAudit(
+                            credential_id,
+                            scope.tenant_id,
+                            "created",
+                            "test",
+                            credential_now,
+                            credential_id,
+                            "credential-endpoint",
+                        )
+                    ),
+                    "rotate_row": uow.credentials.rotate_row(credential_row, credential_row),
+                },
                 "tokens": {
                     "create": uow.tokens.create(make_token(scope.tenant_id)),
                     "revoke": uow.tokens.revoke(scope.tenant_id, "00000000-0000-4000-8000-000000000001", "test", NOW),
@@ -283,6 +336,22 @@ async def test_read_only_uow_rejects_every_repository_write():
                     )
                 },
                 "auth_policies": {"set": uow.auth_policies.set(scope, True, "test", NOW)},
+                "users": {
+                    "create": uow.users.create(make_user(scope.tenant_id)),
+                    "set_password": uow.users.set_password(scope.tenant_id, user_id, user_hash, True, NOW),
+                    "replace_hash": uow.users.replace_hash(scope.tenant_id, user_id, user_hash),
+                    "set_disabled": uow.users.set_disabled(scope.tenant_id, user_id, True),
+                    "update_profile": uow.users.update_profile(
+                        scope.tenant_id, user_id, "Name", "member", (scope.project_id,)
+                    ),
+                    "record_login": uow.users.record_login(scope.tenant_id, user_id, NOW),
+                },
+                "refresh_tokens": {
+                    "create": uow.refresh_tokens.create(make_refresh(scope.tenant_id, user_id=user_id)),
+                    "mark_used": uow.refresh_tokens.mark_used(scope.tenant_id, user_id, NOW),
+                    "revoke_family": uow.refresh_tokens.revoke_family(scope.tenant_id, user_id, NOW),
+                    "revoke_user": uow.refresh_tokens.revoke_user(scope.tenant_id, user_id, NOW),
+                },
                 "page_sets": {
                     "create_or_get": uow.page_sets.create_or_get(
                         scope,

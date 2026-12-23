@@ -56,7 +56,7 @@ class Runner:
     def __init__(self, uow):
         self.uow, self.actors, self.prechecks, self.active = uow, [], 0, 0
 
-    async def precheck(self, scope, request):
+    async def precheck(self, scope, request, *, actor=None):
         self.prechecks += 1
 
     def reserve(self):

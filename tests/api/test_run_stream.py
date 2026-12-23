@@ -10,6 +10,8 @@ import logging
 import os
 import sys
 import uuid
+from datetime import UTC, datetime
+from decimal import Decimal
 from types import SimpleNamespace
 
 import anyio
@@ -223,7 +225,7 @@ class StubRunner:
         await sink(StageEvent("checking_citations"))
         return _response(run_id)
 
-    async def precheck(self, scope, request):
+    async def precheck(self, scope, request, *, actor=None):
         return None
 
     def reserve(self):
@@ -334,8 +336,24 @@ def test_answered_r02_stream_order_shape_and_no_nonce(built):  # noqa: F811
         assert types[0] == "run_started" and types[-1] == "run_completed"
         assert _seqs(frames) == [f["json"]["seq"] for f in frames] == sorted(set(_seqs(frames)))
         assert types.index("evidence") < types.index("answer_delta") < types.index("run_completed")
-        stages = [f["json"]["data"]["name"] for f in frames if f["event"] == "stage"]
-        assert stages == ["retrieving", "generating", "checking_citations"]
+        stages = [(f["json"]["data"]["name"], f["json"]["data"].get("phase")) for f in frames if f["event"] == "stage"]
+        assert stages == [
+            ("retrieving", "started"),
+            ("understanding", "started"),
+            ("understanding", "finished"),
+            ("retrieving", "finished"),
+            ("picking", "started"),
+            ("picking", "finished"),
+            ("generating", "started"),
+            ("generating", "finished"),
+            ("checking_citations", "started"),
+            ("checking_citations", "finished"),
+        ]
+        finished = [
+            f["json"]["data"] for f in frames if f["event"] == "stage" and f["json"]["data"]["phase"] == "finished"
+        ]
+        assert all(isinstance(d["elapsed_ms"], int) for d in finished)
+        assert any(d["cost_usd"] == "0" for d in finished)  # the hub's decimal_string path
         streamed = frames[-1]["json"]["data"]["response"]
         assert RunResponse.model_validate(streamed).status == "answered"
         sync = await call(app, "POST", runs, json_body=body)
@@ -705,6 +723,28 @@ def test_replay_after_grace_reads_from_postgres():
             assert _seqs(by_query) == [7, 8]
             other = await call(app, "GET", f"/api/v1/projects/{uuid.uuid4()}/runs/{run_id}/events")
             assert other.status == 404
+
+            async def with_metrics(sink, run_id):
+                await sink(
+                    StageEvent("generating", phase="finished", elapsed_ms=90, input_tokens=100, cost_usd=Decimal("0"))
+                )
+                return _response(run_id)
+
+            metrics_runner = StubRunner(with_metrics)
+            metrics_app = _app(RunHub(db.uow, metrics_runner, grace_s=0))
+            metrics_id = (
+                await call(metrics_app, "POST", START, json_body={"question": "Q", "technique_id": "R01"})
+            ).json["run_id"]
+            await read_events(metrics_app, metrics_id)
+            await asyncio.sleep(0.05)
+            _, stored = await read_events(metrics_app, metrics_id)  # from Postgres: metrics survive the round trip
+            stage = next(f["json"]["data"] for f in stored if f["event"] == "stage")
+            assert (stage["phase"], stage["elapsed_ms"], stage["input_tokens"], stage["cost_usd"]) == (
+                "finished",
+                90,
+                100,
+                "0",
+            )
         finally:
             await db.dispose()
 
@@ -742,3 +782,26 @@ def test_guard_propagates_mixed_group_after_start():
 def test_guard_propagates_before_response_start():
     with pytest.raises(ExceptionGroup):
         asyncio.run(_guard_case(False, [anyio.BrokenResourceError()]))
+
+
+def test_user_level_control_refusal_is_409_before_any_run_starts():
+    async def main():
+        chat = StreamingChat(lambda _r: ("x", "stop"))
+        paid = chat.profile.model_copy(
+            update={
+                "capabilities": chat.profile.capabilities.model_copy(update={"local": False}),
+                "cost_per_mtok_in": Decimal(1),
+                "cost_per_mtok_out": Decimal(2),
+            }
+        )
+        chat.profile = paid
+        hub, uow, runner = _local(chat)
+        now = datetime(2026, 12, 1, tzinfo=UTC)
+        await uow.controls.set_project(LOCAL_DEV_SCOPE, "paid_models", True, locked=False, actor="admin", now=now)
+        await uow.controls.set_user(LOCAL_DEV_SCOPE, "local-dev", "paid_models", False, now)
+        app = _app(hub, runner)
+        streamed = await call(app, "POST", START, json_body={"question": "Q", "technique_id": "R01"})
+        assert (streamed.status, streamed.json["error"]["code"]) == (409, "paid_calls_off")
+        assert uow.run_events._events == {} and not hub._live and runner._active == 0 and not chat.requests
+
+    asyncio.run(main())

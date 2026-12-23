@@ -223,7 +223,7 @@ export default function RetrievalPage({
             text={t("retrieval.empty.text")}
             action={
               <Button asChild>
-                <Link to="/pipelines">{t("retrieval.empty.action")}</Link>
+                <Link to="/dev/pipelines">{t("retrieval.empty.action")}</Link>
               </Button>
             }
           />

@@ -14,6 +14,161 @@
         "title": "AbstentionReason",
         "type": "string"
       },
+      "AccuracyOverviewView": {
+        "additionalProperties": false,
+        "properties": {
+          "contract_version": {
+            "const": "1.2",
+            "default": "1.2",
+            "title": "Contract Version",
+            "type": "string"
+          },
+          "latest": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AccuracyTestView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "trend": {
+            "items": {
+              "$ref": "#/components/schemas/TrendPointView"
+            },
+            "title": "Trend",
+            "type": "array"
+          },
+          "unreadable": {
+            "title": "Unreadable",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "latest",
+          "trend",
+          "unreadable"
+        ],
+        "title": "AccuracyOverviewView",
+        "type": "object"
+      },
+      "AccuracyTestView": {
+        "additionalProperties": false,
+        "properties": {
+          "abstention_correctness": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Abstention Correctness"
+          },
+          "citation_accuracy": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Citation Accuracy"
+          },
+          "dataset_id": {
+            "title": "Dataset Id",
+            "type": "string"
+          },
+          "dataset_version": {
+            "title": "Dataset Version",
+            "type": "string"
+          },
+          "end_to_end_ms": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End To End Ms"
+          },
+          "experiment_id": {
+            "title": "Experiment Id",
+            "type": "string"
+          },
+          "faithfulness": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Faithfulness"
+          },
+          "recorded_at": {
+            "format": "date-time",
+            "title": "Recorded At",
+            "type": "string"
+          },
+          "recorded_by": {
+            "title": "Recorded By",
+            "type": "string"
+          },
+          "review": {
+            "items": {
+              "$ref": "#/components/schemas/ReviewRowView"
+            },
+            "title": "Review",
+            "type": "array"
+          },
+          "split": {
+            "title": "Split",
+            "type": "string"
+          },
+          "techniques": {
+            "items": {
+              "$ref": "#/components/schemas/TechniqueScoreView"
+            },
+            "title": "Techniques",
+            "type": "array"
+          },
+          "ttft_ms": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ttft Ms"
+          }
+        },
+        "required": [
+          "experiment_id",
+          "recorded_at",
+          "recorded_by",
+          "dataset_id",
+          "dataset_version",
+          "split",
+          "techniques",
+          "review",
+          "faithfulness",
+          "citation_accuracy",
+          "abstention_correctness",
+          "ttft_ms",
+          "end_to_end_ms"
+        ],
+        "title": "AccuracyTestView",
+        "type": "object"
+      },
       "AnchorRegionResult": {
         "additionalProperties": false,
         "properties": {
@@ -259,7 +414,7 @@
             "type": "string"
           },
           "contract_version": {
-            "default": "1.1",
+            "default": "1.2",
             "title": "Contract Version",
             "type": "string"
           },
@@ -469,7 +624,7 @@
             "type": "string"
           },
           "contract_version": {
-            "default": "1.1",
+            "default": "1.2",
             "title": "Contract Version",
             "type": "string"
           },
@@ -1182,6 +1337,29 @@
         "title": "CatalogueView",
         "type": "object"
       },
+      "ChangePasswordRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "current_password": {
+            "maxLength": 1024,
+            "minLength": 1,
+            "title": "Current Password",
+            "type": "string"
+          },
+          "new_password": {
+            "maxLength": 1024,
+            "minLength": 1,
+            "title": "New Password",
+            "type": "string"
+          }
+        },
+        "required": [
+          "current_password",
+          "new_password"
+        ],
+        "title": "ChangePasswordRequest",
+        "type": "object"
+      },
       "ChunkingPreviewRequest": {
         "additionalProperties": false,
         "properties": {
@@ -1280,6 +1458,340 @@
         "title": "CompletedData",
         "type": "object"
       },
+      "ConnectionTestView": {
+        "additionalProperties": false,
+        "properties": {
+          "key_source": {
+            "enum": [
+              "body",
+              "store",
+              "env",
+              "none"
+            ],
+            "title": "Key Source",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "ok",
+              "auth_failed",
+              "unreachable",
+              "failed",
+              "not_tested"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "tested_at": {
+            "format": "date-time",
+            "title": "Tested At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "key_source",
+          "tested_at"
+        ],
+        "title": "ConnectionTestView",
+        "type": "object"
+      },
+      "ControlItemView": {
+        "additionalProperties": false,
+        "properties": {
+          "applies": {
+            "enum": [
+              "ask",
+              "tests_only",
+              "next_index"
+            ],
+            "title": "Applies",
+            "type": "string"
+          },
+          "can_change": {
+            "title": "Can Change",
+            "type": "boolean"
+          },
+          "choices": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 16,
+            "title": "Choices",
+            "type": "array"
+          },
+          "default": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Default"
+          },
+          "group": {
+            "maxLength": 32,
+            "minLength": 1,
+            "title": "Group",
+            "type": "string"
+          },
+          "id": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "switch",
+              "choice",
+              "money"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "locked": {
+            "title": "Locked",
+            "type": "boolean"
+          },
+          "max_usd": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Usd"
+          },
+          "project_only": {
+            "title": "Project Only",
+            "type": "boolean"
+          },
+          "project_value": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Value"
+          },
+          "runtime_value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Runtime Value"
+          },
+          "source": {
+            "enum": [
+              "default",
+              "unset",
+              "project",
+              "user"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
+          "user_value": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "User Value"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "required": [
+          "id",
+          "group",
+          "kind",
+          "value",
+          "default",
+          "choices",
+          "source",
+          "locked",
+          "project_value",
+          "user_value",
+          "project_only",
+          "applies",
+          "can_change"
+        ],
+        "title": "ControlItemView",
+        "type": "object"
+      },
+      "ControlWrite": {
+        "additionalProperties": false,
+        "properties": {
+          "locked": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Locked"
+          },
+          "target": {
+            "enum": [
+              "me",
+              "project"
+            ],
+            "title": "Target",
+            "type": "string"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "required": [
+          "target"
+        ],
+        "title": "ControlWrite",
+        "type": "object"
+      },
+      "ControlsView": {
+        "additionalProperties": false,
+        "properties": {
+          "can_admin": {
+            "title": "Can Admin",
+            "type": "boolean"
+          },
+          "contract_version": {
+            "const": "1.0",
+            "default": "1.0",
+            "title": "Contract Version",
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ControlItemView"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "can_admin",
+          "items"
+        ],
+        "title": "ControlsView",
+        "type": "object"
+      },
+      "ControlsWriteResult": {
+        "additionalProperties": false,
+        "properties": {
+          "can_admin": {
+            "title": "Can Admin",
+            "type": "boolean"
+          },
+          "contract_version": {
+            "const": "1.0",
+            "default": "1.0",
+            "title": "Contract Version",
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ControlItemView"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "reindex_needed": {
+            "title": "Reindex Needed",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "can_admin",
+          "items",
+          "reindex_needed"
+        ],
+        "title": "ControlsWriteResult",
+        "type": "object"
+      },
+      "CreateCredentialRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "api_key": {
+            "format": "password",
+            "maxLength": 512,
+            "minLength": 8,
+            "title": "Api Key",
+            "type": "string",
+            "writeOnly": true
+          },
+          "endpoint_id": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Endpoint Id",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "endpoint_id",
+          "name",
+          "api_key"
+        ],
+        "title": "CreateCredentialRequest",
+        "type": "object"
+      },
       "CreateTokenRequest": {
         "additionalProperties": false,
         "properties": {
@@ -1319,6 +1831,61 @@
           "project_ids"
         ],
         "title": "CreateTokenRequest",
+        "type": "object"
+      },
+      "CreateUserRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "display_name": {
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Display Name",
+            "type": "string"
+          },
+          "password": {
+            "anyOf": [
+              {
+                "maxLength": 1024,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Password"
+          },
+          "project_ids": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "title": "Project Ids",
+            "type": "array"
+          },
+          "role": {
+            "enum": [
+              "member",
+              "admin"
+            ],
+            "title": "Role",
+            "type": "string"
+          },
+          "username": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Username",
+            "type": "string"
+          }
+        },
+        "required": [
+          "username",
+          "display_name",
+          "role",
+          "project_ids"
+        ],
+        "title": "CreateUserRequest",
         "type": "object"
       },
       "CreatedTokenView": {
@@ -1395,6 +1962,153 @@
           "token"
         ],
         "title": "CreatedTokenView",
+        "type": "object"
+      },
+      "CreatedUserView": {
+        "additionalProperties": false,
+        "properties": {
+          "temporary_password": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Temporary Password"
+          },
+          "user": {
+            "$ref": "#/components/schemas/UserView"
+          }
+        },
+        "required": [
+          "user",
+          "temporary_password"
+        ],
+        "title": "CreatedUserView",
+        "type": "object"
+      },
+      "CredentialView": {
+        "additionalProperties": false,
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "created_by": {
+            "title": "Created By",
+            "type": "string"
+          },
+          "endpoint_id": {
+            "title": "Endpoint Id",
+            "type": "string"
+          },
+          "has_key": {
+            "const": true,
+            "default": true,
+            "title": "Has Key",
+            "type": "boolean"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "last4": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last4"
+          },
+          "last_test_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Test Status"
+          },
+          "last_tested_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Tested At"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          },
+          "updated_by": {
+            "title": "Updated By",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "endpoint_id",
+          "last4",
+          "created_by",
+          "created_at",
+          "updated_by",
+          "updated_at",
+          "last_test_status",
+          "last_tested_at"
+        ],
+        "title": "CredentialView",
+        "type": "object"
+      },
+      "DailyUsageView": {
+        "additionalProperties": false,
+        "properties": {
+          "cost_usd": {
+            "pattern": "^(0|[1-9][0-9]{0,11})(\\.[0-9]{1,40})?$",
+            "title": "Cost Usd",
+            "type": "string"
+          },
+          "day": {
+            "format": "date",
+            "title": "Day",
+            "type": "string"
+          },
+          "questions": {
+            "minimum": 0.0,
+            "title": "Questions",
+            "type": "integer"
+          },
+          "unknown_cost": {
+            "minimum": 0.0,
+            "title": "Unknown Cost",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "day",
+          "cost_usd",
+          "questions",
+          "unknown_cost"
+        ],
+        "title": "DailyUsageView",
         "type": "object"
       },
       "DecisionRequest": {
@@ -1675,7 +2389,7 @@
             "type": "string"
           },
           "contract_version": {
-            "default": "1.1",
+            "default": "1.2",
             "title": "Contract Version",
             "type": "string"
           },
@@ -1924,6 +2638,98 @@
           "retryable"
         ],
         "title": "FailedData",
+        "type": "object"
+      },
+      "FileRowView": {
+        "properties": {
+          "added_at": {
+            "format": "date-time",
+            "title": "Added At",
+            "type": "string"
+          },
+          "document_id": {
+            "title": "Document Id",
+            "type": "string"
+          },
+          "latest_version_id": {
+            "title": "Latest Version Id",
+            "type": "string"
+          },
+          "media_type": {
+            "title": "Media Type",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "page_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Page Count"
+          },
+          "status": {
+            "enum": [
+              "ready",
+              "not_read"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          },
+          "version_count": {
+            "title": "Version Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "document_id",
+          "name",
+          "media_type",
+          "latest_version_id",
+          "version_count",
+          "page_count",
+          "status",
+          "added_at",
+          "updated_at"
+        ],
+        "title": "FileRowView",
+        "type": "object"
+      },
+      "FilesPageView": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/FileRowView"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "offset",
+          "limit"
+        ],
+        "title": "FilesPageView",
         "type": "object"
       },
       "Finding": {
@@ -2222,6 +3028,63 @@
         "type": "object"
       },
       "JsonValue": {},
+      "LoginRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "password": {
+            "maxLength": 1024,
+            "minLength": 1,
+            "title": "Password",
+            "type": "string"
+          },
+          "stay_signed_in": {
+            "default": false,
+            "title": "Stay Signed In",
+            "type": "boolean"
+          },
+          "username": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Username",
+            "type": "string"
+          }
+        },
+        "required": [
+          "username",
+          "password"
+        ],
+        "title": "LoginRequest",
+        "type": "object"
+      },
+      "LoginView": {
+        "additionalProperties": false,
+        "properties": {
+          "access_token": {
+            "title": "Access Token",
+            "type": "string"
+          },
+          "expires_in": {
+            "title": "Expires In",
+            "type": "integer"
+          },
+          "must_change_password": {
+            "title": "Must Change Password",
+            "type": "boolean"
+          },
+          "token_type": {
+            "title": "Token Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "access_token",
+          "token_type",
+          "expires_in",
+          "must_change_password"
+        ],
+        "title": "LoginView",
+        "type": "object"
+      },
       "MeView": {
         "additionalProperties": false,
         "properties": {
@@ -2229,14 +3092,30 @@
             "title": "Actor Id",
             "type": "string"
           },
+          "display_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Display Name"
+          },
           "mode": {
             "enum": [
               "dev",
               "token",
-              "oidc"
+              "oidc",
+              "session"
             ],
             "title": "Mode",
             "type": "string"
+          },
+          "must_change_password": {
+            "title": "Must Change Password",
+            "type": "boolean"
           },
           "project_ids": {
             "items": {
@@ -2262,9 +3141,39 @@
           "tenant_id",
           "project_ids",
           "mode",
-          "roles"
+          "roles",
+          "must_change_password",
+          "display_name"
         ],
         "title": "MeView",
+        "type": "object"
+      },
+      "NextQuestionEstimateView": {
+        "additionalProperties": false,
+        "properties": {
+          "contract_version": {
+            "const": "1.0",
+            "default": "1.0",
+            "title": "Contract Version",
+            "type": "string"
+          },
+          "data_location": {
+            "enum": [
+              "this_computer",
+              "online"
+            ],
+            "title": "Data Location",
+            "type": "string"
+          },
+          "estimate": {
+            "$ref": "#/components/schemas/RunEstimateView"
+          }
+        },
+        "required": [
+          "estimate",
+          "data_location"
+        ],
+        "title": "NextQuestionEstimateView",
         "type": "object"
       },
       "PageInfo": {
@@ -2420,6 +3329,41 @@
           "geometry_scheme"
         ],
         "title": "PageView",
+        "type": "object"
+      },
+      "PatchCredentialRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "api_key": {
+            "anyOf": [
+              {
+                "format": "password",
+                "maxLength": 512,
+                "minLength": 8,
+                "type": "string",
+                "writeOnly": true
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Api Key"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          }
+        },
+        "title": "PatchCredentialRequest",
         "type": "object"
       },
       "PipelineCreateRequest": {
@@ -3098,6 +4042,91 @@
         "title": "ProposalDraft",
         "type": "object"
       },
+      "ProviderEndpointView": {
+        "additionalProperties": false,
+        "properties": {
+          "adapter": {
+            "title": "Adapter",
+            "type": "string"
+          },
+          "credential": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CredentialView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "endpoint_id": {
+            "title": "Endpoint Id",
+            "type": "string"
+          },
+          "key_source": {
+            "enum": [
+              "store",
+              "env",
+              "missing",
+              "not_required"
+            ],
+            "title": "Key Source",
+            "type": "string"
+          },
+          "local": {
+            "title": "Local",
+            "type": "boolean"
+          },
+          "needs_key": {
+            "title": "Needs Key",
+            "type": "boolean"
+          },
+          "origin": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Origin"
+          }
+        },
+        "required": [
+          "endpoint_id",
+          "adapter",
+          "local",
+          "origin",
+          "needs_key",
+          "key_source",
+          "credential"
+        ],
+        "title": "ProviderEndpointView",
+        "type": "object"
+      },
+      "ProviderKeysView": {
+        "additionalProperties": false,
+        "properties": {
+          "endpoints": {
+            "items": {
+              "$ref": "#/components/schemas/ProviderEndpointView"
+            },
+            "title": "Endpoints",
+            "type": "array"
+          },
+          "store_enabled": {
+            "title": "Store Enabled",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "store_enabled",
+          "endpoints"
+        ],
+        "title": "ProviderKeysView",
+        "type": "object"
+      },
       "ProviderSettingsResponse": {
         "additionalProperties": false,
         "properties": {
@@ -3329,6 +4358,47 @@
         "title": "RetrievalPreviewResponse",
         "type": "object"
       },
+      "ReviewRowView": {
+        "additionalProperties": false,
+        "properties": {
+          "case_id": {
+            "title": "Case Id",
+            "type": "string"
+          },
+          "first_relevant_rank": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Relevant Rank"
+          },
+          "technique_label": {
+            "title": "Technique Label",
+            "type": "string"
+          },
+          "verdict": {
+            "enum": [
+              "not_found",
+              "error",
+              "found_late"
+            ],
+            "title": "Verdict",
+            "type": "string"
+          }
+        },
+        "required": [
+          "case_id",
+          "technique_label",
+          "verdict",
+          "first_relevant_rank"
+        ],
+        "title": "ReviewRowView",
+        "type": "object"
+      },
       "RunCancelledEvent": {
         "additionalProperties": false,
         "properties": {
@@ -3338,7 +4408,7 @@
             "type": "string"
           },
           "contract_version": {
-            "default": "1.1",
+            "default": "1.2",
             "title": "Contract Version",
             "type": "string"
           },
@@ -3381,7 +4451,7 @@
             "type": "string"
           },
           "contract_version": {
-            "default": "1.1",
+            "default": "1.2",
             "title": "Contract Version",
             "type": "string"
           },
@@ -3431,6 +4501,99 @@
           "markdown"
         ],
         "title": "RunDetail",
+        "type": "object"
+      },
+      "RunEstimateView": {
+        "additionalProperties": false,
+        "properties": {
+          "blocked_by_cap": {
+            "title": "Blocked By Cap",
+            "type": "boolean"
+          },
+          "blocked_reason": {
+            "anyOf": [
+              {
+                "enum": [
+                  "paid_calls_off",
+                  "file_text_not_allowed",
+                  "cost_unbounded",
+                  "question_cap_reached",
+                  "monthly_cap_reached"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Blocked Reason"
+          },
+          "contract_version": {
+            "default": "1.1",
+            "enum": [
+              "1.0",
+              "1.1"
+            ],
+            "title": "Contract Version",
+            "type": "string"
+          },
+          "monthly_cap_usd": {
+            "anyOf": [
+              {
+                "pattern": "^(0|[1-9][0-9]{0,11})(\\.[0-9]{1,40})?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Monthly Cap Usd"
+          },
+          "paid_steps": {
+            "minimum": 0.0,
+            "title": "Paid Steps",
+            "type": "integer"
+          },
+          "question_cap_usd": {
+            "anyOf": [
+              {
+                "pattern": "^(0|[1-9][0-9]{0,11})(\\.[0-9]{1,40})?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Question Cap Usd"
+          },
+          "steps": {
+            "items": {
+              "$ref": "#/components/schemas/StepEstimateView"
+            },
+            "title": "Steps",
+            "type": "array"
+          },
+          "total_max_usd": {
+            "anyOf": [
+              {
+                "pattern": "^(0|[1-9][0-9]{0,11})(\\.[0-9]{1,40})?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total Max Usd"
+          }
+        },
+        "required": [
+          "steps",
+          "total_max_usd",
+          "paid_steps",
+          "monthly_cap_usd",
+          "blocked_by_cap"
+        ],
+        "title": "RunEstimateView",
         "type": "object"
       },
       "RunEvent": {
@@ -3485,7 +4648,7 @@
             "type": "string"
           },
           "contract_version": {
-            "default": "1.1",
+            "default": "1.2",
             "title": "Contract Version",
             "type": "string"
           },
@@ -3795,7 +4958,7 @@
             "type": "string"
           },
           "contract_version": {
-            "default": "1.1",
+            "default": "1.2",
             "title": "Contract Version",
             "type": "string"
           },
@@ -4343,14 +5506,133 @@
       "StageData": {
         "additionalProperties": false,
         "properties": {
+          "cost_usd": {
+            "anyOf": [
+              {
+                "pattern": "^(0|[1-9][0-9]{0,11})(\\.[0-9]{1,40})?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cost Usd"
+          },
+          "elapsed_ms": {
+            "anyOf": [
+              {
+                "maximum": 86400000.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Elapsed Ms"
+          },
+          "files": {
+            "anyOf": [
+              {
+                "maximum": 1000000.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Files"
+          },
+          "input_tokens": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Input Tokens"
+          },
+          "items_found": {
+            "anyOf": [
+              {
+                "maximum": 1000000.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Items Found"
+          },
+          "items_kept": {
+            "anyOf": [
+              {
+                "maximum": 1000000.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Items Kept"
+          },
+          "model_profile_id": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Profile Id"
+          },
           "name": {
             "enum": [
+              "understanding",
               "retrieving",
+              "picking",
               "generating",
               "checking_citations"
             ],
             "title": "Name",
             "type": "string"
+          },
+          "output_tokens": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Output Tokens"
+          },
+          "phase": {
+            "anyOf": [
+              {
+                "enum": [
+                  "started",
+                  "finished",
+                  "failed"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phase"
           }
         },
         "required": [
@@ -4368,7 +5650,7 @@
             "type": "string"
           },
           "contract_version": {
-            "default": "1.1",
+            "default": "1.2",
             "title": "Contract Version",
             "type": "string"
           },
@@ -4436,6 +5718,101 @@
           "run_id"
         ],
         "title": "StartedRun",
+        "type": "object"
+      },
+      "StepEstimateView": {
+        "additionalProperties": false,
+        "properties": {
+          "local": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Local"
+          },
+          "max_input_tokens": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Input Tokens"
+          },
+          "max_output_tokens": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Output Tokens"
+          },
+          "max_usd": {
+            "anyOf": [
+              {
+                "pattern": "^(0|[1-9][0-9]{0,11})(\\.[0-9]{1,40})?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Usd"
+          },
+          "model_profile_id": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Profile Id"
+          },
+          "provider": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provider"
+          },
+          "step": {
+            "enum": [
+              "understanding",
+              "retrieving",
+              "picking",
+              "generating",
+              "checking_citations"
+            ],
+            "title": "Step",
+            "type": "string"
+          }
+        },
+        "required": [
+          "step",
+          "max_usd"
+        ],
+        "title": "StepEstimateView",
         "type": "object"
       },
       "StrategyRequest": {
@@ -4511,6 +5888,305 @@
           "overlap_chars"
         ],
         "title": "StrategyResult",
+        "type": "object"
+      },
+      "TechniqueScoreView": {
+        "additionalProperties": false,
+        "properties": {
+          "hit_rate_at_5": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hit Rate At 5"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "mrr": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mrr"
+          },
+          "n_answerable": {
+            "title": "N Answerable",
+            "type": "integer"
+          },
+          "n_cases": {
+            "title": "N Cases",
+            "type": "integer"
+          },
+          "n_errors": {
+            "title": "N Errors",
+            "type": "integer"
+          },
+          "ndcg_at_5": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ndcg At 5"
+          },
+          "recall_at_5": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recall At 5"
+          },
+          "technique_id": {
+            "title": "Technique Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "label",
+          "technique_id",
+          "n_cases",
+          "n_answerable",
+          "n_errors",
+          "hit_rate_at_5",
+          "recall_at_5",
+          "ndcg_at_5",
+          "mrr"
+        ],
+        "title": "TechniqueScoreView",
+        "type": "object"
+      },
+      "TemporaryPasswordView": {
+        "additionalProperties": false,
+        "properties": {
+          "temporary_password": {
+            "title": "Temporary Password",
+            "type": "string"
+          }
+        },
+        "required": [
+          "temporary_password"
+        ],
+        "title": "TemporaryPasswordView",
+        "type": "object"
+      },
+      "TestConnectionRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "api_key": {
+            "anyOf": [
+              {
+                "format": "password",
+                "maxLength": 512,
+                "minLength": 8,
+                "type": "string",
+                "writeOnly": true
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Api Key"
+          }
+        },
+        "title": "TestConnectionRequest",
+        "type": "object"
+      },
+      "TestRunEstimateView": {
+        "additionalProperties": false,
+        "properties": {
+          "blocked_reason": {
+            "anyOf": [
+              {
+                "enum": [
+                  "paid_calls_off",
+                  "cost_unbounded",
+                  "monthly_cap_reached",
+                  "test_runs_local_only"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Blocked Reason"
+          },
+          "contract_version": {
+            "const": "1.2",
+            "default": "1.2",
+            "title": "Contract Version",
+            "type": "string"
+          },
+          "dataset_id": {
+            "title": "Dataset Id",
+            "type": "string"
+          },
+          "dataset_version": {
+            "title": "Dataset Version",
+            "type": "string"
+          },
+          "embedding_profile_id": {
+            "title": "Embedding Profile Id",
+            "type": "string"
+          },
+          "index_version_id": {
+            "title": "Index Version Id",
+            "type": "string"
+          },
+          "local": {
+            "title": "Local",
+            "type": "boolean"
+          },
+          "monthly_cap_usd": {
+            "anyOf": [
+              {
+                "pattern": "^(0|[1-9][0-9]{0,11})(\\.[0-9]{1,40})?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Monthly Cap Usd"
+          },
+          "n_questions": {
+            "title": "N Questions",
+            "type": "integer"
+          },
+          "technique_id": {
+            "title": "Technique Id",
+            "type": "string"
+          },
+          "total_max_usd": {
+            "anyOf": [
+              {
+                "pattern": "^(0|[1-9][0-9]{0,11})(\\.[0-9]{1,40})?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total Max Usd"
+          }
+        },
+        "required": [
+          "dataset_id",
+          "dataset_version",
+          "index_version_id",
+          "technique_id",
+          "n_questions",
+          "embedding_profile_id",
+          "local",
+          "total_max_usd",
+          "monthly_cap_usd",
+          "blocked_reason"
+        ],
+        "title": "TestRunEstimateView",
+        "type": "object"
+      },
+      "TestRunRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "dataset_id": {
+            "title": "Dataset Id",
+            "type": "string"
+          },
+          "index_version_id": {
+            "title": "Index Version Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "dataset_id",
+          "index_version_id"
+        ],
+        "title": "TestRunRequest",
+        "type": "object"
+      },
+      "TestRunStart": {
+        "additionalProperties": false,
+        "properties": {
+          "confirmed_total_max_usd": {
+            "anyOf": [
+              {
+                "pattern": "^(0|[1-9][0-9]{0,11})(\\.[0-9]{1,40})?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confirmed Total Max Usd"
+          },
+          "dataset_id": {
+            "title": "Dataset Id",
+            "type": "string"
+          },
+          "index_version_id": {
+            "title": "Index Version Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "dataset_id",
+          "index_version_id"
+        ],
+        "title": "TestRunStart",
+        "type": "object"
+      },
+      "TestSetView": {
+        "additionalProperties": false,
+        "properties": {
+          "dataset_id": {
+            "title": "Dataset Id",
+            "type": "string"
+          },
+          "dataset_version": {
+            "title": "Dataset Version",
+            "type": "string"
+          },
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "languages": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Languages",
+            "type": "array"
+          },
+          "n_questions": {
+            "title": "N Questions",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "dataset_id",
+          "dataset_version",
+          "description",
+          "n_questions",
+          "languages"
+        ],
+        "title": "TestSetView",
         "type": "object"
       },
       "TextRange": {
@@ -4603,6 +6279,703 @@
           "revoked_at"
         ],
         "title": "TokenView",
+        "type": "object"
+      },
+      "TrendPointView": {
+        "additionalProperties": false,
+        "properties": {
+          "experiment_id": {
+            "title": "Experiment Id",
+            "type": "string"
+          },
+          "hit_rate_at_5": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hit Rate At 5"
+          },
+          "recorded_at": {
+            "format": "date-time",
+            "title": "Recorded At",
+            "type": "string"
+          },
+          "technique_label": {
+            "title": "Technique Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "experiment_id",
+          "recorded_at",
+          "technique_label",
+          "hit_rate_at_5"
+        ],
+        "title": "TrendPointView",
+        "type": "object"
+      },
+      "UpdateUserRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "display_name": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Display Name"
+          },
+          "project_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 100,
+                "minItems": 1,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Ids"
+          },
+          "role": {
+            "anyOf": [
+              {
+                "enum": [
+                  "member",
+                  "admin"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Role"
+          }
+        },
+        "title": "UpdateUserRequest",
+        "type": "object"
+      },
+      "UsageMonthView": {
+        "additionalProperties": false,
+        "properties": {
+          "cap_percent": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cap Percent"
+          },
+          "cap_spent_usd": {
+            "pattern": "^(0|[1-9][0-9]{0,11})(\\.[0-9]{1,40})?$",
+            "title": "Cap Spent Usd",
+            "type": "string"
+          },
+          "cost_usd": {
+            "pattern": "^(0|[1-9][0-9]{0,11})(\\.[0-9]{1,40})?$",
+            "title": "Cost Usd",
+            "type": "string"
+          },
+          "monthly_cap_usd": {
+            "anyOf": [
+              {
+                "pattern": "^(0|[1-9][0-9]{0,11})(\\.[0-9]{1,40})?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Monthly Cap Usd"
+          },
+          "questions": {
+            "minimum": 0.0,
+            "title": "Questions",
+            "type": "integer"
+          },
+          "unknown_cost": {
+            "minimum": 0.0,
+            "title": "Unknown Cost",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "cost_usd",
+          "questions",
+          "unknown_cost",
+          "monthly_cap_usd",
+          "cap_spent_usd"
+        ],
+        "title": "UsageMonthView",
+        "type": "object"
+      },
+      "UsageRunDetail": {
+        "additionalProperties": false,
+        "properties": {
+          "actor": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Actor",
+            "type": "string"
+          },
+          "cost_usd": {
+            "anyOf": [
+              {
+                "pattern": "^(0|[1-9][0-9]{0,11})(\\.[0-9]{1,40})?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cost Usd"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "estimated_max_usd": {
+            "anyOf": [
+              {
+                "pattern": "^(0|[1-9][0-9]{0,11})(\\.[0-9]{1,40})?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Estimated Max Usd"
+          },
+          "local": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Local"
+          },
+          "model_profile_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Profile Id"
+          },
+          "question": {
+            "maxLength": 160,
+            "title": "Question",
+            "type": "string"
+          },
+          "run_id": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Run Id",
+            "type": "string"
+          },
+          "saved_percent": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Saved Percent"
+          },
+          "status": {
+            "enum": [
+              "answered",
+              "abstained",
+              "ungrounded",
+              "failed",
+              "cancelled"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "steps": {
+            "items": {
+              "$ref": "#/components/schemas/UsageStepView"
+            },
+            "title": "Steps",
+            "type": "array"
+          },
+          "technique_id": {
+            "pattern": "^[A-Z][0-9]{2}$",
+            "title": "Technique Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "run_id",
+          "created_at",
+          "actor",
+          "question",
+          "status",
+          "technique_id",
+          "estimated_max_usd",
+          "cost_usd",
+          "model_profile_id",
+          "local",
+          "steps"
+        ],
+        "title": "UsageRunDetail",
+        "type": "object"
+      },
+      "UsageRunItem": {
+        "additionalProperties": false,
+        "properties": {
+          "actor": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Actor",
+            "type": "string"
+          },
+          "cost_usd": {
+            "anyOf": [
+              {
+                "pattern": "^(0|[1-9][0-9]{0,11})(\\.[0-9]{1,40})?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cost Usd"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "estimated_max_usd": {
+            "anyOf": [
+              {
+                "pattern": "^(0|[1-9][0-9]{0,11})(\\.[0-9]{1,40})?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Estimated Max Usd"
+          },
+          "local": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Local"
+          },
+          "model_profile_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Profile Id"
+          },
+          "question": {
+            "maxLength": 160,
+            "title": "Question",
+            "type": "string"
+          },
+          "run_id": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Run Id",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "answered",
+              "abstained",
+              "ungrounded",
+              "failed",
+              "cancelled"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "technique_id": {
+            "pattern": "^[A-Z][0-9]{2}$",
+            "title": "Technique Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "run_id",
+          "created_at",
+          "actor",
+          "question",
+          "status",
+          "technique_id",
+          "estimated_max_usd",
+          "cost_usd",
+          "model_profile_id",
+          "local"
+        ],
+        "title": "UsageRunItem",
+        "type": "object"
+      },
+      "UsageRunList": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/UsageRunItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_before": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Before"
+          },
+          "next_before_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Before Id"
+          }
+        },
+        "required": [
+          "items",
+          "next_before",
+          "next_before_id"
+        ],
+        "title": "UsageRunList",
+        "type": "object"
+      },
+      "UsageStepView": {
+        "additionalProperties": false,
+        "properties": {
+          "cached_tokens": {
+            "minimum": 0.0,
+            "title": "Cached Tokens",
+            "type": "integer"
+          },
+          "cost_usd": {
+            "anyOf": [
+              {
+                "pattern": "^(0|[1-9][0-9]{0,11})(\\.[0-9]{1,40})?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cost Usd"
+          },
+          "estimated_max_usd": {
+            "anyOf": [
+              {
+                "pattern": "^(0|[1-9][0-9]{0,11})(\\.[0-9]{1,40})?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Estimated Max Usd"
+          },
+          "input_tokens": {
+            "minimum": 0.0,
+            "title": "Input Tokens",
+            "type": "integer"
+          },
+          "local": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Local"
+          },
+          "model_profile_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Profile Id"
+          },
+          "output_tokens": {
+            "minimum": 0.0,
+            "title": "Output Tokens",
+            "type": "integer"
+          },
+          "provider": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provider"
+          },
+          "step": {
+            "enum": [
+              "understanding",
+              "retrieving",
+              "picking",
+              "generating",
+              "checking_citations",
+              "other"
+            ],
+            "title": "Step",
+            "type": "string"
+          }
+        },
+        "required": [
+          "step",
+          "provider",
+          "model_profile_id",
+          "local",
+          "input_tokens",
+          "output_tokens",
+          "cached_tokens",
+          "cost_usd",
+          "estimated_max_usd"
+        ],
+        "title": "UsageStepView",
+        "type": "object"
+      },
+      "UsageSummaryView": {
+        "additionalProperties": false,
+        "properties": {
+          "contract_version": {
+            "const": "1.0",
+            "default": "1.0",
+            "title": "Contract Version",
+            "type": "string"
+          },
+          "daily": {
+            "items": {
+              "$ref": "#/components/schemas/DailyUsageView"
+            },
+            "title": "Daily",
+            "type": "array"
+          },
+          "days": {
+            "enum": [
+              7,
+              30
+            ],
+            "title": "Days",
+            "type": "integer"
+          },
+          "estimate_vs_real_percent": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Estimate Vs Real Percent"
+          },
+          "month": {
+            "$ref": "#/components/schemas/UsageMonthView"
+          },
+          "per_question_usd": {
+            "anyOf": [
+              {
+                "pattern": "^(0|[1-9][0-9]{0,11})(\\.[0-9]{1,40})?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Per Question Usd"
+          },
+          "today": {
+            "$ref": "#/components/schemas/UsageTodayView"
+          },
+          "who": {
+            "enum": [
+              "mine",
+              "all"
+            ],
+            "title": "Who",
+            "type": "string"
+          }
+        },
+        "required": [
+          "days",
+          "who",
+          "today",
+          "month",
+          "per_question_usd",
+          "daily"
+        ],
+        "title": "UsageSummaryView",
+        "type": "object"
+      },
+      "UsageTodayView": {
+        "additionalProperties": false,
+        "properties": {
+          "cost_usd": {
+            "pattern": "^(0|[1-9][0-9]{0,11})(\\.[0-9]{1,40})?$",
+            "title": "Cost Usd",
+            "type": "string"
+          },
+          "questions": {
+            "minimum": 0.0,
+            "title": "Questions",
+            "type": "integer"
+          },
+          "unknown_cost": {
+            "minimum": 0.0,
+            "title": "Unknown Cost",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "cost_usd",
+          "questions",
+          "unknown_cost"
+        ],
+        "title": "UsageTodayView",
+        "type": "object"
+      },
+      "UserView": {
+        "additionalProperties": false,
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "created_by": {
+            "title": "Created By",
+            "type": "string"
+          },
+          "disabled": {
+            "title": "Disabled",
+            "type": "boolean"
+          },
+          "display_name": {
+            "title": "Display Name",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "last_login_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Login At"
+          },
+          "must_change_password": {
+            "title": "Must Change Password",
+            "type": "boolean"
+          },
+          "password_changed_at": {
+            "format": "date-time",
+            "title": "Password Changed At",
+            "type": "string"
+          },
+          "project_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Project Ids",
+            "type": "array"
+          },
+          "role": {
+            "enum": [
+              "member",
+              "admin"
+            ],
+            "title": "Role",
+            "type": "string"
+          },
+          "username": {
+            "title": "Username",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "username",
+          "display_name",
+          "role",
+          "project_ids",
+          "disabled",
+          "must_change_password",
+          "created_at",
+          "created_by",
+          "password_changed_at",
+          "last_login_at"
+        ],
+        "title": "UserView",
         "type": "object"
       },
       "ValidationError": {
@@ -5031,6 +7404,195 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/v1/admin/credentials": {
+      "get": {
+        "operationId": "list_credentials_api_v1_admin_credentials_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProviderKeysView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Credentials"
+      },
+      "post": {
+        "operationId": "create_credential_api_v1_admin_credentials_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateCredentialRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CredentialView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Credential"
+      }
+    },
+    "/api/v1/admin/credentials/{credential_id}": {
+      "delete": {
+        "operationId": "delete_credential_api_v1_admin_credentials__credential_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "credential_id",
+            "required": true,
+            "schema": {
+              "title": "Credential Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Credential"
+      },
+      "patch": {
+        "operationId": "patch_credential_api_v1_admin_credentials__credential_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "credential_id",
+            "required": true,
+            "schema": {
+              "title": "Credential Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PatchCredentialRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CredentialView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Patch Credential"
+      }
+    },
+    "/api/v1/admin/provider-endpoints/{endpoint_id}/test": {
+      "post": {
+        "operationId": "test_connection_api_v1_admin_provider_endpoints__endpoint_id__test_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "endpoint_id",
+            "required": true,
+            "schema": {
+              "title": "Endpoint Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/TestConnectionRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectionTestView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Test Connection"
+      }
+    },
     "/api/v1/admin/tokens": {
       "get": {
         "operationId": "list_tokens_api_v1_admin_tokens_get",
@@ -5128,6 +7690,279 @@
         "summary": "Revoke Token"
       }
     },
+    "/api/v1/admin/users": {
+      "get": {
+        "operationId": "list_users_api_v1_admin_users_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/UserView"
+                  },
+                  "title": "Response List Users Api V1 Admin Users Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Users"
+      },
+      "post": {
+        "operationId": "create_user_api_v1_admin_users_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateUserRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreatedUserView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create User"
+      }
+    },
+    "/api/v1/admin/users/{user_id}": {
+      "patch": {
+        "operationId": "update_user_api_v1_admin_users__user_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "title": "User Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateUserRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update User"
+      }
+    },
+    "/api/v1/admin/users/{user_id}/disable": {
+      "post": {
+        "operationId": "disable_user_api_v1_admin_users__user_id__disable_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "title": "User Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Disable User"
+      }
+    },
+    "/api/v1/admin/users/{user_id}/enable": {
+      "post": {
+        "operationId": "enable_user_api_v1_admin_users__user_id__enable_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "title": "User Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Enable User"
+      }
+    },
+    "/api/v1/admin/users/{user_id}/reset-password": {
+      "post": {
+        "operationId": "reset_password_api_v1_admin_users__user_id__reset_password_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "title": "User Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TemporaryPasswordView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Reset Password"
+      }
+    },
+    "/api/v1/auth/login": {
+      "post": {
+        "operationId": "login_api_v1_auth_login_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LoginRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoginView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Login"
+      }
+    },
+    "/api/v1/auth/logout": {
+      "post": {
+        "operationId": "logout_api_v1_auth_logout_post",
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Logout"
+      }
+    },
     "/api/v1/auth/me": {
       "get": {
         "operationId": "get_me_api_v1_auth_me_get",
@@ -5144,6 +7979,56 @@
           }
         },
         "summary": "Get Me"
+      }
+    },
+    "/api/v1/auth/password": {
+      "post": {
+        "description": "Change the caller's own password.\n\nThe caller's current access token may still pass when it was issued in the same second as the change\n(``iat`` is compared to the second-precision ``password_changed_at``). Revoking every other refresh family\nis the real control. The kept family still refreshes, so the client calls ``/api/v1/auth/refresh`` next.",
+        "operationId": "change_password_api_v1_auth_password_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangePasswordRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Change Password"
+      }
+    },
+    "/api/v1/auth/refresh": {
+      "post": {
+        "operationId": "refresh_api_v1_auth_refresh_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoginView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Refresh"
       }
     },
     "/api/v1/documents/{document_id}/versions/{version_id}": {
@@ -5192,6 +8077,202 @@
           }
         },
         "summary": "Get Version"
+      }
+    },
+    "/api/v1/projects/{project_id}/accuracy": {
+      "get": {
+        "operationId": "get_accuracy_api_v1_projects__project_id__accuracy_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "dataset_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Dataset Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccuracyOverviewView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Accuracy"
+      }
+    },
+    "/api/v1/projects/{project_id}/accuracy/test-sets": {
+      "get": {
+        "operationId": "list_test_sets_api_v1_projects__project_id__accuracy_test_sets_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/TestSetView"
+                  },
+                  "title": "Response List Test Sets Api V1 Projects  Project Id  Accuracy Test Sets Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Test Sets"
+      }
+    },
+    "/api/v1/projects/{project_id}/accuracy/tests": {
+      "post": {
+        "operationId": "start_test_api_v1_projects__project_id__accuracy_tests_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TestRunStart"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobAccepted"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Start Test"
+      }
+    },
+    "/api/v1/projects/{project_id}/accuracy/tests:estimate": {
+      "post": {
+        "operationId": "estimate_test_run_route_api_v1_projects__project_id__accuracy_tests_estimate_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TestRunRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TestRunEstimateView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Estimate Test Run Route"
       }
     },
     "/api/v1/projects/{project_id}/anchors:regions": {
@@ -5601,6 +8682,220 @@
         "summary": "Preview Chunking"
       }
     },
+    "/api/v1/projects/{project_id}/controls": {
+      "get": {
+        "operationId": "get_controls_api_v1_projects__project_id__controls_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlsView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Controls"
+      }
+    },
+    "/api/v1/projects/{project_id}/controls/estimate": {
+      "get": {
+        "operationId": "get_next_question_estimate_api_v1_projects__project_id__controls_estimate_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "index_version_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Index Version Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NextQuestionEstimateView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Next Question Estimate"
+      }
+    },
+    "/api/v1/projects/{project_id}/controls/{control_id}": {
+      "delete": {
+        "operationId": "delete_control_api_v1_projects__project_id__controls__control_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "control_id",
+            "required": true,
+            "schema": {
+              "title": "Control Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "target",
+            "required": false,
+            "schema": {
+              "default": "me",
+              "enum": [
+                "me",
+                "project"
+              ],
+              "title": "Target",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlsView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Control"
+      },
+      "put": {
+        "operationId": "put_control_api_v1_projects__project_id__controls__control_id__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "control_id",
+            "required": true,
+            "schema": {
+              "title": "Control Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ControlWrite"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlsWriteResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Put Control"
+      }
+    },
     "/api/v1/projects/{project_id}/documents": {
       "get": {
         "operationId": "list_documents_api_v1_projects__project_id__documents_get",
@@ -5987,6 +9282,68 @@
         "summary": "Get Experiment"
       }
     },
+    "/api/v1/projects/{project_id}/files": {
+      "get": {
+        "operationId": "list_files_api_v1_projects__project_id__files_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 25,
+              "maximum": 50,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FilesPageView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Files"
+      }
+    },
     "/api/v1/projects/{project_id}/index-versions": {
       "get": {
         "operationId": "list_index_versions_api_v1_projects__project_id__index_versions_get",
@@ -6051,6 +9408,55 @@
           }
         },
         "summary": "List Index Versions"
+      }
+    },
+    "/api/v1/projects/{project_id}/index-versions/{index_version_id}:rebuild": {
+      "post": {
+        "description": "Enqueue an index.build job with the project's effective chunk pair (ADR-0037 D11). No model call here.",
+        "operationId": "rebuild_index_version_api_v1_projects__project_id__index_versions__index_version_id__rebuild_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "index_version_id",
+            "required": true,
+            "schema": {
+              "title": "Index Version Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobAccepted"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Rebuild Index Version"
       }
     },
     "/api/v1/projects/{project_id}/jobs": {
@@ -6851,6 +10257,55 @@
         "summary": "Stream Events"
       }
     },
+    "/api/v1/projects/{project_id}/runs:estimate": {
+      "post": {
+        "operationId": "estimate_run_api_v1_projects__project_id__runs_estimate_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RunRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunEstimateView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Estimate Run"
+      }
+    },
     "/api/v1/projects/{project_id}/runs:stream": {
       "post": {
         "operationId": "start_run_api_v1_projects__project_id__runs_stream_post",
@@ -7310,6 +10765,217 @@
           }
         },
         "summary": "Get Provider Settings"
+      }
+    },
+    "/api/v1/projects/{project_id}/usage/runs": {
+      "get": {
+        "operationId": "usage_runs_api_v1_projects__project_id__usage_runs_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 50,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "before",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Before"
+            }
+          },
+          {
+            "in": "query",
+            "name": "before_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Before Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "who",
+            "required": false,
+            "schema": {
+              "default": "mine",
+              "enum": [
+                "mine",
+                "all"
+              ],
+              "title": "Who",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsageRunList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Usage Runs"
+      }
+    },
+    "/api/v1/projects/{project_id}/usage/runs/{run_id}": {
+      "get": {
+        "operationId": "usage_run_api_v1_projects__project_id__usage_runs__run_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsageRunDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Usage Run"
+      }
+    },
+    "/api/v1/projects/{project_id}/usage/summary": {
+      "get": {
+        "operationId": "usage_summary_api_v1_projects__project_id__usage_summary_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "days",
+            "required": false,
+            "schema": {
+              "default": 7,
+              "title": "Days",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "who",
+            "required": false,
+            "schema": {
+              "default": "mine",
+              "enum": [
+                "mine",
+                "all"
+              ],
+              "title": "Who",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsageSummaryView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Usage Summary"
       }
     },
     "/api/v1/projects/{project_id}/versions/{version_id}/views": {

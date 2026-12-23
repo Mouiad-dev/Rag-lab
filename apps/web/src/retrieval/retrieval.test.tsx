@@ -268,7 +268,7 @@ test("anchor link points to the document version route", async () => {
   await setup(`/retrieval?pipelineId=${PID}`);
   await runWith();
   const links = await screen.findAllByRole("link", { name: en["retrieval.hit.open"] });
-  expect(links[0]).toHaveAttribute("href", `/documents/${DOC}/versions/${DV}`);
+  expect(links[0]).toHaveAttribute("href", `/files/${DOC}/versions/${DV}`);
 });
 
 test.each([
@@ -389,10 +389,10 @@ test("inspector lists stage techniques with version and fidelity", async () => {
   expect(await panel.findByRole("link", { name: /^R04/ })).toBeInTheDocument();
 });
 
-test("no saved pipelines shows an empty state that links to /pipelines", async () => {
+test("no saved pipelines shows an empty state that links to /dev/pipelines", async () => {
   await setup("/retrieval", { noPipelines: true });
   const link = await screen.findByRole("link", { name: en["retrieval.empty.action"] });
-  expect(link).toHaveAttribute("href", "/pipelines");
+  expect(link).toHaveAttribute("href", "/dev/pipelines");
 });
 
 test("too many runs shows the wait hint", async () => {
@@ -420,10 +420,13 @@ test("the Reranked badge shows when rerank calls ran", async () => {
   expect(await screen.findByText(en["retrieval.reranked"])).toBeInTheDocument();
 });
 
-test("Arabic retrieval page translates the header and keeps one h1", async () => {
+test("Arabic retrieval page translates the header and keeps one page h1", async () => {
   await setup(`/retrieval?pipelineId=${PID}`);
   fireEvent.click(screen.getByRole("button", { name: /Switch language/ }));
-  expect(await screen.findByRole("heading", { level: 1 })).toHaveTextContent(ar["retrieval.title"]);
+  expect(
+    await screen.findByRole("heading", { level: 2, name: ar["retrieval.title"] }),
+  ).toBeInTheDocument();
+  // The For dev title is the only h1; the page title is an h2.
   expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
   expect(document.documentElement.dir).toBe("rtl");
 });

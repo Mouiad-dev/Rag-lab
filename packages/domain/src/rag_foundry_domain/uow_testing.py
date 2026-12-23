@@ -10,15 +10,19 @@ from rag_foundry_domain.auth_testing import (
     InMemoryAuthAuditRepository,
     InMemoryProjectAuthPolicyRepository,
 )
+from rag_foundry_domain.controls_testing import InMemoryControlsRepository
+from rag_foundry_domain.credentials_testing import InMemoryCredentialRepository
 from rag_foundry_domain.experiment_testing import InMemoryExperimentRunRepository
 from rag_foundry_domain.index_testing import InMemoryIndexRepository
 from rag_foundry_domain.page_sets import InMemoryPageSetRepository
 from rag_foundry_domain.pipeline_testing import InMemoryPipelineRepository
 from rag_foundry_domain.prompts import InMemoryPromptTemplateStore
 from rag_foundry_domain.run_event_testing import InMemoryRunEventRepository
+from rag_foundry_domain.run_usage_testing import InMemoryRunUsageRepository
 from rag_foundry_domain.settings_store import InMemorySettingsOverrideRepository
 from rag_foundry_domain.testing import InMemoryDocumentRepository, InMemoryExtractionRepository
 from rag_foundry_domain.uow import WRITE_METHODS
+from rag_foundry_domain.users_testing import InMemoryRefreshTokenRepository, InMemoryUserRepository
 
 _READ_ONLY = "read-only unit of work"
 
@@ -126,9 +130,14 @@ class InMemoryUnitOfWorkFactory:
         run_events=None,
         approvals=None,
         experiments=None,
+        run_usage=None,
         tokens=None,
         auth_audit=None,
         auth_policies=None,
+        users=None,
+        refresh_tokens=None,
+        controls=None,
+        credentials=None,
     ) -> None:
         self.documents = documents or InMemoryDocumentRepository(())
         self.extractions = extractions or InMemoryExtractionRepository(self.documents)
@@ -140,9 +149,14 @@ class InMemoryUnitOfWorkFactory:
         self.run_events = run_events or InMemoryRunEventRepository()
         self.approvals = approvals or InMemoryApprovalRequestRepository()
         self.experiments = experiments or InMemoryExperimentRunRepository()
+        self.run_usage = run_usage or InMemoryRunUsageRepository()
         self.tokens = tokens or InMemoryApiTokenRepository()
         self.auth_audit = auth_audit or InMemoryAuthAuditRepository()
         self.auth_policies = auth_policies or InMemoryProjectAuthPolicyRepository()
+        self.users = users or InMemoryUserRepository()
+        self.refresh_tokens = refresh_tokens or InMemoryRefreshTokenRepository()
+        self.controls = controls or InMemoryControlsRepository()
+        self.credentials = credentials or InMemoryCredentialRepository()
         self._lock = asyncio.Lock()
         self._owner = None
         self._active = set()

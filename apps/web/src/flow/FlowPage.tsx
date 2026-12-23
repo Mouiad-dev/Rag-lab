@@ -24,11 +24,11 @@ export default function FlowPage({ client }: { client: ApiClient }) {
     <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_auto]">
       <div className="flex min-w-0 flex-col gap-3">
         <header className="flex flex-col gap-2">
-          <h1 className="text-xl font-semibold">{t("flow.page.title")}</h1>
+          <h2 className="text-xl font-semibold">{t("flow.page.title")}</h2>
           <p className="text-sm text-muted-foreground">{t("flow.page.intro")}</p>
           {mode === "beginner" && (
             <p className="text-sm">
-              <Link to="/documents" className="font-medium underline underline-offset-4">
+              <Link to="/files" className="font-medium underline underline-offset-4">
                 {t("flow.page.start_here")}
               </Link>
             </p>

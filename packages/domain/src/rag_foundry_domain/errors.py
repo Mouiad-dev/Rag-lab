@@ -260,6 +260,12 @@ class RunError(IntakeError):
         "selfrag_tokens_missing",
         "selfrag_logprobs_unavailable",
         "selfrag_output_invalid",
+        "monthly_cap_reached",
+        "cost_unbounded",
+        "paid_calls_off",
+        "file_text_not_allowed",
+        "question_cap_reached",
+        "control_locked",
     )
 
     def __init__(self, code: str) -> None:
@@ -399,4 +405,23 @@ class ExperimentError(IntakeError):
     def __init__(self, code: str) -> None:
         if code not in self.CODES:
             raise ValueError("unknown experiment error code")
+        super().__init__(code, code)
+
+
+class ControlsError(IntakeError):
+    """Content-free user controls errors."""
+
+    CODES = (
+        "unknown_control",
+        "invalid_control_value",
+        "overlap_too_large",
+        "forbidden",
+        "control_locked",
+        "not_user_overridable",
+        "above_project_limit",
+    )
+
+    def __init__(self, code: str) -> None:
+        if code not in self.CODES:
+            raise ValueError("unknown controls error code")
         super().__init__(code, code)

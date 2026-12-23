@@ -1,0 +1,122 @@
+import { useQuery } from "@tanstack/react-query";
+import type { components } from "../api/schema";
+import type { ApiClient } from "../api/client.ts";
+import { PROJECT_ID } from "../config.ts";
+
+export type FileRow = components["schemas"]["FileRowView"];
+export type VersionRow = components["schemas"]["VersionResponse"];
+
+export const PAGE_SIZE = 20;
+
+export interface Poll {
+  /** Epoch ms until which to poll; 0 means a read was not started here. */
+  until: number;
+  ms: number;
+}
+
+export function useFiles(client: ApiClient, offset: number, poll: Poll) {
+  return useQuery({
+    queryKey: ["files", PROJECT_ID, offset],
+    refetchInterval: (query) =>
+      Date.now() < poll.until && query.state.data?.items.some((f) => f.status === "not_read")
+        ? poll.ms
+        : false,
+    queryFn: async () => {
+      const { data, error } = await client.GET("/api/v1/projects/{project_id}/files", {
+        params: { path: { project_id: PROJECT_ID }, query: { offset, limit: PAGE_SIZE } },
+      });
+      if (error || !data) {
+        throw new Error("files_request_failed");
+      }
+      return data;
+    },
+  });
+}
+
+export function useFileVersions(client: ApiClient, documentId: string) {
+  return useQuery({
+    queryKey: ["versions", PROJECT_ID, documentId],
+    queryFn: async () => {
+      const { data, error } = await client.GET(
+        "/api/v1/projects/{project_id}/documents/{document_id}/versions",
+        { params: { path: { project_id: PROJECT_ID, document_id: documentId } } },
+      );
+      if (error || !data) {
+        throw new Error("versions_request_failed");
+      }
+      return data;
+    },
+  });
+}
+
+function formOf(file: File): FormData {
+  const form = new FormData();
+  form.append("file", file);
+  return form;
+}
+
+export async function uploadFile(client: ApiClient, file: File): Promise<VersionRow> {
+  const { data, error } = await client.POST("/api/v1/projects/{project_id}/documents", {
+    params: { path: { project_id: PROJECT_ID } },
+    // `as never`: the generated types declare requestBody?: never for this multipart upload.
+    // openapi-fetch passes a FormData body through, so the browser adds the boundary.
+    body: formOf(file) as never,
+  });
+  if (error || !data) {
+    throw new Error("upload_failed");
+  }
+  return data;
+}
+
+export async function uploadVersion(
+  client: ApiClient,
+  documentId: string,
+  file: File,
+): Promise<VersionRow> {
+  const { data, error } = await client.POST(
+    "/api/v1/projects/{project_id}/documents/{document_id}/versions",
+    {
+      params: { path: { project_id: PROJECT_ID, document_id: documentId } },
+      body: formOf(file) as never,
+    },
+  );
+  if (error || !data) {
+    throw new Error("upload_failed");
+  }
+  return data;
+}
+
+export async function enqueueRead(
+  client: ApiClient,
+  documentId: string,
+  versionId: string,
+): Promise<void> {
+  const { data, error } = await client.POST(
+    "/api/v1/projects/{project_id}/documents/{document_id}/versions/{version_id}/extractions",
+    {
+      params: {
+        path: { project_id: PROJECT_ID, document_id: documentId, version_id: versionId },
+      },
+    },
+  );
+  if (error || !data) {
+    throw new Error("extraction_request_failed");
+  }
+}
+
+/** Short label key for a media type; null when the raw type should be shown. */
+export function typeKey(mediaType: string): string | null {
+  const base = (mediaType.split(";")[0] ?? "").trim().toLowerCase();
+  switch (base) {
+    case "application/pdf":
+      return "files.type.pdf";
+    case "text/plain":
+      return "files.type.text";
+    case "text/markdown":
+      return "files.type.markdown";
+    case "text/html":
+      return "files.type.html";
+    default:
+      return null;
+  }
+}

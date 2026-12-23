@@ -58,6 +58,9 @@ class InMemoryApiTokenRepository:
             return None
         return next((row for row in self._rows.values() if row.sha256 == sha256), None)
 
+    async def actor_exists(self, tenant_id: str, actor_id: str) -> bool:
+        return any(row.tenant_id == tenant_id and row.actor_id == actor_id for row in self._rows.values())
+
     async def get(self, tenant_id: str, token_id: str) -> ApiToken:
         return self._find(tenant_id, token_id)
 
@@ -220,6 +223,17 @@ async def check_find_by_digest(factory: AuthReposFactory) -> None:
         assert await repos.tokens.find_by_digest(bad) is None
 
 
+async def check_actor_exists_is_tenant_scoped(factory: AuthReposFactory) -> None:
+    repos = await factory()
+    tenant, other = new_id(), new_id()
+    token = await repos.tokens.create(make_token(tenant, actor_id="alice"))
+    assert await repos.tokens.actor_exists(tenant, "alice") is True
+    assert await repos.tokens.actor_exists(other, "alice") is False
+    assert await repos.tokens.actor_exists(tenant, "bob") is False
+    await repos.tokens.revoke(tenant, token.id, "admin", NOW)
+    assert await repos.tokens.actor_exists(tenant, "alice") is True
+
+
 async def check_policy_defaults_to_refuse(factory: AuthReposFactory) -> None:
     repos = await factory()
     scope = Scope(tenant_id=new_id(), project_id=new_id())
@@ -310,6 +324,7 @@ AUTH_REPOSITORY_CHECKS = (
     check_token_uniqueness,
     check_token_revoke_idempotent,
     check_find_by_digest,
+    check_actor_exists_is_tenant_scoped,
     check_policy_defaults_to_refuse,
     check_naive_datetimes_rejected,
     check_audit_log,

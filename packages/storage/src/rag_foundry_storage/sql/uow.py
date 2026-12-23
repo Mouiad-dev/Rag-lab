@@ -17,6 +17,8 @@ from rag_foundry_storage.sql.auth_repository import (
     SqlAuthAuditRepository,
     SqlProjectAuthPolicyRepository,
 )
+from rag_foundry_storage.sql.controls_repository import SqlControlsRepository
+from rag_foundry_storage.sql.credentials_repository import SqlCredentialRepository
 from rag_foundry_storage.sql.experiment_repository import SqlExperimentRunRepository
 from rag_foundry_storage.sql.extraction_repository import SqlExtractionRepository
 from rag_foundry_storage.sql.index_repository import SqlIndexRepository
@@ -26,7 +28,9 @@ from rag_foundry_storage.sql.pipeline_repository import SqlPipelineRepository
 from rag_foundry_storage.sql.prompt_store import SqlPromptTemplateStore
 from rag_foundry_storage.sql.repository import SqlDocumentRepository
 from rag_foundry_storage.sql.run_event_repository import SqlRunEventRepository
+from rag_foundry_storage.sql.run_usage_repository import SqlRunUsageRepository
 from rag_foundry_storage.sql.settings_repository import SqlSettingsOverrideRepository
+from rag_foundry_storage.sql.user_repository import SqlRefreshTokenRepository, SqlUserRepository
 
 
 class SqlUnitOfWork:
@@ -65,9 +69,14 @@ class SqlUnitOfWork:
             "run_events": SqlRunEventRepository(self._session),
             "approvals": SqlApprovalRequestRepository(self._session),
             "experiments": SqlExperimentRunRepository(self._session),
+            "run_usage": SqlRunUsageRepository(self._session),
+            "controls": SqlControlsRepository(self._session),
+            "credentials": SqlCredentialRepository(self._session),
             "tokens": SqlApiTokenRepository(self._session),
             "auth_audit": SqlAuthAuditRepository(self._session),
             "auth_policies": SqlProjectAuthPolicyRepository(self._session),
+            "users": SqlUserRepository(self._session),
+            "refresh_tokens": SqlRefreshTokenRepository(self._session),
         }
         return self
 
@@ -118,6 +127,18 @@ class SqlUnitOfWork:
         return self._repo("experiments")
 
     @property
+    def run_usage(self):
+        return self._repo("run_usage")
+
+    @property
+    def controls(self):
+        return self._repo("controls")
+
+    @property
+    def credentials(self):
+        return self._repo("credentials")
+
+    @property
     def tokens(self):
         return self._repo("tokens")
 
@@ -128,6 +149,14 @@ class SqlUnitOfWork:
     @property
     def auth_policies(self):
         return self._repo("auth_policies")
+
+    @property
+    def users(self):
+        return self._repo("users")
+
+    @property
+    def refresh_tokens(self):
+        return self._repo("refresh_tokens")
 
     async def commit(self) -> None:
         self._check_owner()

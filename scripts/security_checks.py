@@ -103,7 +103,10 @@ def run_detect_secrets(names: list[str]) -> dict:
             cwd=ROOT,
             capture_output=True,
             text=True,
+            encoding="utf-8",
             check=False,
+            # Without UTF-8 mode, detect-secrets on Windows silently skips files it cannot decode.
+            env={**os.environ, "PYTHONUTF8": "1"},
         )
         if proc.returncode != 0:
             raise RuntimeError(f"detect-secrets exited {proc.returncode}")
@@ -141,7 +144,8 @@ def cmd_history(require: bool = False) -> int:
             return 1
         print("gitleaks not installed; history scan skipped")
         return 0
-    cmd = [exe, "git", "--redact", "--no-banner", "--exit-code", "1"]
+    cmd = [exe, "git", "--redact", "--verbose", "--no-banner", "--exit-code", "1"]
+    # --verbose names the place of each finding; --redact keeps the value out of the log.
     # .gitleaksignore at the repo root is picked up by default (-i defaults to ".").
     code = subprocess.run(cmd, cwd=ROOT, check=False).returncode
     print(f"history: gitleaks exit code {code}")

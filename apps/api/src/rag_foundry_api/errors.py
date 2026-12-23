@@ -21,7 +21,15 @@ from rag_foundry_domain import (
     UnsupportedMediaTypeError,
     UploadTooLargeError,
 )
-from rag_foundry_domain.errors import IndexingError, PipelineError, PromptError, RunError, SettingsError, StoreError
+from rag_foundry_domain.errors import (
+    ControlsError,
+    IndexingError,
+    PipelineError,
+    PromptError,
+    RunError,
+    SettingsError,
+    StoreError,
+)
 from rag_foundry_providers.errors import BudgetError, ProviderError
 from starlette.exceptions import HTTPException
 
@@ -38,29 +46,53 @@ _INTAKE_STATUS: tuple[tuple[type[IntakeError], int], ...] = (
 )
 
 
-def error_response(status: int, code: str, message: str, headers: Mapping[str, str] | None = None) -> JSONResponse:
-    body = {
-        "error": {
-            "code": code,
-            "message": message,
-            "request_id": str(uuid.uuid4()),
-            "retryable": status in _RETRYABLE,
-        }
+def error_response(
+    status: int,
+    code: str,
+    message: str,
+    headers: Mapping[str, str] | None = None,
+    detail: Mapping[str, str] | None = None,
+) -> JSONResponse:
+    error: dict[str, Any] = {
+        "code": code,
+        "message": message,
+        "request_id": str(uuid.uuid4()),
+        "retryable": status in _RETRYABLE,
     }
-    return JSONResponse(body, status_code=status, headers=dict(headers) if headers else None)
+    if detail:
+        error["detail"] = dict(detail)
+    return JSONResponse({"error": error}, status_code=status, headers=dict(headers) if headers else None)
 
 
-def api_error(status: int, code: str, message: str, headers: Mapping[str, str] | None = None) -> HTTPException:
-    """An HTTPException whose detail carries the stable code; the handler builds the envelope."""
-    detail = {"code": code, "message": message}
-    return HTTPException(status_code=status, detail=detail, headers=dict(headers) if headers else None)
+def api_error(
+    status: int,
+    code: str,
+    message: str,
+    headers: Mapping[str, str] | None = None,
+    detail: Mapping[str, str] | None = None,
+) -> HTTPException:
+    """An HTTPException whose detail carries the stable code; the handler builds the envelope.
+
+    ``detail`` is an optional machine-readable object of fixed codes (never user input).
+    """
+    payload: dict[str, Any] = {"code": code, "message": message}
+    if detail:
+        payload["detail"] = dict(detail)
+    return HTTPException(status_code=status, detail=payload, headers=dict(headers) if headers else None)
 
 
 async def _http_exception(_: Request, exc: Exception) -> JSONResponse:
     assert isinstance(exc, HTTPException)
     detail = exc.detail
     if isinstance(detail, dict) and "code" in detail and "message" in detail:
-        return error_response(exc.status_code, str(detail["code"]), str(detail["message"]), exc.headers)
+        extra = detail.get("detail")
+        return error_response(
+            exc.status_code,
+            str(detail["code"]),
+            str(detail["message"]),
+            exc.headers,
+            extra if isinstance(extra, dict) else None,
+        )
     return error_response(exc.status_code, f"http_{exc.status_code}", "request failed", exc.headers)
 
 
@@ -96,6 +128,14 @@ async def _anchor_error(_: Request, exc: Exception) -> JSONResponse:
     return error_response(422, exc.code, exc.code.replace("_", " "))
 
 
+_RUN_CONTROL_MESSAGES = {
+    "paid_calls_off": "Paid online models are off, so this question cannot use them.",
+    "file_text_not_allowed": "Sending file text to online models is off.",
+    "question_cap_reached": "This question could cost more than your limit per question.",
+    "control_locked": "An admin locked this setting.",
+}
+
+
 async def _run_error(_: Request, exc: Exception) -> JSONResponse:
     assert isinstance(exc, RunError)
     if exc.code == "too_many_runs":
@@ -104,6 +144,14 @@ async def _run_error(_: Request, exc: Exception) -> JSONResponse:
         return error_response(503, exc.code, "run timed out")
     if exc.code == "stream_incomplete":  # provider fault, not a client error; in streams it is a run_failed code
         return error_response(502, exc.code, "provider stream incomplete")
+    if exc.code == "monthly_cap_reached":
+        return error_response(409, exc.code, "This month's spending limit is reached, so paid steps are stopped.")
+    if exc.code == "cost_unbounded":
+        return error_response(
+            409, exc.code, "The most this question could cost is not known, so paid steps are stopped."
+        )
+    if exc.code in _RUN_CONTROL_MESSAGES:
+        return error_response(409, exc.code, _RUN_CONTROL_MESSAGES[exc.code])
     return error_response(422, exc.code, exc.code.replace("_", " "))
 
 
@@ -112,6 +160,23 @@ async def _indexing_error(_: Request, exc: Exception) -> JSONResponse:
     if exc.code in ("not_ready", "incompatible_embedding"):
         return error_response(409, exc.code, exc.code.replace("_", " "))
     return error_response(422, exc.code, exc.code.replace("_", " "))
+
+
+_CONTROLS_STATUS = {
+    "unknown_control": (404, "This setting does not exist."),
+    "invalid_control_value": (422, "This value is not allowed for this setting."),
+    "overlap_too_large": (422, "The overlap is too large for the piece size."),
+    "not_user_overridable": (422, "Only an admin can change this setting."),
+    "above_project_limit": (422, "This value is above the project limit."),
+    "forbidden": (403, "You are not allowed to change this."),
+    "control_locked": (403, "An admin locked this setting."),
+}
+
+
+async def _controls_error(_: Request, exc: Exception) -> JSONResponse:
+    assert isinstance(exc, ControlsError)
+    status, message = _CONTROLS_STATUS.get(exc.code, (422, "This setting cannot be changed."))
+    return error_response(status, exc.code if exc.code in _CONTROLS_STATUS else "invalid_control_value", message)
 
 
 async def _budget_error(_: Request, __: Exception) -> JSONResponse:
@@ -155,6 +220,7 @@ def register_error_handlers(app: FastAPI) -> None:
     app.add_exception_handler(AnchorError, _anchor_error)
     app.add_exception_handler(RunError, _run_error)
     app.add_exception_handler(IndexingError, _indexing_error)
+    app.add_exception_handler(ControlsError, _controls_error)
     app.add_exception_handler(BudgetError, _budget_error)
     app.add_exception_handler(ProviderError, _provider_error)
     app.add_exception_handler(SettingsError, _settings_error)

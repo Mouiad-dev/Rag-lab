@@ -12,6 +12,7 @@ The web app (`apps/web`) has hand-written CSS in `Shell.css` only. The P9.6 rede
 - D3. `<html dir>` is written only by `src/i18n/index.ts`. A DirectionProvider mirrors it for Radix. Components use logical classes only (`ms-`, `me-`, `ps-`, `pe-`, `start-`, `end-`, `text-start`).
 - D4. Light and dark tokens live on `:root` and `.dark` (class on `<html>`, system preference as default, `@custom-variant dark`). Token pairs must meet WCAG AA contrast.
 - D5. System fonts only (Latin: `ui-sans-serif, system-ui, "Segoe UI", Roboto, sans-serif`; `:lang(ar)`: `"Segoe UI", "Noto Sans Arabic", "Geeza Pro", Tahoma, sans-serif`). No font CDN. Bundled fonts may be added later under `public/` only after an OFL check.
+  Amended 2026-12-15 (P11.2-01): Manrope via `@fontsource-variable/manrope` 5.3.0, OFL-1.1, bundled by Vite; still no font CDN.
 - D6. Icons: `lucide-react`. Flow canvas: `@xyflow/react` 13.0.3 in a lazy chunk (task 04, not installed now). Motion: `motion`, honouring `prefers-reduced-motion`. Toasts: `sonner`, themed from the `<html>` `dark` class (no `next-themes`).
 - D6a. The flow shows 12 steps built from stages S1-S6, Q1-Q8 and L1 of `config/pipeline_stages.json`. Stages Q0, S7 and QA are not shown in the flow (no screen today).
 - D7. Native `select`, `input`, `textarea` and `table` stay native elements, styled with Tailwind.

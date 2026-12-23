@@ -4,11 +4,14 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { beforeEach, expect, test } from "vitest";
 import App from "../App.tsx";
 import { createApiClient } from "../api/client.ts";
+import { clearToken, setToken } from "../api/token.ts";
+import { PROJECT_ID } from "../config.ts";
 import i18n from "../i18n/index.ts";
 import ar from "../i18n/locales/ar.json";
 import en from "../i18n/locales/en.json";
 
 beforeEach(async () => {
+  clearToken();
   window.localStorage.clear();
   document.documentElement.classList.remove("dark");
   await i18n.changeLanguage("en");
@@ -24,10 +27,17 @@ function json(body: unknown) {
   );
 }
 
-function makeFetch(me: unknown = { mode: "auth", project_ids: [] }): typeof globalThis.fetch {
+const MEMBER = { actor_id: "alice", mode: "token", project_ids: [PROJECT_ID], roles: ["member"] };
+const ADMIN = { actor_id: "root", mode: "token", project_ids: [PROJECT_ID], roles: ["admin"] };
+
+function makeFetch(
+  me: unknown = { mode: "auth", project_ids: [PROJECT_ID], roles: [] },
+): typeof globalThis.fetch {
   return (input, init) => {
     const req = input instanceof Request ? input : new Request(input, init);
     if (req.url.includes("/auth/me")) return json(me);
+    if (req.url.includes("/index-versions")) return json([]);
+    if (/\/(jobs|approvals)(\?|$)/.test(req.url)) return json([]);
     if (req.url.includes("/catalogue/")) {
       return json({
         schema_version: 2,
@@ -42,7 +52,7 @@ function makeFetch(me: unknown = { mode: "auth", project_ids: [] }): typeof glob
   };
 }
 
-function renderApp(path = "/documents", me?: unknown) {
+function renderApp(path = "/", me?: unknown) {
   const client = createApiClient({ baseUrl: "http://localhost", fetch: makeFetch(me) });
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
@@ -52,53 +62,136 @@ function renderApp(path = "/documents", me?: unknown) {
   );
 }
 
-const LINKS = [
-  "Overview",
-  "Documents",
-  "Chunking",
-  "Pipelines and indexes",
-  "Retrieval",
-  "Assistant",
-  "Experiments",
-  "Tasks",
-  "Catalogue",
-  "Scout",
-  "Settings",
+const PILLS: [string, string][] = [
+  ["/", "Ask"],
+  ["/files", "Files"],
+  ["/cost", "Cost"],
+  ["/history", "History"],
+  ["/accuracy", "Accuracy"],
+  ["/controls", "Controls"],
 ];
 
-test("sidebar has headed groups and all 11 links", async () => {
-  renderApp();
-  const nav = await screen.findByRole("navigation", { name: en["nav.label"] });
-  expect(within(nav).getAllByRole("heading", { level: 2 })).toHaveLength(9);
-  expect(within(nav).getAllByRole("list")).toHaveLength(9);
-  for (const name of LINKS) {
-    expect(within(nav).getByRole("link", { name })).toBeInTheDocument();
-  }
-  expect(within(nav).getAllByRole("link")).toHaveLength(11);
-});
-
-test("pipeline groups show their step range, Learn shows none", async () => {
-  renderApp();
-  const nav = await screen.findByRole("navigation", { name: en["nav.label"] });
-  const heading = (name: string) =>
-    within(nav)
-      .getAllByRole("heading", { level: 2 })
-      .find((h) => h.textContent.startsWith(name));
-  expect(heading("Ingest")).toHaveTextContent("1-4");
-  expect(heading("Generate")).toHaveTextContent("9-11");
-  expect(heading("Learn")?.textContent).toBe("Learn");
-});
-
-test("the active link has aria-current", async () => {
-  renderApp("/catalogue");
-  const nav = await screen.findByRole("navigation", { name: en["nav.label"] });
-  await waitFor(() => {
-    expect(within(nav).getByRole("link", { name: "Catalogue" })).toHaveAttribute(
-      "aria-current",
-      "page",
-    );
+test("the Pages nav has the 6 Calm links, For dev links to /dev, no sidebar", async () => {
+  renderApp("/files");
+  const nav = await screen.findByRole("navigation", { name: "Pages" });
+  const links = within(nav).getAllByRole("link");
+  expect(links).toHaveLength(6);
+  PILLS.forEach(([href, name], i) => {
+    expect(links[i]).toHaveAccessibleName(name);
+    expect(links[i]).toHaveAttribute("href", href);
   });
-  expect(within(nav).getByRole("link", { name: "Scout" })).not.toHaveAttribute("aria-current");
+  expect(screen.getByRole("link", { name: "For dev" })).toHaveAttribute("href", "/dev");
+  expect(screen.queryByRole("navigation", { name: en["nav.label"] })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Menu" })).toBeNull();
+});
+
+test("the active pill has aria-current and the others do not", async () => {
+  renderApp("/cost");
+  const nav = await screen.findByRole("navigation", { name: "Pages" });
+  await waitFor(() => {
+    expect(within(nav).getByRole("link", { name: "Cost" })).toHaveAttribute("aria-current", "page");
+  });
+  expect(within(nav).getByRole("link", { name: "Ask" })).not.toHaveAttribute("aria-current");
+  const current = within(nav)
+    .getAllByRole("link")
+    .filter((l) => l.hasAttribute("aria-current"));
+  expect(current).toHaveLength(1);
+});
+
+test("Ask is active on /", async () => {
+  renderApp("/");
+  const nav = await screen.findByRole("navigation", { name: "Pages" });
+  await waitFor(() => {
+    expect(within(nav).getByRole("link", { name: "Ask" })).toHaveAttribute("aria-current", "page");
+  });
+});
+
+test.each([
+  ["/files", "files.title"],
+  ["/accuracy", "nav.accuracy"],
+  ["/inbox", "inbox.title"],
+  ["/dev", "nav.dev"],
+] as const)("%s renders its h1 in English and Arabic (rtl)", async (path, key) => {
+  renderApp(path);
+  expect(await screen.findByRole("heading", { level: 1, name: en[key] })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: /Switch language/ }));
+  expect(document.documentElement.dir).toBe("rtl");
+  expect(await screen.findByRole("heading", { level: 1, name: ar[key] })).toBeInTheDocument();
+});
+
+test("/dev shows the 10 tab links under the title", async () => {
+  renderApp("/dev");
+  await screen.findByRole("heading", { level: 1, name: "For dev" });
+  const nav = screen.getByRole("navigation", { name: en["dev.tabs.label"] });
+  expect(within(nav).getAllByRole("link")).toHaveLength(10);
+});
+
+test("/files and /dev/catalogue render inside the Shell", async () => {
+  for (const [path, key] of [
+    ["/files", "files.title"],
+    ["/dev/catalogue", "catalogue.title"],
+  ] as const) {
+    const view = renderApp(path);
+    expect(
+      await screen.findByRole("heading", {
+        level: key === "catalogue.title" ? 2 : 1,
+        name: en[key],
+      }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("navigation", { name: "Pages" })).toBeInTheDocument();
+    view.unmount();
+  }
+});
+
+test("Arabic top bar shows the Arabic pill names and the Latin brand", async () => {
+  renderApp("/");
+  fireEvent.click(await screen.findByRole("button", { name: /Switch language/ }));
+  const nav = await screen.findByRole("navigation", { name: ar["nav.pages"] });
+  expect(within(nav).getByRole("link", { name: ar["nav.ask"] })).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: ar["nav.dev"] })).toBeInTheDocument();
+  expect(screen.getByText("Rag-lab")).toBeInTheDocument();
+});
+
+const fakeToken = () => `ragf_${"e".repeat(8)}_${"F".repeat(43)}`;
+
+test("an admin sees Users and Inbox in the account menu, plus Sign out", async () => {
+  setToken(fakeToken());
+  renderApp("/", ADMIN);
+  const trigger = await screen.findByRole("button", { name: /^Account menu/ });
+  await waitFor(() => {
+    expect(trigger).toHaveTextContent("root");
+  });
+  fireEvent.keyDown(trigger, { key: "Enter" });
+  expect(await screen.findByRole("menuitem", { name: "Users" })).toHaveAttribute("href", "/users");
+  expect(screen.getByRole("menuitem", { name: "Inbox" })).toHaveAttribute("href", "/inbox");
+  expect(screen.getByRole("menuitem", { name: "Sign out" })).toBeInTheDocument();
+  expect(screen.getByText("Admin")).toBeInTheDocument();
+});
+
+test("a member does not see Users or Inbox but can sign out", async () => {
+  setToken(fakeToken());
+  renderApp("/", MEMBER);
+  const trigger = await screen.findByRole("button", { name: /^Account menu/ });
+  await waitFor(() => {
+    expect(trigger).toHaveTextContent("alice");
+  });
+  fireEvent.keyDown(trigger, { key: "Enter" });
+  expect(await screen.findByRole("menuitem", { name: "Sign out" })).toBeInTheDocument();
+  expect(screen.queryByRole("menuitem", { name: "Users" })).toBeNull();
+  expect(screen.queryByRole("menuitem", { name: "Inbox" })).toBeNull();
+});
+
+test("without a token and not in dev mode there is a Sign in pill, no account menu", async () => {
+  renderApp("/");
+  expect(await screen.findByRole("button", { name: "Sign in" })).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: /^Account menu/ })).toBeNull();
+});
+
+test("dev mode shows the Dev mode badge inside the account menu", async () => {
+  renderApp("/", { actor_id: "dev", mode: "dev", project_ids: [PROJECT_ID], roles: ["admin"] });
+  expect(await screen.findByText(en["auth.dev_banner"])).toBeInTheDocument();
+  fireEvent.keyDown(await screen.findByRole("button", { name: /^Account menu/ }), { key: "Enter" });
+  expect(await screen.findByText("Dev mode")).toBeInTheDocument();
 });
 
 test("theme toggle adds and removes .dark and persists", async () => {
@@ -114,8 +207,8 @@ test("theme toggle adds and removes .dark and persists", async () => {
   expect(window.localStorage.getItem("ragf.theme")).toBe("light");
 });
 
-test("mode toggle keeps its name, flips aria-pressed and persists", async () => {
-  renderApp();
+test("mode toggle on /dev keeps its name, flips aria-pressed and persists", async () => {
+  renderApp("/dev");
   const button = await screen.findByRole("button", { name: "Expert mode" });
   expect(button).toHaveAttribute("aria-pressed", "false");
   fireEvent.click(button);
@@ -130,46 +223,9 @@ test("mode toggle keeps its name, flips aria-pressed and persists", async () => 
   expect(window.localStorage.getItem("ragf.mode")).toBe("beginner");
 });
 
-test("Arabic sets rtl and translates group names", async () => {
-  renderApp();
-  fireEvent.click(await screen.findByRole("button", { name: /Switch language/ }));
-  expect(document.documentElement.dir).toBe("rtl");
-  const nav = await screen.findByRole("navigation", { name: ar["nav.label"] });
-  expect(within(nav).getByRole("heading", { name: new RegExp(ar["nav.group.ingest"]) })).toBe(
-    within(nav).getAllByRole("heading", { level: 2 })[0],
-  );
-  expect(within(nav).getByRole("link", { name: ar["nav.pipelines"] })).toBeInTheDocument();
-});
-
 test("skip link moves focus to main", async () => {
   renderApp();
   const skip = await screen.findByRole("link", { name: "Skip to content" });
   fireEvent.click(skip);
   expect(screen.getByRole("main")).toHaveFocus();
-});
-
-test("menu button opens the nav sheet and Escape closes it", async () => {
-  renderApp();
-  const menu = await screen.findByRole("button", { name: "Menu" });
-  expect(menu).toHaveAttribute("aria-expanded", "false");
-  menu.focus();
-  fireEvent.click(menu);
-  const dialog = await screen.findByRole("dialog");
-  expect(menu).toHaveAttribute("aria-expanded", "true");
-  expect(within(dialog).getByRole("navigation", { name: en["nav.label"] })).toBeInTheDocument();
-  fireEvent.keyDown(dialog, { key: "Escape" });
-  await waitFor(() => {
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-  });
-});
-
-test("dev-mode badge is shown when me.mode is dev", async () => {
-  renderApp("/documents", { mode: "dev", project_ids: [] });
-  expect(await screen.findByText("Dev mode")).toBeInTheDocument();
-  expect(await screen.findByText(en["auth.dev_banner"])).toBeInTheDocument();
-});
-
-test("signed-out badge is shown without a token", async () => {
-  renderApp();
-  expect(await screen.findByText("Signed out")).toBeInTheDocument();
 });

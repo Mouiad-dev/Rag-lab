@@ -80,23 +80,18 @@ function setup(path: string, failing: string[] = []) {
 }
 
 async function stepList() {
-  const heading = await screen.findByRole("heading", { name: en["flow.page.steps"] });
+  const heading = await screen.findByRole(
+    "heading",
+    { name: en["flow.page.steps"] },
+    { timeout: 5000 },
+  );
   const section = heading.closest("section");
   if (!section) throw new Error("no steps section");
   return within(section).getByRole("list");
 }
 
-test("/ lands on /flow with the page heading", async () => {
-  const { history } = setup("/");
-  // The first test pays the lazy route load; under heavy machine load 1 s is not enough.
-  expect(
-    await screen.findByRole("heading", { name: "Pipeline flow" }, { timeout: 5000 }),
-  ).toBeInTheDocument();
-  expect(history.location.pathname).toBe("/flow");
-});
-
 test("the ordered list shows the 12 steps in order", async () => {
-  setup("/flow");
+  setup("/dev/overview");
   const list = await stepList();
   const items = within(list).getAllByRole("listitem");
   expect(items).toHaveLength(12);
@@ -108,7 +103,7 @@ test("the ordered list shows the 12 steps in order", async () => {
 });
 
 test("mocked counts appear next to their steps", async () => {
-  setup("/flow");
+  setup("/dev/overview");
   const list = await stepList();
   const items = within(list).getAllByRole("listitem");
   await waitFor(() => {
@@ -119,7 +114,7 @@ test("mocked counts appear next to their steps", async () => {
 });
 
 test("a failing endpoint shows not available, not 0", async () => {
-  setup("/flow", ["documents"]);
+  setup("/dev/overview", ["documents"]);
   const list = await stepList();
   const first = within(list).getAllByRole("listitem")[0];
   await waitFor(() => {
@@ -130,16 +125,16 @@ test("a failing endpoint shows not available, not 0", async () => {
 });
 
 test("the list link opens the step screen", async () => {
-  const { history } = setup("/flow");
+  const { history } = setup("/dev/overview");
   const list = await stepList();
   fireEvent.click(within(list).getByRole("link", { name: "Chunk" }));
   await waitFor(() => {
-    expect(history.location.pathname).toBe("/chunking");
+    expect(history.location.pathname).toBe("/dev/chunking");
   });
 });
 
 test("the node Open screen link navigates and selecting a node updates the inspector", async () => {
-  const { history } = setup("/flow");
+  const { history } = setup("/dev/overview");
   await stepList();
   const canvas = await screen.findByRole("region", { name: en["flow.page.canvas"] });
   expect(document.querySelector('[data-topic="upload"]')).not.toBeNull();
@@ -153,7 +148,7 @@ test("the node Open screen link navigates and selecting a node updates the inspe
   expect(document.querySelector('[data-topic="upload"]')).toBeNull();
   fireEvent.click(within(chunkNode).getByRole("link", { hidden: true }));
   await waitFor(() => {
-    expect(history.location.pathname).toBe("/chunking");
+    expect(history.location.pathname).toBe("/dev/chunking");
   });
 });
 
@@ -180,19 +175,18 @@ test("StepCard selects on click and keeps a labelled Open screen link", async ()
   render(<RouterProvider router={router} />);
   fireEvent.click(await screen.findByRole("button", { name: /Chunk/ }));
   expect(onSelect).toHaveBeenCalledWith("chunk");
-  expect(screen.getByRole("link", { name: /Chunk/ })).toHaveAttribute("href", "/chunking");
+  expect(screen.getByRole("link", { name: /Chunk/ })).toHaveAttribute("href", "/dev/chunking");
   expect(screen.getByText("2 things")).toBeInTheDocument();
 });
 
 test("Arabic translations and rtl", async () => {
-  setup("/flow");
+  setup("/dev/overview");
   await stepList();
   fireEvent.click(await screen.findByRole("button", { name: /Switch language/ }));
   expect(document.documentElement.dir).toBe("rtl");
   expect(await screen.findByRole("heading", { name: ar["flow.page.title"] })).toBeInTheDocument();
   expect(screen.getByRole("heading", { name: ar["flow.page.steps"] })).toBeInTheDocument();
   expect(screen.getByRole("region", { name: ar["flow.page.canvas"] })).toBeInTheDocument();
-  expect(screen.getAllByRole("link", { name: ar["nav.overview"] }).length).toBeGreaterThan(0);
 });
 
 test("RTL layout mirrors x positions within the same width", () => {

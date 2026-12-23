@@ -131,15 +131,11 @@ def _json_bytes(value: object) -> int:
     return len(json.dumps(value, ensure_ascii=False, sort_keys=True, default=str).encode("utf-8"))
 
 
-def worst_case_chat_cost(profile: ModelProfile, request: ChatRequest, default_max_output_tokens: int | None) -> Decimal:
-    """Upper bound of one chat attempt (D9). Local profiles are 0. Paid profiles need both rates and an output cap."""
-    if profile.capabilities.local is True:
-        return _ZERO
-    in_rate = _input_rate(profile)
-    out_rate = _need(profile, profile.cost_per_mtok_out, "cost_per_mtok_out")
+def worst_case_chat_tokens(request: ChatRequest, default_max_output_tokens: int | None) -> tuple[int, int]:
+    """Return the input and output token bounds used by the chat cost estimate."""
     out_tokens = request.max_output_tokens if request.max_output_tokens is not None else default_max_output_tokens
     if out_tokens is None:
-        raise UnboundedCostError(profile.id, "output token cap")
+        raise UnboundedCostError("unknown", "output token cap")
     in_tokens = sum(len(m.content.encode("utf-8")) for m in request.messages) + _FRAMING_TOKENS
     for message in request.messages:
         if message.tool_calls:
@@ -150,6 +146,24 @@ def worst_case_chat_cost(profile: ModelProfile, request: ChatRequest, default_ma
         in_tokens += _json_bytes(tool.model_dump(mode="json"))
     if request.response_schema is not None:
         in_tokens += _json_bytes(request.response_schema)
+    return in_tokens, out_tokens
+
+
+def worst_case_embed_tokens(texts: Sequence[str]) -> int:
+    """Return the input token bound used by the embedding cost estimate."""
+    return sum(len(text.encode("utf-8")) for text in texts) + _FRAMING_TOKENS
+
+
+def worst_case_chat_cost(profile: ModelProfile, request: ChatRequest, default_max_output_tokens: int | None) -> Decimal:
+    """Upper bound of one chat attempt (D9). Local profiles are 0. Paid profiles need both rates and an output cap."""
+    if profile.capabilities.local is True:
+        return _ZERO
+    in_rate = _input_rate(profile)
+    out_rate = _need(profile, profile.cost_per_mtok_out, "cost_per_mtok_out")
+    try:
+        in_tokens, out_tokens = worst_case_chat_tokens(request, default_max_output_tokens)
+    except UnboundedCostError as exc:
+        raise UnboundedCostError(profile.id, exc.missing) from None
     return (Decimal(in_tokens) * in_rate + Decimal(out_tokens) * out_rate) / _MTOK
 
 
@@ -158,7 +172,7 @@ def worst_case_embed_cost(profile: ModelProfile, texts: Sequence[str]) -> Decima
     if profile.capabilities.local is True:
         return _ZERO
     in_rate = _input_rate(profile)
-    in_tokens = sum(len(t.encode("utf-8")) for t in texts) + _FRAMING_TOKENS
+    in_tokens = worst_case_embed_tokens(texts)
     return Decimal(in_tokens) * in_rate / _MTOK
 
 

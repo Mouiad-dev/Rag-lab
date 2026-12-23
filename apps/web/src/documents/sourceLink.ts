@@ -6,7 +6,7 @@ type Anchor = Pick<Input, "block_id" | "text_range"> & {
 };
 
 export interface SourceLink {
-  to: "/documents/$documentId/versions/$versionId";
+  to: "/files/$documentId/versions/$versionId";
   params: { documentId: string; versionId: string };
   search: { view: string; block: string; start?: number; end?: number };
 }
@@ -22,7 +22,7 @@ export function sourceLink(anchor: Anchor): SourceLink {
     search.end = anchor.text_range.end;
   }
   return {
-    to: "/documents/$documentId/versions/$versionId",
+    to: "/files/$documentId/versions/$versionId",
     params: {
       documentId: anchor.source.document_id,
       versionId: anchor.source.document_version_id,

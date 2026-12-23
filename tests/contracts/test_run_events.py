@@ -1,11 +1,12 @@
 """Run event v1 contract tests."""
 
 import json
+from decimal import Decimal
 from pathlib import Path
 
 import pytest
 from pydantic import ValidationError
-from rag_foundry_contracts import TERMINAL_EVENT_TYPES, RunEvent, RunEventType
+from rag_foundry_contracts import TERMINAL_EVENT_TYPES, RunEvent, RunEventType, decimal_string
 from rag_foundry_contracts.export import render, schemas
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -46,6 +47,52 @@ def test_every_type_round_trips(type_):
     event = RunEvent.model_validate(_event(type_, _cases()[type_]))
     assert event.type.value == type_
     assert RunEvent.model_validate_json(event.model_dump_json()) == event
+
+
+@pytest.mark.parametrize("phase", ["started", "finished", "failed"])
+def test_v1_2_stage_phases_round_trip(phase):
+    data = {"name": "retrieving", "phase": phase}
+    if phase != "started":
+        data["elapsed_ms"] = 12
+        data["cost_usd"] = "0"
+    event = RunEvent.model_validate(_event("stage", data))
+    assert event.contract_version == "1.2"
+    assert RunEvent.model_validate_json(event.model_dump_json()) == event
+
+
+def test_legacy_stage_validates_without_phase():
+    event = RunEvent.model_validate(_event("stage", {"name": "retrieving"}))
+    assert event.data.phase is None
+
+
+@pytest.mark.parametrize(
+    "data",
+    [
+        {"name": "retrieving", "phase": "started", "elapsed_ms": 0},
+        {"name": "retrieving", "elapsed_ms": 0},
+        {"name": "picking"},
+    ],
+)
+def test_rejects_metrics_on_started_or_legacy_and_nonlegacy_v1_1_stage(data):
+    with pytest.raises(ValidationError):
+        RunEvent.model_validate(_event("stage", data))
+
+
+@pytest.mark.parametrize("cost", ["-1", "1e-5", "abc", " 1"])
+def test_rejects_bad_stage_cost(cost):
+    with pytest.raises(ValidationError):
+        RunEvent.model_validate(_event("stage", {"name": "retrieving", "phase": "finished", "cost_usd": cost}))
+
+
+def test_decimal_string_formats_and_rejects_values():
+    assert decimal_string(Decimal("0")) == "0"
+    assert Decimal(decimal_string(Decimal("0.0000000000000000001"))) == Decimal("0.0000000000000000001")
+    with pytest.raises(ValueError):
+        decimal_string(Decimal("-1"))
+
+
+def test_run_event_version_defaults_to_1_2():
+    assert RunEvent.model_validate(_event("run_started", {})).contract_version == "1.2"
 
 
 def test_all_types_covered_and_terminal_set():
@@ -149,3 +196,19 @@ def test_stream_fixture_validates_in_order():
     assert events[0].type is RunEventType.RUN_STARTED
     assert events[-1].is_terminal
     assert not any(e.is_terminal for e in events[:-1])
+
+
+def test_v1_2_stream_fixture_validates_in_order():
+    path = ROOT / "packages" / "contracts" / "fixtures" / "run_events" / "stream-v1.2.jsonl"
+    lines = path.read_bytes().decode("utf-8")
+    events = [RunEvent.model_validate_json(line) for line in lines.splitlines()]
+    assert [e.seq for e in events] == sorted({e.seq for e in events})
+    assert events[0].type is RunEventType.RUN_STARTED
+    assert events[-1].is_terminal
+    assert not any(e.is_terminal for e in events[:-1])
+    stages = [e.data for e in events if e.type is RunEventType.STAGE]
+    assert [(stage.name, stage.phase) for stage in stages] == [
+        (name, phase)
+        for name in ("understanding", "retrieving", "picking", "generating", "checking_citations")
+        for phase in ("started", "finished")
+    ]

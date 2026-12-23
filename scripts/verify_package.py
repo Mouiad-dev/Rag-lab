@@ -13,7 +13,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 # "worktrees": app session checkouts under .claude/worktrees are copies of the repo.
 SKIP_DIRS = {".git", ".idea", ".venv", "node_modules", "private", "__pycache__", "worktrees", "var"}
-PHASES, STEPS_PER_PHASE = 10, 5
+PHASES, STEPS_PER_PHASE = 11, 5
+# Phase 11 (v1.2) has 8 subphases; every earlier phase has 5.
+STEPS_IN_PHASE = {11: 8}
 EXPECTED_AGENTS = {"planner": "opus", "coder": "sonnet", "coder-light": "haiku", "reviewer": "opus"}
 EXPECTED_RULES = 9
 REQUIRED = [
@@ -85,10 +87,10 @@ def check_roadmap(errors):
     if phases != [str(n) for n in range(1, PHASES + 1)]:
         errors.append(f"ROADMAP.md must have phases 1..{PHASES} in order; found {phases}.")
     steps = re.findall(r"^\| (P\d+\.\d+) \|", road, re.M)
-    expected = [f"P{p}.{s}" for p in range(1, PHASES + 1) for s in range(1, STEPS_PER_PHASE + 1)]
+    expected = [f"P{p}.{s}" for p in range(1, PHASES + 1) for s in range(1, STEPS_IN_PHASE.get(p, STEPS_PER_PHASE) + 1)]
     if steps != expected:
         errors.append(
-            f"ROADMAP.md must have exactly {STEPS_PER_PHASE} steps per phase "
+            f"ROADMAP.md must have {STEPS_PER_PHASE} steps per phase (8 in phase 11) "
             f"({len(expected)} total); found {len(steps)}."
         )
     progress_text = read("docs/PROGRESS.md")

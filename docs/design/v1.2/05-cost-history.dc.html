@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Cost history</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&amp;display=swap">
+<style>
+body{margin:0}
+a{color:#065F46;text-decoration:none}a:hover{color:#064E3B}
+.t{border-collapse:separate;border-spacing:0;overflow:clip}
+.t tbody tr:last-child td,.t tbody tr:last-child th{border-bottom:0}
+</style>
+</helmet>
+<div style="position: relative; min-height: 800px; background: #F3F6F4; font-family: Manrope, sans-serif; color: #0B1F17; display: flex; flex-direction: column">
+<header style="min-height: 64px; padding: 0 28px; display: flex; align-items: center; gap: 14px; flex-wrap: wrap">
+<span style="font-weight: 800; font-size: 18px">Rag-lab</span>
+<nav aria-label="Pages" style="flex: 1; display: flex; justify-content: center; gap: 4px; font-size: 14px; font-weight: 700; flex-wrap: wrap">
+<a href="02-ask-live-flow-top.dc.html" style="padding: 8px 14px; border-radius: 999px; color: #24392F">Ask</a>
+<a href="#" style="padding: 8px 14px; border-radius: 999px; color: #24392F">Files</a>
+<a href="04-cost.dc.html" style="padding: 8px 14px; border-radius: 999px; color: #24392F">Cost</a>
+<a href="05-cost-history.dc.html" style="padding: 8px 14px; border-radius: 999px; background: #065F46; color: #FFFFFF">History</a>
+<a href="06-accuracy.dc.html" style="padding: 8px 14px; border-radius: 999px; color: #24392F">Accuracy</a>
+<a href="07-controls.dc.html" style="padding: 8px 14px; border-radius: 999px; color: #24392F">Controls</a>
+</nav>
+<a href="08-for-dev-keys.dc.html" style="font-size: 14px; font-weight: 600; padding: 8px 14px; border-radius: 999px; background: #0B1F17; color: #FFFFFF">For dev</a>
+</header>
+<main style="width: 100%; max-width: 1120px; margin: 0 auto; padding: 12px 28px 28px; box-sizing: border-box; display: flex; flex-direction: column; gap: 16px">
+<div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 12px">
+<h1 style="margin: 0; font-size: 28px; font-weight: 800">Cost history</h1>
+<div role="group" aria-label="Time range" style="display: flex; gap: 4px; background: #FFFFFF; border-radius: 999px; padding: 4px">
+<button type="button" onClick="{{pick7}}" aria-pressed="{{is7}}" style="{{s7}}">7 days</button>
+<button type="button" onClick="{{pick30}}" aria-pressed="{{is30}}" style="{{s30}}">30 days</button>
+</div>
+</div>
+<div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px">
+<div style="background: #FFFFFF; border-radius: 16px; padding: 14px 18px"><div style="font-size: 12px; color: #3F5A4E">This month</div><div style="font-size: 24px; font-weight: 800">$1.84 <span style="font-size: 14px; color: #3F5A4E; font-weight: 600">of $10 cap</span></div><div style="height: 8px; border-radius: 4px; background: #E3EBE6; margin-top: 8px"><div style="width: 18%; height: 8px; border-radius: 4px; background: #047857"></div></div></div>
+<div style="background: #FFFFFF; border-radius: 16px; padding: 14px 18px"><div style="font-size: 12px; color: #3F5A4E">Today</div><div style="font-size: 24px; font-weight: 800">$0.031</div><div style="font-size: 12px; color: #3F5A4E">14 questions</div></div>
+<div style="background: #FFFFFF; border-radius: 16px; padding: 14px 18px"><div style="font-size: 12px; color: #3F5A4E">Per question</div><div style="font-size: 24px; font-weight: 800">$0.0023</div><div style="font-size: 12px; color: #3F5A4E">average, real cost</div></div>
+<div style="background: #FFFFFF; border-radius: 16px; padding: 14px 18px"><div style="font-size: 12px; color: #3F5A4E">Estimate vs real</div><div style="font-size: 24px; font-weight: 800">52%</div><div style="font-size: 12px; color: #3F5A4E">real cost is half the "up to"</div></div>
+</div>
+<section aria-label="Cost per day" style="background: #FFFFFF; border-radius: 18px; padding: 16px 18px; display: flex; flex-direction: column; gap: 10px">
+<div style="display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap">
+<div style="font-size: 16px; font-weight: 800">Real cost per day</div>
+<div style="font-size: 14px; color: #24392F">{{tip}}</div>
+</div>
+<div style="display: flex; gap: 10px">
+<div style="display: flex; flex-direction: column; justify-content: space-between; font-size: 11px; color: #3F5A4E; height: 150px; text-align: right; width: 40px"><span>$0.12</span><span>$0.06</span><span>$0</span></div>
+<div style="flex: 1; height: 150px; display: flex; align-items: flex-end; gap: 2px; border-bottom: 1px solid #DCE5E0; background-image: linear-gradient(#EEF2EF 1px, transparent 1px); background-size: 100% 75px">
+<sc-for list="{{bars}}" as="b" hint-placeholder-count="30">
+<div onMouseEnter="{{b.hover}}" style="flex: 1; height: 150px; display: flex; align-items: flex-end">
+<div style="{{b.style}}"></div>
+</div>
+</sc-for>
+</div>
+</div>
+<div style="display: flex; justify-content: space-between; font-size: 11px; color: #3F5A4E; padding-left: 50px"><span>{{first}}</span><span>Today</span></div>
+</section>
+<div style="background: #FFFFFF; border-radius: 18px; overflow-x: auto">
+<table class="t" style="width: 100%; min-width: 760px; font-size: 14px">
+<thead><tr>
+<th scope="col" style="width: 10%; text-align: left; padding: 10px 14px; border-bottom: 1px solid #DCE5E0; color: #3F5A4E; font-weight: 700; font-size: 13px">Time</th>
+<th scope="col" style="width: 40%; text-align: left; padding: 10px 14px; border-bottom: 1px solid #DCE5E0; color: #3F5A4E; font-weight: 700; font-size: 13px">Question</th>
+<th scope="col" style="width: 16%; text-align: left; padding: 10px 14px; border-bottom: 1px solid #DCE5E0; color: #3F5A4E; font-weight: 700; font-size: 13px; text-align: right">Before</th>
+<th scope="col" style="width: 12%; text-align: left; padding: 10px 14px; border-bottom: 1px solid #DCE5E0; color: #3F5A4E; font-weight: 700; font-size: 13px; text-align: right">After</th>
+<th scope="col" style="width: 22%; text-align: left; padding: 10px 14px; border-bottom: 1px solid #DCE5E0; color: #3F5A4E; font-weight: 700; font-size: 13px">Model</th>
+</tr></thead>
+<tbody><tr><td style="padding: 10px 14px; border-bottom: 1px solid #EEF2EF; color: #3F5A4E">17:08</td><th scope="row" style="text-align: left; font-weight: 600; padding: 10px 14px; border-bottom: 1px solid #EEF2EF">How many leave days do I get?</th><td style="padding: 10px 14px; border-bottom: 1px solid #EEF2EF; text-align: right; color: #3F5A4E">up to $0.0040</td><td style="padding: 10px 14px; border-bottom: 1px solid #EEF2EF; text-align: right; font-weight: 800">$0.0021</td><td style="padding: 10px 14px; border-bottom: 1px solid #EEF2EF">Anthropic API</td></tr><tr><td style="padding: 10px 14px; border-bottom: 1px solid #EEF2EF; color: #3F5A4E">16:52</td><th scope="row" style="text-align: left; font-weight: 600; padding: 10px 14px; border-bottom: 1px solid #EEF2EF">Can I fly business class?</th><td style="padding: 10px 14px; border-bottom: 1px solid #EEF2EF; text-align: right; color: #3F5A4E">up to $0.0040</td><td style="padding: 10px 14px; border-bottom: 1px solid #EEF2EF; text-align: right; font-weight: 800">$0.0026</td><td style="padding: 10px 14px; border-bottom: 1px solid #EEF2EF">Anthropic API</td></tr><tr><td style="padding: 10px 14px; border-bottom: 1px solid #EEF2EF; color: #3F5A4E">16:40</td><th scope="row" style="text-align: left; font-weight: 600; padding: 10px 14px; border-bottom: 1px solid #EEF2EF">What is the hotel limit in Berlin?</th><td style="padding: 10px 14px; border-bottom: 1px solid #EEF2EF; text-align: right; color: #3F5A4E">up to $0.0040</td><td style="padding: 10px 14px; border-bottom: 1px solid #EEF2EF; text-align: right; font-weight: 800">$0.0019</td><td style="padding: 10px 14px; border-bottom: 1px solid #EEF2EF">Anthropic API</td></tr><tr><td style="padding: 10px 14px; border-bottom: 1px solid #EEF2EF; color: #3F5A4E">15:12</td><th scope="row" style="text-align: left; font-weight: 600; padding: 10px 14px; border-bottom: 1px solid #EEF2EF">Who approves my expenses?</th><td style="padding: 10px 14px; border-bottom: 1px solid #EEF2EF; text-align: right; color: #3F5A4E">Free</td><td style="padding: 10px 14px; border-bottom: 1px solid #EEF2EF; text-align: right; font-weight: 800">Free</td><td style="padding: 10px 14px; border-bottom: 1px solid #EEF2EF">gemma4:e4b local</td></tr><tr><td style="padding: 10px 14px; border-bottom: 1px solid #EEF2EF; color: #3F5A4E">14:03</td><th scope="row" style="text-align: left; font-weight: 600; padding: 10px 14px; border-bottom: 1px solid #EEF2EF">How do I claim a taxi?</th><td style="padding: 10px 14px; border-bottom: 1px solid #EEF2EF; text-align: right; color: #3F5A4E">up to $0.0040</td><td style="padding: 10px 14px; border-bottom: 1px solid #EEF2EF; text-align: right; font-weight: 800">$0.0023</td><td style="padding: 10px 14px; border-bottom: 1px solid #EEF2EF">Anthropic API</td></tr></tbody>
+</table>
+</div>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":800}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { days: 30, hv: -1 }; }
+  renderVals() {
+    const all = [];
+    for (let i = 0; i < 30; i++) all.push(Math.round((0.03 + 0.07 * Math.abs(Math.sin(i * 1.7)) + (i % 7 === 5 || i % 7 === 6 ? -0.025 : 0)) * 1000) / 1000);
+    const days = this.state.days, data = all.slice(30 - days);
+    const date = (i) => { const d = new Date(2026, 11, 13 - (days - 1 - i)); return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }); };
+    const hv = this.state.hv;
+    const bars = data.map((v, i) => ({
+      style: 'width: 100%; height: ' + Math.max(2, Math.round(v / 0.12 * 150)) + 'px; border-radius: 4px 4px 0 0; background: ' + (i === hv ? '#064E3B' : '#047857'),
+      hover: () => this.setState({ hv: i })
+    }));
+    const k = hv >= 0 && hv < data.length ? hv : data.length - 1;
+    const pill = 'height: 36px; padding: 0 14px; border: 0; border-radius: 999px; font-family: inherit; font-size: 14px; font-weight: 700; cursor: pointer; ';
+    const on = pill + 'background: #065F46; color: #FFFFFF', off = pill + 'background: transparent; color: #24392F';
+    return {
+      bars, first: date(0),
+      tip: date(k) + ': $' + data[k].toFixed(3) + ' · ' + Math.round(data[k] / 0.0023) + ' questions',
+      is7: days === 7, is30: days === 30, s7: days === 7 ? on : off, s30: days === 30 ? on : off,
+      pick7: () => this.setState({ days: 7, hv: -1 }), pick30: () => this.setState({ days: 30, hv: -1 })
+    };
+  }
+}
+</script>
+</body>
+</html>

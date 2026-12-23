@@ -19,10 +19,13 @@ dependencies = [
     "rag-foundry-storage[sql]",
     "rag-foundry-answering",
     "rag-foundry-indexing",
+    "rag-foundry-evaluation",
     "rag-foundry-providers[ollama]",
     "fastapi>=0.162.0",
     "uvicorn>=0.54.0",
     "python-multipart==0.0.32",
+    "argon2-cffi==25.1.0",
+    "pyjwt==2.15.1",
 ]
 
 [project.optional-dependencies]
@@ -32,6 +35,7 @@ oidc = ["pyjwt[crypto]==2.15.1"]
 [project.scripts]
 rag-foundry-api = "rag_foundry_api.main:run"
 rag-foundry-auth = "rag_foundry_api.auth_cli:main"
+rag-foundry-usage = "rag_foundry_api.usage_cli:main"
 
 [tool.uv.sources]
 rag-foundry-core = { workspace = true }
@@ -44,6 +48,7 @@ rag-foundry-chunking = { workspace = true }
 rag-foundry-storage = { workspace = true }
 rag-foundry-answering = { workspace = true }
 rag-foundry-indexing = { workspace = true }
+rag-foundry-evaluation = { workspace = true }
 rag-foundry-providers = { workspace = true }
 
 [tool.hatch.build.targets.wheel]

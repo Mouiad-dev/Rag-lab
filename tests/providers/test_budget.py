@@ -24,6 +24,9 @@ from rag_foundry_providers import (
     fake_chat_profile,
     fake_embedding_profile,
     worst_case_chat_cost,
+    worst_case_chat_tokens,
+    worst_case_embed_cost,
+    worst_case_embed_tokens,
 )
 from rag_foundry_providers.adapters.anthropic import UnsupportedRequestError
 from rag_foundry_providers.capabilities import Capabilities, ModelKind, ModelProfile
@@ -92,6 +95,16 @@ class Scripted:
 
 def _worst(profile=None):
     return worst_case_chat_cost(profile or _paid(), REQ, None)
+
+
+def test_token_helpers_match_cost_function_inputs():
+    in_tokens, out_tokens = worst_case_chat_tokens(REQ, None)
+    expected_chat = (Decimal(in_tokens) * RATE + Decimal(out_tokens) * RATE) / Decimal(1_000_000)
+    assert worst_case_chat_cost(_paid(), REQ, None) == expected_chat
+    texts = ("hello", "\u0645\u0631\u062d\u0628\u0627")
+    embed_tokens = worst_case_embed_tokens(texts)
+    expected_embed = Decimal(embed_tokens) * RATE / Decimal(1_000_000)
+    assert worst_case_embed_cost(_paid(ModelKind.EMBEDDING), texts) == expected_embed
 
 
 def test_money_types():

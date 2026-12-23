@@ -117,6 +117,10 @@ class IndexRepository(Protocol):
 
     async def get_index_version(self, scope: Scope, index_version_id: str) -> IndexVersion: ...
 
+    async def max_chunk_chars(self, scope: Scope, index_version_id: str) -> int:
+        """Return the longest chunk's text length in code points, or zero when empty."""
+        ...
+
     async def list_index_versions(self, scope: Scope, *, offset: int = 0, limit: int = 50) -> list[IndexVersion]:
         """List the scope's index versions ordered by created_at desc, then id desc.
 

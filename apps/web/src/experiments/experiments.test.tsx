@@ -302,6 +302,6 @@ test("the inspector shows usage as not recorded because the stored run has no to
   // The run's technique is shown as a selection from the run, with a catalogue link.
   expect(within(aside).getByRole("link", { name: /T-01/ })).toHaveAttribute(
     "href",
-    "/catalogue?id=T-01",
+    "/dev/catalogue?id=T-01",
   );
 });

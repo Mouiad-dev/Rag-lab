@@ -114,6 +114,41 @@ def test_in_memory_list_index_versions_tie_breaks_by_id_desc() -> None:
     asyncio.run(run())
 
 
+def test_max_chunk_chars_returns_longest_text_and_checks_scope() -> None:
+    from rag_foundry_domain.errors import NotFoundError
+    from rag_foundry_domain.index_testing import make_chunk, make_new_index_version
+    from rag_foundry_domain.testing import (
+        InMemoryDocumentRepository,
+        InMemoryExtractionRepository,
+        make_new_extraction,
+        make_new_version,
+        make_scope,
+    )
+
+    async def run() -> None:
+        scope = make_scope()
+        docs = InMemoryDocumentRepository([scope])
+        views = InMemoryExtractionRepository(docs)
+        repo = InMemoryIndexRepository(views)
+        doc = await docs.create_document_or_get(scope, make_new_version("max-chars"), display_name="fixture")
+        view = (await views.create_view_or_get(scope, make_new_extraction(doc.version, tag="max-chars"))).view
+        version = await repo.create_index_version(scope, make_new_index_version((view.id,)))
+        assert await repo.max_chunk_chars(scope, version.id) == 0
+        await repo.add_chunks(
+            scope,
+            version.id,
+            (
+                make_chunk(view.id, 0, (1, 0, 0, 0), "abc"),
+                make_chunk(view.id, 1, (0, 1, 0, 0), "longest"),
+            ),
+        )
+        assert await repo.max_chunk_chars(scope, version.id) == len("longest")
+        with pytest.raises(NotFoundError):
+            await repo.max_chunk_chars(make_scope(), version.id)
+
+    asyncio.run(run())
+
+
 def test_indexing_error_codes() -> None:
     with pytest.raises(ValueError):
         IndexingError("bogus")

@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Cost details</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&amp;display=swap">
+<style>
+body{margin:0}
+a{color:#065F46;text-decoration:none}a:hover{color:#064E3B}
+.t{border-collapse:separate;border-spacing:0;overflow:clip}
+.t tbody tr:last-child td,.t tbody tr:last-child th{border-bottom:0}
+</style>
+</helmet>
+<div style="position: relative; min-height: 800px; background: #F3F6F4; font-family: Manrope, sans-serif; color: #0B1F17; display: flex; flex-direction: column">
+<header style="min-height: 64px; padding: 0 28px; display: flex; align-items: center; gap: 14px; flex-wrap: wrap">
+<span style="font-weight: 800; font-size: 18px">Rag-lab</span>
+<nav aria-label="Pages" style="flex: 1; display: flex; justify-content: center; gap: 4px; font-size: 14px; font-weight: 700; flex-wrap: wrap">
+<a href="02-ask-live-flow-top.dc.html" style="padding: 8px 14px; border-radius: 999px; color: #24392F">Ask</a>
+<a href="#" style="padding: 8px 14px; border-radius: 999px; color: #24392F">Files</a>
+<a href="04-cost.dc.html" style="padding: 8px 14px; border-radius: 999px; background: #065F46; color: #FFFFFF">Cost</a>
+<a href="05-cost-history.dc.html" style="padding: 8px 14px; border-radius: 999px; color: #24392F">History</a>
+<a href="06-accuracy.dc.html" style="padding: 8px 14px; border-radius: 999px; color: #24392F">Accuracy</a>
+<a href="07-controls.dc.html" style="padding: 8px 14px; border-radius: 999px; color: #24392F">Controls</a>
+</nav>
+<a href="08-for-dev-keys.dc.html" style="font-size: 14px; font-weight: 600; padding: 8px 14px; border-radius: 999px; background: #0B1F17; color: #FFFFFF">For dev</a>
+</header>
+<main style="width: 100%; max-width: 1120px; margin: 0 auto; padding: 12px 28px 28px; box-sizing: border-box; display: flex; flex-direction: column; gap: 18px">
+<div>
+<div style="font-size: 14px; color: #3F5A4E">Cost details</div>
+<h1 style="margin: 2px 0 0; font-size: 28px; font-weight: 800">How many leave days do I get?</h1>
+</div>
+<div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px">
+<div style="background: #FFFFFF; border-radius: 16px; padding: 14px 18px"><div style="font-size: 12px; color: #3F5A4E">Before you asked</div><div style="font-size: 24px; font-weight: 800">up to $0.0040</div><div style="font-size: 12px; color: #3F5A4E">the most it could cost</div></div>
+<div style="background: #FFFFFF; border-radius: 16px; padding: 14px 18px; box-shadow: inset 0 0 0 2px #6EE7B7"><div style="font-size: 12px; color: #3F5A4E">Real cost</div><div style="font-size: 24px; font-weight: 800; color: #065F46">$0.0021</div><div style="font-size: 12px; color: #3F5A4E">48% less than the most</div></div>
+<div style="background: #FFFFFF; border-radius: 16px; padding: 14px 18px"><div style="font-size: 12px; color: #3F5A4E">Tokens</div><div style="font-size: 24px; font-weight: 800">2,310 in · 52 out</div><div style="font-size: 12px; color: #3F5A4E">sent to the online model</div></div>
+<div style="background: #FFFFFF; border-radius: 16px; padding: 14px 18px"><div style="font-size: 12px; color: #3F5A4E">Paid steps</div><div style="font-size: 24px; font-weight: 800">1 of 5</div><div style="font-size: 12px; color: #3F5A4E">the rest run on your computer</div></div>
+</div>
+<div style="background: #FFFFFF; border-radius: 18px; overflow-x: auto">
+<table class="t" style="width: 100%; min-width: 760px; font-size: 14px">
+<thead><tr>
+<th scope="col" style="width: 16%; text-align: left; padding: 11px 14px; border-bottom: 1px solid #DCE5E0; color: #3F5A4E; font-weight: 700; font-size: 13px">Step</th>
+<th scope="col" style="width: 26%; text-align: left; padding: 11px 14px; border-bottom: 1px solid #DCE5E0; color: #3F5A4E; font-weight: 700; font-size: 13px">Model or technique</th>
+<th scope="col" style="width: 12%; text-align: left; padding: 11px 14px; border-bottom: 1px solid #DCE5E0; color: #3F5A4E; font-weight: 700; font-size: 13px; text-align: right">Tokens in</th>
+<th scope="col" style="width: 12%; text-align: left; padding: 11px 14px; border-bottom: 1px solid #DCE5E0; color: #3F5A4E; font-weight: 700; font-size: 13px; text-align: right">Tokens out</th>
+<th scope="col" style="width: 18%; text-align: left; padding: 11px 14px; border-bottom: 1px solid #DCE5E0; color: #3F5A4E; font-weight: 700; font-size: 13px; text-align: right">Before</th>
+<th scope="col" style="width: 16%; text-align: left; padding: 11px 14px; border-bottom: 1px solid #DCE5E0; color: #3F5A4E; font-weight: 700; font-size: 13px; text-align: right">After</th>
+</tr></thead>
+<tbody><tr><th scope="row" style="text-align: left; padding: 11px 14px; border-bottom: 1px solid #EEF2EF">Understand</th><td style="padding: 11px 14px; border-bottom: 1px solid #EEF2EF; color: #065F46; font-weight: 700">bge-m3 · local</td><td style="padding: 11px 14px; border-bottom: 1px solid #EEF2EF; text-align: right">12</td><td style="padding: 11px 14px; border-bottom: 1px solid #EEF2EF; text-align: right">·</td><td style="padding: 11px 14px; border-bottom: 1px solid #EEF2EF; text-align: right; color: #3F5A4E">Free</td><td style="padding: 11px 14px; border-bottom: 1px solid #EEF2EF; text-align: right; font-weight: 800">Free</td></tr><tr><th scope="row" style="text-align: left; padding: 11px 14px; border-bottom: 1px solid #EEF2EF">Search</th><td style="padding: 11px 14px; border-bottom: 1px solid #EEF2EF; color: #065F46; font-weight: 700">Dense search · local</td><td style="padding: 11px 14px; border-bottom: 1px solid #EEF2EF; text-align: right">·</td><td style="padding: 11px 14px; border-bottom: 1px solid #EEF2EF; text-align: right">·</td><td style="padding: 11px 14px; border-bottom: 1px solid #EEF2EF; text-align: right; color: #3F5A4E">Free</td><td style="padding: 11px 14px; border-bottom: 1px solid #EEF2EF; text-align: right; font-weight: 800">Free</td></tr><tr><th scope="row" style="text-align: left; padding: 11px 14px; border-bottom: 1px solid #EEF2EF">Pick</th><td style="padding: 11px 14px; border-bottom: 1px solid #EEF2EF; color: #065F46; font-weight: 700">Best 5</td><td style="padding: 11px 14px; border-bottom: 1px solid #EEF2EF; text-align: right">·</td><td style="padding: 11px 14px; border-bottom: 1px solid #EEF2EF; text-align: right">·</td><td style="padding: 11px 14px; border-bottom: 1px solid #EEF2EF; text-align: right; color: #3F5A4E">Free</td><td style="padding: 11px 14px; border-bottom: 1px solid #EEF2EF; text-align: right; font-weight: 800">Free</td></tr><tr><th scope="row" style="text-align: left; padding: 11px 14px; border-bottom: 1px solid #EEF2EF">Answer</th><td style="padding: 11px 14px; border-bottom: 1px solid #EEF2EF; color: #065F46; font-weight: 700">Anthropic API</td><td style="padding: 11px 14px; border-bottom: 1px solid #EEF2EF; text-align: right">2,310</td><td style="padding: 11px 14px; border-bottom: 1px solid #EEF2EF; text-align: right">52</td><td style="padding: 11px 14px; border-bottom: 1px solid #EEF2EF; text-align: right; color: #3F5A4E">up to $0.0040</td><td style="padding: 11px 14px; border-bottom: 1px solid #EEF2EF; text-align: right; font-weight: 800">$0.0021</td></tr><tr><th scope="row" style="text-align: left; padding: 11px 14px; border-bottom: 1px solid #EEF2EF">Check</th><td style="padding: 11px 14px; border-bottom: 1px solid #EEF2EF; color: #065F46; font-weight: 700">Sources required</td><td style="padding: 11px 14px; border-bottom: 1px solid #EEF2EF; text-align: right">·</td><td style="padding: 11px 14px; border-bottom: 1px solid #EEF2EF; text-align: right">·</td><td style="padding: 11px 14px; border-bottom: 1px solid #EEF2EF; text-align: right; color: #3F5A4E">Free</td><td style="padding: 11px 14px; border-bottom: 1px solid #EEF2EF; text-align: right; font-weight: 800">Free</td></tr></tbody>
+<tfoot><tr><th scope="row" style="text-align: left; padding: 12px 14px; border-top: 1px solid #DCE5E0">Total</th><td style="padding: 12px 14px; border-top: 1px solid #DCE5E0"><br></td><td style="padding: 12px 14px; border-top: 1px solid #DCE5E0; text-align: right">2,322</td><td style="padding: 12px 14px; border-top: 1px solid #DCE5E0; text-align: right">52</td><td style="padding: 12px 14px; border-top: 1px solid #DCE5E0; text-align: right; color: #3F5A4E">up to $0.0040</td><td style="padding: 12px 14px; border-top: 1px solid #DCE5E0; text-align: right; font-weight: 800; color: #065F46">$0.0021</td></tr></tfoot>
+</table>
+</div>
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px">
+<div style="background: #FFFFFF; border-radius: 16px; padding: 16px 18px; font-size: 14px; line-height: 1.55">
+<div style="font-weight: 800; font-size: 16px; margin-bottom: 4px">How we count</div>
+Before: the most tokens allowed (3,000 in and 800 out) times the price. After: the real tokens times the price. If a model has no price set, we show "unknown". We never guess.
+</div>
+<div style="background: #FFFFFF; border-radius: 16px; padding: 16px 18px; font-size: 14px; line-height: 1.55">
+<div style="font-weight: 800; font-size: 16px; margin-bottom: 4px">Preparing your 3 files</div>
+214 pieces made with bge-m3 on your computer: <strong>Free</strong>. With an online model it would be about $0.0004, once.
+<div style="margin-top: 8px"><a href="05-cost-history.dc.html" style="font-weight: 700">See cost history</a></div>
+</div>
+</div>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":800}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

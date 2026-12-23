@@ -1,3 +1,4 @@
+import base64
 import os
 from pathlib import Path
 
@@ -135,6 +136,56 @@ def test_database_url_defaults_to_none_and_is_secret():
     assert Settings().database_url is None
     s = Settings(database_url="postgresql+psycopg://u:pw-secret@host:5432/db")
     assert "pw-secret" not in repr(s) and "pw-secret" not in str(s)
+
+
+def test_jwt_secret_requires_32_utf8_bytes_without_echoing_value():
+    with pytest.raises(ValidationError) as exc:
+        Settings(jwt_secret="too-short-canary")
+    assert "too-short-canary" not in str(exc.value)
+
+
+def _encoded_random_key(size=32):
+    return base64.urlsafe_b64encode(os.urandom(size)).decode("ascii").rstrip("=")
+
+
+@pytest.mark.parametrize("value", ["not base64!", _encoded_random_key(31), _encoded_random_key(33)])
+def test_secrets_key_rejected_without_echoing_value(value):
+    with pytest.raises(ValidationError) as exc:
+        Settings(secrets_key=value)
+    assert value not in str(exc.value)
+
+
+def test_duplicate_previous_secret_key_id_rejected_without_echoing_value():
+    key1 = _encoded_random_key()
+    key2 = _encoded_random_key()
+    value = f"old:{key1},old:{key2}"
+    with pytest.raises(ValidationError) as exc:
+        Settings(secrets_previous_keys=value)
+    assert value not in str(exc.value)
+    assert key1 not in str(exc.value)
+    assert key2 not in str(exc.value)
+
+
+def test_previous_key_id_equal_to_current_rejected():
+    key = _encoded_random_key()
+    with pytest.raises(ValidationError) as exc:
+        Settings(secrets_key_id="k1", secrets_previous_keys=f"k1:{key}")
+    assert key not in str(exc.value)
+
+
+@pytest.mark.parametrize("size", [31, 33])
+def test_previous_key_wrong_length_rejected(size):
+    key = _encoded_random_key(size)
+    with pytest.raises(ValidationError) as exc:
+        Settings(secrets_previous_keys=f"old:{key}")
+    assert key not in str(exc.value)
+
+
+def test_empty_secret_key_placeholders_are_treated_as_unset():
+    settings = Settings(secrets_key="", secrets_key_id="", secrets_previous_keys="")
+    assert settings.secrets_key is None
+    assert settings.secrets_key_id == "k1"
+    assert settings.secrets_previous_keys is None
 
 
 @pytest.mark.parametrize(

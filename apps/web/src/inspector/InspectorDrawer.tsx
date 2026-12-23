@@ -249,7 +249,7 @@ function DrawerSections({
                 return (
                   <li key={id}>
                     <Badge asChild variant="secondary">
-                      <Link to="/catalogue" search={{ id }}>
+                      <Link to="/dev/catalogue" search={{ id }}>
                         {id}
                         {name !== undefined && <span className="font-normal">{name}</span>}
                       </Link>
@@ -322,7 +322,7 @@ function DrawerSections({
         </Section>
       )}
       <Section id={`${uid}-learn`} title={t("inspector.learn")}>
-        <Link to="/catalogue" className="underline underline-offset-4">
+        <Link to="/dev/catalogue" className="underline underline-offset-4">
           {t("inspector.learn.catalogue")}
         </Link>
       </Section>

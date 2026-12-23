@@ -9,13 +9,17 @@ from typing import Protocol
 
 from rag_foundry_domain.approvals import ApprovalRequestRepository
 from rag_foundry_domain.auth import ApiTokenRepository, AuthAuditRepository, ProjectAuthPolicyRepository
+from rag_foundry_domain.controls import ControlsRepository
+from rag_foundry_domain.credentials import CredentialRepository
 from rag_foundry_domain.experiments import ExperimentRunRepository
 from rag_foundry_domain.page_sets import PageSetRepository
 from rag_foundry_domain.pipelines import PipelineRepository
 from rag_foundry_domain.ports import DocumentRepository, ExtractionRepository, IndexRepository
 from rag_foundry_domain.prompts import PromptTemplateStore
 from rag_foundry_domain.run_events import RunEventRepository
+from rag_foundry_domain.run_usage import RunUsageRepository
 from rag_foundry_domain.settings_store import SettingsOverrideRepository
+from rag_foundry_domain.users import RefreshTokenRepository, UserRepository
 
 WRITE_METHODS: Mapping[str, frozenset[str]] = {
     "documents": frozenset({"create_document_or_get", "add_version_or_get"}),
@@ -40,9 +44,14 @@ WRITE_METHODS: Mapping[str, frozenset[str]] = {
     "run_events": frozenset({"append"}),
     "approvals": frozenset({"create", "decide"}),
     "experiments": frozenset({"record"}),
+    "run_usage": frozenset({"record", "purge_before"}),
     "tokens": frozenset({"create", "revoke"}),
     "auth_audit": frozenset({"append"}),
     "auth_policies": frozenset({"set"}),
+    "users": frozenset({"create", "set_password", "replace_hash", "set_disabled", "update_profile", "record_login"}),
+    "refresh_tokens": frozenset({"create", "mark_used", "revoke_family", "revoke_user"}),
+    "controls": frozenset({"set_project", "clear_project", "set_user", "clear_user"}),
+    "credentials": frozenset({"insert", "update", "delete", "append_audit", "rotate_row"}),
 }
 
 
@@ -57,9 +66,14 @@ class UnitOfWork(Protocol):
     run_events: RunEventRepository
     approvals: ApprovalRequestRepository
     experiments: ExperimentRunRepository
+    run_usage: RunUsageRepository
     tokens: ApiTokenRepository
     auth_audit: AuthAuditRepository
     auth_policies: ProjectAuthPolicyRepository
+    users: UserRepository
+    refresh_tokens: RefreshTokenRepository
+    controls: ControlsRepository
+    credentials: CredentialRepository
     read_only: bool
 
     async def commit(self) -> None: ...

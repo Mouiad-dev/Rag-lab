@@ -164,7 +164,7 @@ export default function VersionPage({
     <StepPage topic="extract" title={selected?.original_filename ?? t("version.title")}>
       <div className="flex flex-col gap-4">
         <p>
-          <Link to="/documents" className="text-sm underline-offset-4 hover:underline">
+          <Link to="/files" className="text-sm underline-offset-4 hover:underline">
             {t("version.back")}
           </Link>
         </p>
@@ -181,7 +181,7 @@ export default function VersionPage({
             {all.map((v) => (
               <li key={v.version_id}>
                 <Link
-                  to="/documents/$documentId/versions/$versionId"
+                  to="/files/$documentId/versions/$versionId"
                   params={{ documentId, versionId: v.version_id }}
                   aria-current={v.version_id === selectedId ? "page" : undefined}
                   className="inline-flex items-center rounded-md border px-2 py-1 text-sm aria-[current=page]:bg-primary aria-[current=page]:text-primary-foreground"

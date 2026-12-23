@@ -5,3 +5,17 @@
 ae6c8710bbcbbede7c7727482da367f6474862d6:tests/domain/test_runtime_settings.py:generic-api-key:112
 # api_key_env holds an environment variable NAME (TEST_...), not a key
 2cd554315c578fe16877bd8860de4180a4bbf3ac:tests/providers/test_pipeline_selection.py:generic-api-key:30
+# v1.2 (reviewed 2026-12-22): the first PR scan reported 2 hits without their place. These are all lines of the
+# branch that the generic rule can match; every one is a made-up test value or a variable name.
+bc0b8486f66a1f834cac14c979c44bf1b2b1453a:apps/web/playwright.fullstack.config.ts:generic-api-key:8
+1290b3030415837e8c05bc1a2c95a667ff43bb48:tests/e2e_server/serve.py:generic-api-key:62
+3950293d69a305a307b35a6977066b41ea60bbde:tests/security/test_admin_connection_test.py:generic-api-key:24
+3950293d69a305a307b35a6977066b41ea60bbde:tests/security/test_admin_connection_test.py:generic-api-key:25
+3950293d69a305a307b35a6977066b41ea60bbde:tests/security/test_admin_connection_test.py:generic-api-key:26
+fc23279b409350c9dbfa90ffe722e5abb2810826:tests/security/test_admin_credentials.py:generic-api-key:23
+fc23279b409350c9dbfa90ffe722e5abb2810826:tests/security/test_admin_credentials.py:generic-api-key:108
+fc23279b409350c9dbfa90ffe722e5abb2810826:tests/security/test_admin_credentials.py:generic-api-key:175
+a8ec915585aa57568ce48e5b9abddd2d554f6555:tests/providers/test_probe.py:generic-api-key:12
+e805c04b22c11628cddaf77b4c9b4e47f39cf521:tests/security/test_login.py:generic-api-key:22
+c08dde74768963c0938c7fa15b4d1d1678be601b:tests/security/test_jwt_sessions.py:generic-api-key:25
+c08dde74768963c0938c7fa15b4d1d1678be601b:tests/security/test_jwt_sessions.py:generic-api-key:26

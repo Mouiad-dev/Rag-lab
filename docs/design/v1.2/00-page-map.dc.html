@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Pages we need</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap">
+<style>
+body{margin:0}
+a{color:#2563EB}a:hover{color:#1D4ED8}
+</style>
+</helmet>
+<div style="min-height: 800px; box-sizing: border-box; padding: 40px 48px; background: #F7F7F8; font-family: Inter, sans-serif; color: #111827; display: flex; flex-direction: column; gap: 24px">
+<div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 16px">
+<div>
+<h1 style="margin: 0; font-size: 32px; font-weight: 700">8 pages are enough</h1>
+<p style="margin: 6px 0 0; font-size: 15px; color: #4B5563">I checked every page in the repo. These stay. The rest moves into For dev.</p>
+</div>
+<div style="display: flex; gap: 8px; font-size: 13px; color: #374151">
+<span style="padding: 6px 12px; border-radius: 999px; background: #DBEAFE; color: #1E3A8A">User sees</span>
+<span style="padding: 6px 12px; border-radius: 999px; background: #E5E7EB">Dev only</span>
+<span style="padding: 6px 12px; border-radius: 999px; background: #FEF3C7; color: #78350F">New</span>
+</div>
+</div>
+<div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px">
+<sc-for list="{{pages}}" as="p" hint-placeholder-count="8">
+<div style="background: #FFFFFF; border: 1px solid #E5E7EB; border-radius: 14px; padding: 18px; display: flex; flex-direction: column; gap: 8px; min-height: 196px; box-sizing: border-box">
+<div style="display: flex; justify-content: space-between; align-items: center; gap: 8px">
+<span style="font-size: 13px; font-weight: 600; color: #6B7280">{{p.num}}</span>
+<span style="{{p.tagStyle}}">{{p.tag}}</span>
+</div>
+<div style="font-size: 20px; font-weight: 700">{{p.name}}</div>
+<div style="font-size: 14px; color: #374151; line-height: 1.45">{{p.what}}</div>
+<div style="margin-top: auto; font-size: 12px; color: #6B7280; line-height: 1.4">{{p.from}}</div>
+</div>
+</sc-for>
+</div>
+<div style="background: #FFFFFF; border: 1px solid #E5E7EB; border-radius: 14px; padding: 16px 20px; font-size: 14px; color: #374151; line-height: 1.5">
+<strong style="color: #111827">Moved into For dev:</strong> Overview canvas (now Flow), Chunking, Retrieval, Pipelines, Catalogue, Scout, Models and Keys.
+<strong style="color: #111827"> Cost:</strong> the repo already has a cost estimator. Before a question we show "up to $X" (worst case). After, we show the real cost. Local models show "Free".
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":800}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const tags = {
+      user: 'padding: 3px 10px; border-radius: 999px; font-size: 12px; background: #DBEAFE; color: #1E3A8A',
+      dev: 'padding: 3px 10px; border-radius: 999px; font-size: 12px; background: #E5E7EB; color: #374151',
+      new: 'padding: 3px 10px; border-radius: 999px; font-size: 12px; background: #FEF3C7; color: #78350F'
+    };
+    const raw = [
+      ['1', 'Sign in', 'Username and password. Stay signed in.', 'New. Today you paste a token.', 'new', 'New'],
+      ['2', 'Files', 'Add files. See each file get ready.', 'From Documents and Upload.', 'user', 'User sees'],
+      ['3', 'Ask', 'Chat. Click a number to see the source. Cost before and after.', 'From Assistant + Source inspector.', 'user', 'User sees'],
+      ['4', 'Flow', 'How your files were read, split, searched and answered.', 'From Overview and Pipelines.', 'user', 'User sees'],
+      ['5', 'Check', 'Test questions. Score and cost per run.', 'From Experiments.', 'user', 'User sees'],
+      ['6', 'Inbox', 'Things the agent wants you to approve.', 'From Tasks and approvals.', 'user', 'User sees'],
+      ['7', 'For dev', 'Techniques, models, local or API, keys like n8n.', 'From Settings, Catalogue, labs.', 'dev', 'Dev only'],
+      ['8', 'Users', 'Add people, reset passwords, roles.', 'New. Needed for real sign in.', 'new', 'New']
+    ];
+    return { pages: raw.map(r => ({ num: 'Page ' + r[0], name: r[1], what: r[2], from: r[3], tagStyle: tags[r[4]], tag: r[5] })) };
+  }
+}
+</script>
+</body>
+</html>

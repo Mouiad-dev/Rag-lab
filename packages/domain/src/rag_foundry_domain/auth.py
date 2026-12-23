@@ -17,7 +17,15 @@ from rag_foundry_domain.run_events import require_utc
 
 AUDIT_LIMIT_MAX = 100
 ROLES = ("member", "admin")
-AUDIT_ACTIONS = ("token_created", "token_revoked", "bootstrap", "self_approval_policy_set")
+USER_AUDIT_ACTIONS = (
+    "user_created",
+    "user_updated",
+    "user_disabled",
+    "user_enabled",
+    "password_reset",
+    "password_changed",
+)
+AUDIT_ACTIONS = ("token_created", "token_revoked", "bootstrap", "self_approval_policy_set", *USER_AUDIT_ACTIONS)
 RESERVED_ACTOR = "local-dev"
 _PUBLIC_ID = re.compile(r"[a-z2-7]{8}")
 _SHA256 = re.compile(r"[0-9a-f]{64}")
@@ -98,6 +106,7 @@ class AuthAuditEntry:
     token_id: str | None = None
     project_id: str | None = None
     allow_self_approval: bool | None = None
+    user_id: str | None = None
 
     def __post_init__(self) -> None:
         check_uuid4(self.id)
@@ -110,6 +119,8 @@ class AuthAuditEntry:
             check_uuid4(self.token_id)
         if self.project_id is not None:
             check_uuid4(self.project_id)
+        if self.user_id is not None:
+            check_uuid4(self.user_id)
         if self.action in ("token_created", "token_revoked") and self.token_id is None:
             raise ValueError("audit entry needs a token id")
         if (self.action == "self_approval_policy_set") != (self.allow_self_approval is not None):
@@ -118,6 +129,8 @@ class AuthAuditEntry:
             raise ValueError("invalid audit policy value")
         if self.action == "self_approval_policy_set" and self.project_id is None:
             raise ValueError("audit entry needs a project id")
+        if self.action in USER_AUDIT_ACTIONS and self.user_id is None:
+            raise ValueError("invalid audit user id")
 
 
 @dataclass(frozen=True)
@@ -144,6 +157,10 @@ class ApiTokenRepository(Protocol):
 
         Revoked and expired rows are returned unchanged; the caller decides.
         """
+        ...
+
+    async def actor_exists(self, tenant_id: str, actor_id: str) -> bool:
+        """Whether any token row in this tenant uses the actor, including revoked rows."""
         ...
 
     async def get(self, tenant_id: str, token_id: str) -> ApiToken:

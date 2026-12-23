@@ -41,13 +41,35 @@ function inspector(page: Page, dict: Record<string, string> = en) {
   return page.getByRole("complementary", { name: t("inspector.drawer.title", dict) });
 }
 
-test("/ redirects to /flow with the heading and an ordered list of the 12 steps", async ({
+function accountButton(page: Page, dict: Record<string, string> = en) {
+  return page.getByRole("button", { name: `${t("shell.account", dict)}: e2e-admin` });
+}
+
+function pageTitle(page: Page) {
+  return page.getByRole("heading", { level: 2 }).first();
+}
+
+test("the old routes redirect to the current pages", async ({ page }) => {
+  for (const [from, to] of [
+    ["/documents", /\/files$/],
+    ["/chunking", /\/dev\/chunking$/],
+    ["/tasks", /\/inbox$/],
+  ] as const) {
+    await test.step(from, async () => {
+      await page.goto(from);
+      await expect(page).toHaveURL(to);
+    });
+  }
+});
+
+test("/dev/overview shows the flow heading and an ordered list of the 12 steps", async ({
   page,
 }) => {
-  await page.goto("/");
-  await expect(page).toHaveURL(/\/flow$/);
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText(t("flow.page.title"));
+  await page.goto("/dev/overview");
+  // The For dev page owns the one h1; the flow title is a level 2 heading inside it.
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(t("nav.dev"));
   await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
+  await expect(pageTitle(page)).toHaveText(t("flow.page.title"));
 
   const items = stepList(page).getByRole("listitem");
   await expect(items).toHaveCount(12);
@@ -59,17 +81,18 @@ test("/ redirects to /flow with the heading and an ordered list of the 12 steps"
   await expect(items.nth(0)).toContainText("3 documents");
   await expect(items.nth(5)).toContainText("0 index versions");
   await expect(items.nth(11)).toContainText("0 experiments");
-  // The stubbed /auth/me is a dev-mode user, so the dev banner is shown.
-  await expect(page.getByRole("status").filter({ hasText: t("auth.dev_banner") })).toBeVisible();
+  // The stubbed session is signed in, so the account menu is shown and there is no dev banner.
+  await expect(accountButton(page)).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: t("auth.dev_banner") })).toHaveCount(0);
 });
 
-test("a step link on /flow opens that step page", async ({ page }) => {
-  await page.goto("/flow");
+test("a step link on /dev/overview opens that step page", async ({ page }) => {
+  await page.goto("/dev/overview");
   await stepList(page)
     .getByRole("link", { name: stepTitle("chunk"), exact: true })
     .click();
-  await expect(page).toHaveURL(/\/chunking$/);
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText(t("chunking.title"));
+  await expect(page).toHaveURL(/\/dev\/chunking$/);
+  await expect(pageTitle(page)).toHaveText(t("chunking.title"));
   await expect(page.getByText("Step 5 of 12", { exact: true })).toBeVisible();
   await expect(strip(page).getByRole("link")).toHaveCount(12);
 });
@@ -77,7 +100,7 @@ test("a step link on /flow opens that step page", async ({ page }) => {
 test("selecting a canvas node updates the Inspector and its Open screen link navigates", async ({
   page,
 }) => {
-  await page.goto("/flow");
+  await page.goto("/dev/overview");
   const canvas = page.getByRole("region", { name: t("flow.page.canvas") });
   const panel = inspector(page);
   await expect(panel).toContainText(t("flow.step.upload.what"));
@@ -89,39 +112,39 @@ test("selecting a canvas node updates the Inspector and its Open screen link nav
   await expect(panel).not.toContainText(t("flow.step.upload.what"));
 
   await canvas.getByRole("link", { name: "Open screen: Retrieve" }).click();
-  await expect(page).toHaveURL(/\/retrieval$/);
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText(t("retrieval.title"));
+  await expect(page).toHaveURL(/\/dev\/retrieval$/);
+  await expect(pageTitle(page)).toHaveText(t("retrieval.title"));
 });
 
 test("the step strip moves between steps", async ({ page }) => {
-  await page.goto("/documents");
+  await page.goto("/dev/files");
   await expect(strip(page).getByRole("link")).toHaveCount(12);
   await expect(page.getByText("Step 1 of 12", { exact: true })).toBeVisible();
 
   await strip(page)
     .getByRole("link", { name: stripLinkName(6, "Index") })
     .click();
-  await expect(page).toHaveURL(/\/pipelines$/);
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText(t("pipelines.title"));
+  await expect(page).toHaveURL(/\/dev\/pipelines$/);
+  await expect(pageTitle(page)).toHaveText(t("pipelines.title"));
   await expect(page.getByText("Step 6 of 12", { exact: true })).toBeVisible();
 
   await strip(page)
     .getByRole("link", { name: stripLinkName(10, "Generate") })
     .click();
-  await expect(page).toHaveURL(/\/assistant$/);
+  await expect(page).toHaveURL(/\/dev\/assistant$/);
   await expect(page.getByText("Step 10 of 12", { exact: true })).toBeVisible();
 
   await strip(page)
     .getByRole("link", { name: stripLinkName(5, "Chunk") })
     .click();
-  await expect(page).toHaveURL(/\/chunking$/);
+  await expect(page).toHaveURL(/\/dev\/chunking$/);
   await expect(page.getByText("Step 5 of 12", { exact: true })).toBeVisible();
 });
 
 // Regression: the strip used TanStack <Link>, which forced aria-current="page" on every
 // link to the current route (steps 1-4 share /documents). StepPage now renders plain anchors.
 test("the step strip marks exactly the current step with aria-current=step", async ({ page }) => {
-  await page.goto("/documents");
+  await page.goto("/dev/files");
   await expect(strip(page).getByRole("link")).toHaveCount(12);
   await expect(strip(page).locator('[aria-current="step"]')).toHaveCount(1);
   await expect(strip(page).locator('[aria-current="page"]')).toHaveCount(0);
@@ -132,21 +155,23 @@ test("the step strip marks exactly the current step with aria-current=step", asy
 });
 
 const STEP_PAGES = [
-  { route: "/documents", topic: "upload", n: 1, h1: "documents.title" },
-  { route: "/chunking", topic: "chunk", n: 5, h1: "chunking.title" },
-  { route: "/pipelines", topic: "index", n: 6, h1: "pipelines.title" },
-  { route: "/retrieval", topic: "retrieve", n: 7, h1: "retrieval.title" },
-  { route: "/assistant", topic: "generate", n: 10, h1: "assistant.title" },
+  { route: "/dev/files", topic: "upload", n: 1, title: "flow.step.upload.title" },
+  { route: "/dev/chunking", topic: "chunk", n: 5, title: "chunking.title" },
+  { route: "/dev/pipelines", topic: "index", n: 6, title: "pipelines.title" },
+  { route: "/dev/retrieval", topic: "retrieve", n: 7, title: "retrieval.title" },
+  { route: "/dev/assistant", topic: "generate", n: 10, title: "assistant.title" },
+  { route: "/dev/experiments", topic: "evaluate", n: 12, title: "experiments.title" },
 ];
 
-test("each step page has one h1, its step number, a 12-link strip and the Inspector", async ({
+test("each step page has one h1 (For dev), its title, step number, a 12-link strip and the Inspector", async ({
   page,
 }) => {
   for (const p of STEP_PAGES) {
     await test.step(p.route, async () => {
       await page.goto(p.route);
-      await expect(page.getByRole("heading", { level: 1 })).toHaveText(t(p.h1));
+      await expect(page.getByRole("heading", { level: 1 })).toHaveText(t("nav.dev"));
       await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
+      await expect(pageTitle(page)).toHaveText(t(p.title));
       await expect(page.getByText(`Step ${String(p.n)} of 12`, { exact: true })).toBeVisible();
       await expect(strip(page).getByRole("link")).toHaveCount(12);
       const panel = inspector(page);
@@ -154,29 +179,23 @@ test("each step page has one h1, its step number, a 12-link strip and the Inspec
       await expect(panel).toContainText(t(`flow.step.${p.topic}.what`));
     });
   }
-  // /experiments is a plain page (not StepPage): one h1 and no step strip.
-  await test.step("/experiments", async () => {
-    await page.goto("/experiments");
-    await expect(page.getByRole("heading", { level: 1 })).toHaveText(t("experiments.title"));
-    await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
-  });
 });
 
 test("switching to Arabic sets rtl and the flow stays usable", async ({ page }) => {
-  await page.goto("/flow");
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText(t("flow.page.title"));
+  await page.goto("/dev/overview");
+  await expect(pageTitle(page)).toHaveText(t("flow.page.title"));
   await page.getByRole("button", { name: /^Switch language/ }).click();
 
   await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText(t("flow.page.title", ar));
+  await expect(pageTitle(page)).toHaveText(t("flow.page.title", ar));
   await expect(stepList(page, ar).getByRole("listitem")).toHaveCount(12);
 
   await stepList(page, ar)
     .getByRole("link", { name: stepTitle("chunk", ar), exact: true })
     .click();
-  await expect(page).toHaveURL(/\/chunking$/);
+  await expect(page).toHaveURL(/\/dev\/chunking$/);
   await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText(t("chunking.title", ar));
+  await expect(pageTitle(page)).toHaveText(t("chunking.title", ar));
   await expect(strip(page, ar).getByRole("link")).toHaveCount(12);
   await expect(inspector(page, ar)).toContainText(t("flow.step.chunk.what", ar));
 });
@@ -195,7 +214,7 @@ test.describe("phone width", () => {
   }
 
   test("pages have no horizontal scroll and the Inspector opens as a sheet", async ({ page }) => {
-    for (const route of ["/flow", "/documents", "/chunking"]) {
+    for (const route of ["/dev/overview", "/dev/files", "/dev/chunking"]) {
       await test.step(route, async () => {
         await page.goto(route);
         await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
