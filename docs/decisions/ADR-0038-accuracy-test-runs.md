@@ -1,7 +1,7 @@
 ﻿# ADR-0038: Accuracy test runs and test sets
 
 Date: 2026-12-19  
-Status: accepted (owner, 2026-12-19)
+Status: accepted (owner, 2026-12-19); D2 replaced by D9 (owner request, 2026-12-23)
 
 ## Context
 
@@ -22,6 +22,16 @@ The v1.2 Accuracy page needs a safe way to discover project test sets and previe
 - **D7 Estimate confirmation.** Start requires the client to echo the confirmed estimate. Any change returns 409 `estimate_changed`.
 - **D8 Permissions.** Only a project admin may estimate or start a test, following the re-index permission rule. Members may read `/accuracy` and the test-set list. Members receive 403 `forbidden` on estimate and start.
 
+- **D9 Answer checks (2026-12-23, replaces D2).** After the search part, a test asks every dev and validation question through the same answer path as the Ask page (R02, with the controls of the person who started the test) and records three scores for the shown split:
+  - *Faithfulness*: supported answers / answers with a usable verdict. The judge is `LlmJudge` with the `answer-support` rubric. A partly supported answer does not count. No usable verdict means no score.
+  - *Sources correct*: citations that share at least half of the shorter text with a known right place / all citations, for answerable questions only. No model is used.
+  - *Says "I don't know" right*: declined / questions that the files cannot answer. No model is used. An answer in words such as "the text does not say" is not a decline.
+  - The speed line shows the median time of one answer. Time to first token stays null.
+  - The judge is the local chat model, so today it checks its own answers. The page says so, and names the model.
+  - Results keep codes and counts only (`answers` in the results document): no question, answer or file text. Test questions are not written to the usage history.
+  - A provider outage fails the job (it can be tried again). Another error is recorded for its question. No new question starts after 20 minutes; the rest are counted as not checked, never scored.
+  - The job key has a test version (`a1`), so a set that was tested before this change can be tested once more. Older records stay search only.
+
 ## Consequences
 
 - Test set discovery is read-only and scoped to the tenant and project in the authenticated context.
@@ -32,4 +42,5 @@ The v1.2 Accuracy page needs a safe way to discover project test sets and previe
 ## Open items
 
 - The worker start route and run lifecycle are defined in P11.6-03b.
-- Judge metrics remain outside v1.2.
+- A second local judge model, so that a model does not check its own answers.
+- Agreement of the judge with human labels is not measured (0 labels).

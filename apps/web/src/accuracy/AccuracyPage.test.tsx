@@ -45,7 +45,21 @@ const review = (case_id: string, verdict: string, over: Record<string, unknown> 
   ...over,
 });
 
+const answers = (over: Record<string, unknown> = {}) => ({
+  answer_model: "gemma4:e4b",
+  judge_model: "gemma4:e4b",
+  n_answered: 4,
+  n_citations: 4,
+  n_errors: 0,
+  n_judged: 4,
+  n_not_run: 0,
+  n_questions: 5,
+  n_unanswerable: 1,
+  ...over,
+});
+
 const record = (over: Record<string, unknown> = {}) => ({
+  answers: null,
   abstention_correctness: 0.8,
   citation_accuracy: 0.9,
   dataset_id: "staff-handbook",
@@ -76,7 +90,7 @@ const record = (over: Record<string, unknown> = {}) => ({
 });
 
 const overview = (over: Record<string, unknown> = {}) => ({
-  contract_version: "1.2",
+  contract_version: "1.3",
   latest: record(),
   trend: [
     {
@@ -160,7 +174,7 @@ function setup(
 
 const estimateOf = (dataset_id: string, over: Record<string, unknown> = {}) => ({
   blocked_reason: null,
-  contract_version: "1.2",
+  contract_version: "1.3",
   dataset_id,
   dataset_version: "v1",
   embedding_profile_id: "local",
@@ -660,4 +674,57 @@ test("missing metric uses the muted small style in Arabic", async () => {
     expect(node).toHaveClass("text-base", "text-muted-foreground");
     expect(node).not.toHaveClass("text-2xl");
   }
+});
+
+test("answer scores show their counts, the speed and who checked them", async () => {
+  setup({ body: overview({ latest: record({ answers: answers(), end_to_end_ms: 1240 }) }) });
+  await ready();
+  expect(screen.getByText("85%")).toBeInTheDocument();
+  expect(screen.getByText(/Speed: 1\.2 seconds per answer/)).toBeInTheDocument();
+  expect(
+    screen.getByText(/^Answers: 4 . Checked by a model: 4 .* cannot answer: 1$/),
+  ).toBeVisible();
+  expect(screen.getByText(/gemma4:e4b.* wrote the answers and also checked/)).toBeInTheDocument();
+  expect(screen.queryByText(en["accuracy.judgeNote"])).not.toBeInTheDocument();
+});
+
+test("another judge model gets its own note, and unchecked questions are counted", async () => {
+  setup({
+    body: overview({
+      latest: record({ answers: answers({ judge_model: "judge-x", n_errors: 1, n_not_run: 2 }) }),
+    }),
+  });
+  await ready();
+  expect(screen.getByText(/judge-x.* checked if the answers are backed/)).toBeInTheDocument();
+  expect(screen.getByText(/Not checked: 3/)).toBeInTheDocument();
+});
+
+test("each missing answer score says why", async () => {
+  setup({
+    body: overview({
+      latest: record({
+        answers: answers({ n_judged: 0, n_citations: 0, n_unanswerable: 0 }),
+        faithfulness: null,
+        citation_accuracy: null,
+        abstention_correctness: null,
+      }),
+    }),
+  });
+  await ready();
+  for (const key of ["faithfulness", "citations", "abstention"] as const)
+    expect(screen.getByText(en[`accuracy.answers.${key}.none`])).toBeInTheDocument();
+  expect(screen.queryByText(en["accuracy.searchOnly"])).not.toBeInTheDocument();
+});
+
+test.each([
+  "answer_failed",
+  "should_decline",
+  "declined",
+  "answer_not_backed",
+  "source_wrong",
+] as const)("a question with the answer finding %s has a name and a reason", async (verdict) => {
+  setup({ body: overview({ latest: record({ review: [review("case-x", verdict)] }) }) });
+  await ready();
+  expect(screen.getByText(en[`accuracy.review.verdict.${verdict}`])).toBeInTheDocument();
+  expect(screen.getByText(en[`accuracy.review.why.${verdict}`])).toBeInTheDocument();
 });
