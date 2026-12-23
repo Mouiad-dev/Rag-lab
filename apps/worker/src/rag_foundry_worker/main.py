@@ -11,12 +11,14 @@ import time
 import uuid
 from collections.abc import Sequence
 from datetime import UTC, datetime
+from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
-from rag_foundry_answering.runner import retry_policy
+from rag_foundry_answering.runner import LocalRunner, ollama_model_factory, retry_policy
 from rag_foundry_core.settings import Settings, load_settings
 from rag_foundry_domain import LOCAL_DEV_SCOPE
+from rag_foundry_domain.controls_service import ControlsMonthlyCap
 from rag_foundry_domain.runtime_settings import RuntimeSettings, load_runtime_settings_file
 from rag_foundry_domain.settings_store import RuntimeSettingsService
 from rag_foundry_indexing import IndexService
@@ -29,6 +31,7 @@ from rag_foundry_jobs.page_sets import PAGE_SET_JOB_TYPE
 from rag_foundry_jobs.ports import JobError
 from rag_foundry_jobs.registry import JobRegistry
 from rag_foundry_providers.adapters.ollama import ollama_embedding_profile
+from rag_foundry_providers.budget import RunBudget
 from rag_foundry_providers.config import Endpoint
 from rag_foundry_providers.factories import default_adapter_registry
 from rag_foundry_providers.ledger import RecordingEmbeddingModel, UsageLedger
@@ -44,6 +47,7 @@ from rag_foundry_techniques.catalogue import load_catalogue
 from rag_foundry_techniques.catalogue_path import resolve_catalogue_path
 from sqlalchemy.exc import OperationalError
 
+from rag_foundry_worker.experiment_answers import AnswerRuntime
 from rag_foundry_worker.experiment_run_job import ExperimentRunJobHandler, ExperimentRunRuntime
 from rag_foundry_worker.extraction_job import ExtractionJobHandler, build_extraction_service
 from rag_foundry_worker.index_build_job import IndexBuildJobHandler, IndexBuildRuntime
@@ -201,6 +205,20 @@ async def _serve(settings: Settings, heartbeat_file: Path | None) -> None:
                 load_catalogue(resolve_catalogue_path(settings.techniques_catalogue_path))
             )
             register_indexing_plugins(technique_registry)
+            # The same answer path as the Ask page. The local chat model also grades the answers.
+            model_factory = ollama_model_factory(settings.ollama_base_url, adapters=default_adapter_registry())
+            runner = LocalRunner(
+                database.uow,
+                AnchorService(store, database.uow, provider_namespace=settings.provider_namespace),
+                model_factory=model_factory,
+                base=base,
+                file_keys=file_keys,
+                cap_source=ControlsMonthlyCap(database.uow),
+                record_usage=False,
+            )
+            judge_chat, _ = model_factory(
+                UsageLedger(), RunBudget(Decimal("0")), retry_policy(run_settings), base.answer.max_output_tokens
+            )
             return ExperimentRunRuntime(
                 database.uow,
                 store,
@@ -208,6 +226,7 @@ async def _serve(settings: Settings, heartbeat_file: Path | None) -> None:
                 technique_registry,
                 settings.test_sets_dir,
                 Path.cwd() if (Path.cwd() / ".git").exists() else None,
+                AnswerRuntime(runner, judge_chat),
             )
 
         registry.register(EXPERIMENT_RUN_JOB_TYPE, ExperimentRunJobHandler(experiment_run_runtime))

@@ -5,6 +5,15 @@ from .agent_compare import (
     ComparisonTotals,
     compare_single_vs_multi,
 )
+from .answer_checks import (
+    AnswerChecks,
+    AnswerSummary,
+    AskedCase,
+    CitedSpan,
+    check_answers,
+    read_answer_checks,
+    summarize_answers,
+)
 from .cost_latency import StageLatency, render_cost_latency, summarize_runner_timings, summarize_timings
 from .dataset import (
     EvalCase,
@@ -67,6 +76,13 @@ from .runner import (
 from .timing import CallTiming, TimingChatModel, TimingRecorder
 
 __all__ = [
+    "AnswerChecks",
+    "AnswerSummary",
+    "AskedCase",
+    "CitedSpan",
+    "check_answers",
+    "read_answer_checks",
+    "summarize_answers",
     "AgentRun",
     "Comparison",
     "ComparisonRow",
