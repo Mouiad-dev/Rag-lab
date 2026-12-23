@@ -1047,7 +1047,7 @@ The acceptance "a contributor adds a sample plugin from the guide" was not shown
 - `CHANGELOG.md`.
 - `Dockerfile`: one image for the API and the worker.
 - `.github/workflows/release.yml`: reproducible double build, digest compare, SBOM and provenance, push only on a tag.
-- License: the image carries `LICENSE` and the label `org.opencontainers.image.licenses="LicenseRef-PolyForm-Strict-1.0.0"` (`Dockerfile:52-55`). The release notes say the project is source-available under the PolyForm Strict License 1.0.0. (`docs/PROGRESS.md` still lists the license under "Open decisions", and the launch checklist has open legal questions.)
+- License: the image carries `LICENSE` and the label `org.opencontainers.image.licenses="MIT"` (`Dockerfile:52-55`). The release notes say the project is open source under the MIT License. (The launch checklist has open legal questions.)
 
 ### How the Dockerfile is made reproducible
 
@@ -1106,7 +1106,7 @@ Tests: `tests/repo/test_release_versions.py`, `tests/stack/test_dockerfile.py`.
 ### What was built
 
 - `docs/release/v0.1.0-evaluation.md` (142 lines): held-out results "not run"; 72 techniques: 69 implemented, 2 blocked (R40, R46), 1 planned (C11), 0 validated.
-- `docs/release/v0.1.0-notes.md`: draft release notes, PolyForm Strict, "Pre-release quality; nothing validated or benchmarked."
+- `docs/release/v0.1.0-notes.md`: draft release notes, MIT License, "Pre-release quality; nothing validated or benchmarked."
 - `docs/release/COMPATIBILITY.md`: consumer compatibility notes.
 - `docs/release/LAUNCH_CHECKLIST.md`: the owner-run list.
 
@@ -1119,7 +1119,7 @@ Done (2 items):
 
 Open:
 
-- Legal: relicensing grant vs CLA, PolyForm Strict fit, MIT rights for old copies, copyleft dependencies (the license report flags 3 LGPL-3.0 packages: psycopg, psycopg-binary, psycopg-pool).
+- Legal: relicensing grant vs CLA, copyleft dependencies (the license report flags 3 LGPL-3.0 packages: psycopg, psycopg-binary, psycopg-pool).
 - CI and branch protection: get PR #3 green with all jobs and merge it (CI was green; not merged); make the five jobs required checks; approve the `CLAUDE.md` and rules wording.
 - Contacts and credentials: SECURITY and Code of Conduct contact; rotate the old Anthropic key (F4).
 - Real-model quickstart on a clean machine; native Arabic review.

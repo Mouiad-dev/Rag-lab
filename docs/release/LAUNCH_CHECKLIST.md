@@ -4,15 +4,12 @@ Owner runs these items. Nothing here is done by the coder. Record the evidence i
 
 ## License and legal
 
-- [x] Fill the owner name in the Required Notice in `LICENSE` (done in commit 336a7af).
+- [x] Fill the owner name in `LICENSE` (done in commit 336a7af; kept in the MIT text since 2026-12-23).
   - Command: `git show 336a7af -- LICENSE`
   - Evidence: that commit.
-- [ ] Get legal answers on the CONTRIBUTING relicensing grant versus a CLA, and on whether PolyForm Strict fits the plan to relicense later.
+- [ ] Get legal answers on the CONTRIBUTING relicensing grant versus a CLA.
   - Command: none (legal review). Read [CONTRIBUTING](../../CONTRIBUTING.md) with counsel.
   - Evidence: written answer filed with the owner; link it in PROGRESS.
-- [ ] Note that copies taken while the repository was MIT keep MIT rights for that old code.
-  - Command: none (legal review).
-  - Evidence: the counsel answer from the item above.
 - [ ] Review the copyleft dependencies flagged by the license report, including psycopg (LGPL-3.0).
   - Command: `uv run python scripts/license_report.py`
   - Evidence: the report output and the owner's decision for each flagged dependency.
@@ -64,12 +61,12 @@ Owner runs these items. Nothing here is done by the coder. Record the evidence i
 - [ ] Tag `v0.1.0`.
   - Command: `git tag -a v0.1.0 -m "v0.1.0"` and `git push origin v0.1.0`
   - Evidence: the tag commit SHA in PROGRESS.
-- [ ] Make the GHCR package public. This is distribution by the licensor. The image carries `LICENSE` and the license label, and use still requires the owner's permission.
+- [ ] Make the GHCR package public. This is distribution by the licensor. The image carries `LICENSE` and the license label.
   - Command: change the package visibility in the GitHub package settings.
   - Evidence: the visibility setting and the date, recorded in PROGRESS.
 - [ ] Publish the GitHub release from the notes draft. The license must be stated in the text.
   - Command: `gh release create v0.1.0 --title "RAG Foundry v0.1.0" --notes-file docs/release/v0.1.0-notes.md`
-  - Evidence: the release URL, and a check that the text states the PolyForm Strict License 1.0.0 near the top.
+  - Evidence: the release URL, and a check that the text states the MIT License near the top.
 
 ## Close
 

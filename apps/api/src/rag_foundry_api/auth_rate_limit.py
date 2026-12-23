@@ -74,7 +74,8 @@ class FailedAuthLimiter:
                     remaining = max(remaining, entry.blocked_until - now)
         if remaining <= 0:
             return None
-        return max(1, math.ceil(remaining))
+        # Float rounding can put (now + block_s) - now just above block_s; never report more than the block.
+        return max(1, math.ceil(min(remaining, self._block_s)))
 
     def record_failure(self, ip: str, prefix: str | None) -> None:
         now = self._clock()

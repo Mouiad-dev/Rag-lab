@@ -4,7 +4,7 @@ Status: plugin system v1 (P7.1). The mechanism is tested; no third-party plugin 
 
 ## Who this is for
 
-This guide is for contributors who send changes to this repository as pull requests, and for users who hold the owner's written permission. RAG Foundry is source-available under PolyForm Strict 1.0.0, so writing, using or distributing third-party plugins needs that permission.
+This guide is for contributors who send changes to this repository as pull requests, and for anyone who writes their own plugins. RAG Foundry is open source under the MIT License, so you may write, use and distribute third-party plugins.
 
 ## Add your first plugin
 

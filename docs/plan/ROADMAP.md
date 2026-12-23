@@ -102,7 +102,7 @@ This extends the code-execution sandbox in [PROJECT_ARCH.md §12](../architectur
 | P9.4 | Assistant and tasks | Streaming chat with citations (SSE), task view with approvals and cancel | SSE replay after reconnect; citation click opens source | Sonnet |
 | P9.5 | Experiments, catalogue, Scout | Experiment dashboard, technique catalogue browser, Scout review/approve screen | Approving a proposal changes its status and records the reviewer | Sonnet |
 
-## Phase 10: Release hardening (source-available, old M9)
+## Phase 10: Release hardening (open source, old M9)
 
 | Step | Goal | Deliverable | Done when | Implementer |
 |---|---|---|---|---|
@@ -150,4 +150,4 @@ Extra steps added after a phase closed. They are not part of the 5 steps per pha
 | M3 | P5 | M8 | P8.4, P7.4 (R49–R51) |
 | M4 | P6 | M9 | P10 |
 
-New work without an old milestone: P2 (providers), P7.1 (plugin system v1), P8.5 (Tech Scout), P9 (UI as its own phase), P10.1–P10.4 (source-available release).
+New work without an old milestone: P2 (providers), P7.1 (plugin system v1), P8.5 (Tech Scout), P9 (UI as its own phase), P10.1–P10.4 (open-source release).

@@ -16,9 +16,9 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
-# verify_package.py reads these (plus link targets such as LICENSE and flow HTML); skip everything else.
+# verify_package.py reads these (plus link targets such as LICENSE, flow HTML and README images); skip everything else.
 # Keep in step with the globs in verify_package.py; a missing type fails test_unmodified_copy_passes loudly.
-COPY_SUFFIXES = {".py", ".json", ".md", ".yml", ".html"}
+COPY_SUFFIXES = {".py", ".json", ".md", ".yml", ".html", ".png"}
 SKIP_DIRS = {"node_modules", "private", "__pycache__", "dist", "build", "data", "volumes"}
 KEEP_HIDDEN_DIRS = {".claude", ".github"}
 

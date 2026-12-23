@@ -8,7 +8,7 @@ catalogue keeps C11 as `planned`, and the manifest fidelity is `simulation`.
 
 Step-by-step guide: [Add your first plugin](../../../docs/techniques/PLUGINS.md#add-your-first-plugin).
 
-License: PolyForm Strict 1.0.0 (source-available); using or distributing this sample needs the owner's written permission.
+License: MIT.
 
 Warning: plugins are trusted, in-process code (ADR-0002). Install only code you trust.
 

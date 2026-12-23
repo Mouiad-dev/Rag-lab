@@ -17,6 +17,10 @@ Work on branch `v1.3/pipeline-3d`, on top of 1.2.0.
 - A link from Ask to the How it works page.
 - Accuracy tests now check the answers too: Faithfulness, Sources correct, Says "I don't know" right, and the time per answer. One slow or bad model reply does not lose the test, and an answer that was cut off or had no source is not counted as "I don't know". The page names the model that checked, counts what is behind each score, and lists the answers to look at. Accuracy contract 1.3.
 
+### Changed
+
+- The license is now MIT for the whole repository, replacing the interim PolyForm Strict License 1.0.0. See `docs/decisions/ADR-0004-open-source-license.md`.
+
 ### Fixed
 
 - Accuracy tests work with the real worker: it never loaded the search techniques, so every test failed. A failed test can be started again, the list of questions to look at shows real results, and an error says what is wrong.
@@ -78,7 +82,7 @@ Work on branch `v1.2/calm-ui-and-login`, not yet merged. The package versions ar
 
 ## [0.1.0] - unreleased
 
-Pre-release. Source-available under the PolyForm Strict License 1.0.0 (current license; use requires the owner's permission).
+Pre-release. Open source under the MIT License.
 
 ### Added
 
@@ -99,7 +103,7 @@ Pre-release. Source-available under the PolyForm Strict License 1.0.0 (current l
 
 ### Changed
 
-- License set to PolyForm Strict License 1.0.0 (interim), replacing the earlier MIT plan. See `docs/decisions/ADR-0004-open-source-license.md` for the history.
+- License set to PolyForm Strict License 1.0.0 (interim) on 2026-12-06, then back to MIT on 2026-12-23 (see 1.3.0). See `docs/decisions/ADR-0004-open-source-license.md` for the history.
 
 ### Not run
 

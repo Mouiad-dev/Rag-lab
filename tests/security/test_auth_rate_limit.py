@@ -205,3 +205,12 @@ def test_sliding_window_drops_old_failures():
     for _ in range(2):
         assert _get(client, new_token()[0]).status_code == 401
     assert _get(client, new_token()[0]).status_code == 401
+
+
+def test_retry_after_never_exceeds_the_block_when_the_clock_does_not_move():
+    # At this clock value (now + 60) - now is slightly more than 60 in floating point.
+    now = 4.111
+    assert (now + 60) - now > 60
+    limiter = FailedAuthLimiter(clock=lambda: now, prefix_limit=1)
+    limiter.record_failure("192.0.2.1", "prefix")
+    assert limiter.check("192.0.2.1", "prefix") == 60

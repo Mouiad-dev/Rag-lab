@@ -1,10 +1,19 @@
 # ADR-0004: Repository license
 
-Date: 2026-12-06
-Status: accepted (PolyForm Strict 1.0.0, interim)
+Date: 2026-12-23 (first decided 2026-12-06)
+Status: accepted (MIT)
 Decided by: owner
 
 ## Decision
+The whole repository is open source under the MIT License, copyright (c) 2026 Mouiad Ali. This replaces the interim PolyForm Strict License 1.0.0, which is not an OSI-approved open-source license.
+
+- `LICENSE` is the MIT text from the initial commit (dcaec81) with the owner name Mouiad Ali. Every workspace member carries the same file.
+- Python package metadata uses `license = "MIT"` with `license-files = ["LICENSE"]` (PEP 639). `apps/web/package.json` and the image label also say `MIT`.
+- `scripts/license_report.py` lists dependency licenses and flags copyleft, unknown or missing ones for owner review. It is a report, not a gate.
+- Dependencies keep their own licenses. The report flags three LGPL-3.0 packages (psycopg, psycopg-binary, psycopg-pool).
+- Task specs in `docs/tasks/` and dated history entries still name PolyForm Strict, because they record what was true then.
+
+## History: interim decision (2026-12-06, superseded)
 The repository is source-available under the PolyForm Strict License 1.0.0. This replaces the earlier open-source plan (MIT, with Apache-2.0 recommended; see the history below). Use of the software requires the owner's permission beyond what the license grants, and changes enter the repository only through pull requests (see `CONTRIBUTING.md`).
 
 This is an interim choice. The owner expects to relicense later, so `CONTRIBUTING.md` asks contributors for a grant that keeps relicensing possible.
