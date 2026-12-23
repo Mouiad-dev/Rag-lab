@@ -596,7 +596,7 @@ test("switching the search type keeps the trend points and shows the trend label
   fireEvent.click(within(group).getByRole("button", { name: en["accuracy.technique.words"] }));
   expect(screen.getAllByRole("button", { name: /: (60|80)%/ })).toHaveLength(2);
   expect(screen.getByText("Search type: Meaning")).toBeInTheDocument();
-  expect(screen.getByText(/last 2 tests/)).toBeInTheDocument();
+  expect(screen.getByText(/last tests: 2/)).toBeInTheDocument();
   expect(screen.getByText("case-w")).toBeInTheDocument();
   expect(screen.queryByText("case-m")).not.toBeInTheDocument();
 });

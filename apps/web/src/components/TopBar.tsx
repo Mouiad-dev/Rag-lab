@@ -24,7 +24,7 @@ const PILLS = [
 ] as const;
 
 const PILL_CLASS =
-  "shrink-0 rounded-full px-3.5 py-2 text-sm font-bold text-secondary-foreground outline-none hover:bg-secondary focus-visible:ring-3 focus-visible:ring-ring aria-[current=page]:bg-primary aria-[current=page]:text-primary-foreground";
+  "shrink-0 rounded-full px-3.5 py-2 text-sm font-bold text-secondary-foreground outline-none hover:bg-secondary focus-visible:ring-3 focus-visible:ring-ring aria-[current=page]:bg-primary aria-[current=page]:text-primary-foreground aria-[current=page]:hover:bg-primary";
 
 export interface TopBarMe {
   actor_id: string;

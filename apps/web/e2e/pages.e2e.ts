@@ -113,3 +113,20 @@ for (const lang of ["en", "ar"] as const) {
     });
   });
 }
+
+test("the selected tab stays readable under the mouse", async ({ page }) => {
+  log = await stubBackend(page);
+  for (const [route, bar] of [
+    ["/dev/keys", "dev.tabs.label"],
+    ["/files", "nav.pages"],
+  ] as const) {
+    await open(page, "en", route);
+    const tab = page
+      .getByRole("navigation", { name: tr(en, bar) })
+      .locator('[aria-current="page"]');
+    const colour = () => tab.evaluate((el) => getComputedStyle(el).backgroundColor);
+    const before = await colour();
+    await tab.hover();
+    expect(await colour()).toBe(before);
+  }
+});

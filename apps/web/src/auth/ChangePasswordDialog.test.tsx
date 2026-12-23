@@ -324,6 +324,9 @@ test("session me with must_change_password opens the forced dialog; changing it 
     return undefined;
   });
   expect(await screen.findByRole("heading", { name: "Choose a new password" })).toBeInTheDocument();
+  // The page behind waits: every request would be refused and show an error.
+  expect(document.querySelector("main h1")).toBeNull();
+  expect(document.querySelector('main [role="alert"]')).toBeNull();
   fireEvent.keyDown(document, { key: "Escape" });
   expect(screen.getByRole("dialog")).toBeInTheDocument();
 
@@ -331,6 +334,9 @@ test("session me with must_change_password opens the forced dialog; changing it 
   fireEvent.click(submitButton());
   await waitFor(() => {
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+  await waitFor(() => {
+    expect(document.querySelector("main h1")).not.toBeNull();
   });
   const posts = calls.filter((c) => c.path === PASSWORD);
   expect(posts).toHaveLength(1);

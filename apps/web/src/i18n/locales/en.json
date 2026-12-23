@@ -1213,7 +1213,7 @@
   "accuracy.searchOnly": "This test checks search only.",
   "accuracy.notRecorded": "Not recorded",
   "accuracy.trend.aria": "Found in top 5 over time",
-  "accuracy.trend.title": "Found in top 5, last {{n}} tests",
+  "accuracy.trend.title": "Found in top 5, last tests: {{n}}",
   "accuracy.trend.type": "Search type: {{label}}",
   "accuracy.trend.hint": "Run 2 tests to see a trend.",
   "accuracy.trend.showTable": "Show as table",

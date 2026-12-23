@@ -158,6 +158,9 @@ function ShellLayout({
         <AlertDescription>{t("auth.project_mismatch")}</AlertDescription>
       </Alert>
     );
+  } else if (pwForced) {
+    // The API refuses everything until the password is changed; the page would only show errors.
+    body = null;
   } else body = children ?? <p>{t("shell.main.empty")}</p>;
 
   return (
