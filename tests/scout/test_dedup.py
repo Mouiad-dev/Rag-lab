@@ -2,7 +2,7 @@ import asyncio
 import json
 from datetime import UTC, datetime
 from pathlib import Path
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
 
 from rag_foundry_domain import Scope
 from rag_foundry_scout.dedup import dedup
@@ -113,11 +113,12 @@ def test_dry_run_only_key_does_not_skip_candidate() -> None:
 
 def _label_candidate(value: str, row: int, side: str) -> Candidate:
     unique_url = f"https://synthetic.example/{row}-{side}-{quote(value, safe='')}"
+    host = (urlsplit(value).hostname or "").removeprefix("www.")
     kwargs = {}
-    if value.lower().startswith(("10.", "doi:")) or "doi.org/" in value.lower():
+    if value.lower().startswith(("10.", "doi:")) or host == "doi.org":
         kwargs["doi"] = value
         title = f"synthetic paper {row} {side}"
-    elif "github.com/" in value.lower() or ("/" in value and not value.startswith("https://")):
+    elif host == "github.com" or ("/" in value and not value.startswith("https://")):
         kwargs["github_repo"] = value
         title = f"synthetic repository {row} {side}"
     elif value.startswith("https://"):

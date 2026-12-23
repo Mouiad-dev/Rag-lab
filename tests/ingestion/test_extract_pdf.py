@@ -1,4 +1,5 @@
 import asyncio
+from pathlib import Path
 
 import pytest
 from _pdf_fixtures import build_pdf
@@ -11,6 +12,8 @@ from rag_foundry_ingestion.extract.pdf import EXTRACTOR, PdfTextLayerExtractor
 pytest.importorskip("pypdfium2")
 
 LIMITS = ExtractionLimits()
+# Static PDFs with the standard security handler V1/R2 (40-bit RC4); test passwords "userpw" / "ownerpw".
+FIXTURES = Path(__file__).parent / "fixtures"
 
 
 def run(data: bytes, limits: ExtractionLimits = LIMITS):
@@ -45,7 +48,7 @@ def test_pages_blocks_warnings_and_map_invariants():
 
 
 def test_user_password_is_encrypted_error():
-    data = build_pdf(["secret page"], user=b"userpw", owner=b"ownerpw")
+    data = (FIXTURES / "encrypted_user_password.pdf").read_bytes()
     with pytest.raises(ExtractionError) as err:
         run(data)
     assert err.value.code == "pdf_encrypted"
@@ -53,7 +56,7 @@ def test_user_password_is_encrypted_error():
 
 
 def test_owner_password_only_opens_normally():
-    data = build_pdf(["open text"], user=b"", owner=b"ownerpw")
+    data = (FIXTURES / "encrypted_owner_password_only.pdf").read_bytes()
     r = run(data)
     assert r.canonical_text == "open text"
 
