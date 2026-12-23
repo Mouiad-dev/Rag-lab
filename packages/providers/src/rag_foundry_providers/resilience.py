@@ -21,6 +21,9 @@ from rag_foundry_providers.ports import ChatModel, EmbeddingModel
 DEFAULT_MAX_ATTEMPTS = 3  # D1: 1 call + 2 retries
 DEFAULT_BACKOFF_MIN_S = 20.0  # D2: uniform random wait between min and max
 DEFAULT_BACKOFF_MAX_S = 30.0
+# D2 amendment, owner decision 2026-12-23: a local server has no rate limit to wait for.
+LOCAL_BACKOFF_MIN_S = 1.0
+LOCAL_BACKOFF_MAX_S = 2.0
 DEFAULT_MAX_RETRY_AFTER_S = 60.0  # D2: a larger Retry-After fails at once
 DEFAULT_ATTEMPT_TIMEOUT_S = 300.0  # D4
 
@@ -33,6 +36,8 @@ class RetryPolicy(BaseModel):
     max_attempts: int = Field(DEFAULT_MAX_ATTEMPTS, ge=1)
     backoff_min_s: float = Field(DEFAULT_BACKOFF_MIN_S, ge=0)
     backoff_max_s: float = Field(DEFAULT_BACKOFF_MAX_S, ge=0)
+    local_backoff_min_s: float = Field(LOCAL_BACKOFF_MIN_S, ge=0)
+    local_backoff_max_s: float = Field(LOCAL_BACKOFF_MAX_S, ge=0)
     max_retry_after_s: float = Field(DEFAULT_MAX_RETRY_AFTER_S, ge=0)
     attempt_timeout_s: float = Field(DEFAULT_ATTEMPT_TIMEOUT_S, gt=0)
     retry_timeouts_for_local: bool = True
@@ -41,6 +46,8 @@ class RetryPolicy(BaseModel):
     def _ordered(self) -> Self:
         if self.backoff_max_s < self.backoff_min_s:
             raise ValueError("backoff_max_s must be >= backoff_min_s")
+        if self.local_backoff_max_s < self.local_backoff_min_s:
+            raise ValueError("local_backoff_max_s must be >= local_backoff_min_s")
         return self
 
 
@@ -57,14 +64,18 @@ class _Retrier:
         """Seconds to wait before the next attempt, or None to raise the error now."""
         if attempt >= self._policy.max_attempts:
             return None
+        local = self._profile.capabilities.local is True
         retryable = error.reason in RETRYABLE_REASONS or (
-            error.reason == "timeout"
-            and self._policy.retry_timeouts_for_local
-            and self._profile.capabilities.local is True
+            error.reason == "timeout" and self._policy.retry_timeouts_for_local and local
         )
         if not retryable:
             return None
-        jitter = self._rng.uniform(self._policy.backoff_min_s, self._policy.backoff_max_s)
+        policy = self._policy
+        jitter = (
+            self._rng.uniform(policy.local_backoff_min_s, policy.local_backoff_max_s)
+            if local
+            else self._rng.uniform(policy.backoff_min_s, policy.backoff_max_s)
+        )
         if error.retry_after_s is None:
             return jitter
         if error.retry_after_s > self._policy.max_retry_after_s:

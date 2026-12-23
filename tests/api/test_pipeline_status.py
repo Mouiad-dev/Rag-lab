@@ -9,6 +9,7 @@ from rag_foundry_api.auth import AuthContext, get_auth_context
 from rag_foundry_api.deps import get_clock, get_embedding_profile, get_job_queue, get_uow
 from rag_foundry_api.main import create_app
 from rag_foundry_core.settings import Settings
+from rag_foundry_domain import index_testing
 from rag_foundry_domain.documents import Scope
 from rag_foundry_domain.index_testing import InMemoryIndexRepository, make_chunk, make_new_index_version
 from rag_foundry_domain.indexing import NewIndexVersion
@@ -201,6 +202,25 @@ def test_failed_build_is_not_shown_and_old_index_stays(request):
     env.write("mark_failed", SCOPE, bad.id)
     index = env.status()["index"]
     assert index["building"] is None and index["ready"]["id"] == good.id
+
+
+def test_the_newer_build_wins_when_the_clock_does_not_move(request, monkeypatch):
+    # Windows clocks can give two versions the same time; the in-memory repository must keep their order.
+    class Stopped(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return moment
+
+    env = Env(request)
+    moment = env.now
+    monkeypatch.setattr(index_testing, "datetime", Stopped)
+    _, a = env.add_file("a")
+    good = env.start_build((a.id,), planned=1)
+    env.save(good, a.id, 0)
+    env.write("mark_ready", SCOPE, good.id)
+    for _ in range(6):
+        newest = env.start_build((a.id,), planned=5)
+        assert env.status()["index"]["building"]["id"] == newest.id
 
 
 def test_build_left_by_a_killed_worker_disappears_after_the_job_limit(request):

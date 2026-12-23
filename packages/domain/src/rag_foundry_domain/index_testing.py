@@ -123,6 +123,12 @@ class InMemoryIndexRepository:
             raise NotFoundError()
         return v
 
+    def _next_time(self) -> datetime:
+        """Now, but always later than every version so far: a coarse clock can return the same time twice."""
+        now = datetime.now(UTC)
+        latest = max((v.created_at for v in self._versions.values()), default=None)
+        return now if latest is None or now > latest else latest + timedelta(microseconds=1)
+
     async def create_index_version(self, scope: Scope, new: NewIndexVersion) -> IndexVersion:
         for view_id in new.extraction_view_ids:
             await self._views.get_view(scope, view_id)
@@ -133,7 +139,7 @@ class InMemoryIndexRepository:
             project_id=scope.project_id,
             state=IndexState.BUILDING,
             chunk_count=0,
-            created_at=datetime.now(UTC),
+            created_at=self._next_time(),
             ready_at=None,
         )
         self._versions[row.id] = row

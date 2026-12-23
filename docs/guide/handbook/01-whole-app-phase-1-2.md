@@ -668,7 +668,7 @@ Why this order? Each retry attempt passes through `Budgeted`, so **every attempt
 
 `packages/providers/src/rag_foundry_providers/resilience.py`.
 
-Defaults (lines 21-25): 3 attempts (D1), backoff uniform random 20 to 30 s (D2), `Retry-After` above 60 s fails at once (D2), 300 s per attempt (D4). These are long waits on purpose: they match real provider rate-limit windows. Sleep and random source are injected so tests never wait.
+Defaults (lines 21-25): 3 attempts (D1), backoff uniform random 20 to 30 s, or 1 to 2 s for local models (D2, amended 2026-12-23), `Retry-After` above 60 s fails at once (D2), 300 s per attempt (D4). These are long waits on purpose: they match real provider rate-limit windows. Sleep and random source are injected so tests never wait.
 
 The decision logic:
 

@@ -101,10 +101,47 @@ def test_policy_defaults_match_owner_decisions():
         60.0,
         300.0,
     )
+    assert (p.local_backoff_min_s, p.local_backoff_max_s) == (1.0, 2.0)  # amendment 2026-12-23
+
+
+def _paid(errors):
+    return ScriptedChat(errors, profile=_paid_profile())
+
+
+@pytest.mark.parametrize("reason", ["connection", "server_error", "timeout"])
+def test_local_model_is_retried_after_one_to_two_seconds(reason):
+    inner, sleeper = ScriptedChat([_err(reason), _err(reason)]), Sleeper()
+    asyncio.run(_chat(inner, sleeper).complete(REQ))
+    rng = random.Random(7)
+    assert sleeper.delays == [rng.uniform(1, 2), rng.uniform(1, 2)]
+    assert all(1 <= delay <= 2 for delay in sleeper.delays)
+
+
+def test_local_embedding_and_stream_use_the_short_wait():
+    embed, sleeper = ScriptedEmbed([_err("connection")]), Sleeper()
+    model = ResilientEmbeddingModel(embed, RetryPolicy(), sleep=sleeper, rng=random.Random(7))
+    asyncio.run(model.embed(["a"]))
+    assert 1 <= sleeper.delays[0] <= 2
+    inner, sleeper = ScriptedChat([_err("connection")]), Sleeper()
+    asyncio.run(_collect(_chat(inner, sleeper)))
+    assert 1 <= sleeper.delays[0] <= 2
+
+
+def test_model_not_known_to_be_local_keeps_the_long_wait():
+    profile = _paid_profile()
+    unknown = profile.model_copy(update={"capabilities": profile.capabilities.model_copy(update={"local": None})})
+    inner, sleeper = ScriptedChat([_err()], profile=unknown), Sleeper()
+    asyncio.run(_chat(inner, sleeper).complete(REQ))
+    assert 20 <= sleeper.delays[0] <= 30
+
+
+def test_local_wait_limits_must_be_ordered():
+    with pytest.raises(ValueError, match="local_backoff_max_s"):
+        RetryPolicy(local_backoff_min_s=3, local_backoff_max_s=2)
 
 
 def test_retry_then_success_with_seeded_jitter():
-    inner, sleeper = ScriptedChat([_err()]), Sleeper()
+    inner, sleeper = _paid([_err()]), Sleeper()
     result = asyncio.run(_chat(inner, sleeper).complete(REQ))
     assert result.text
     assert inner.attempts == 2
@@ -114,10 +151,10 @@ def test_retry_then_success_with_seeded_jitter():
 
 
 def test_retry_after_within_limit_uses_max_of_header_and_jitter():
-    inner, sleeper = ScriptedChat([_err("rate_limited", retry_after_s=45.0)]), Sleeper()
+    inner, sleeper = _paid([_err("rate_limited", retry_after_s=45.0)]), Sleeper()
     asyncio.run(_chat(inner, sleeper).complete(REQ))
     assert sleeper.delays == [45.0]
-    inner, sleeper = ScriptedChat([_err("rate_limited", retry_after_s=7.0)]), Sleeper()
+    inner, sleeper = _paid([_err("rate_limited", retry_after_s=7.0)]), Sleeper()
     asyncio.run(_chat(inner, sleeper).complete(REQ))
     assert sleeper.delays == [random.Random(7).uniform(20, 30)]
 
