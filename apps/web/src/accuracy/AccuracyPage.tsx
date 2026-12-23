@@ -97,7 +97,7 @@ function techniqueName(id: string, label: string, t: (key: string) => string) {
 }
 
 /** Findings that are weak rather than wrong; they get the softer colour. */
-const MILD = new Set(["found_late", "declined"]);
+const MILD = new Set(["found_late", "declined", "withheld"]);
 
 /** Why an answer score is missing; a missing score is never shown as 0. */
 function missingReason(
@@ -108,8 +108,15 @@ function missingReason(
   if (!answers) return t("accuracy.searchOnly");
   if (answers.n_errors + answers.n_not_run >= answers.n_questions)
     return t("accuracy.answers.noneChecked");
-  if (score === "abstention") return t("accuracy.answers.abstention.none");
+  if (score === "abstention")
+    return t(
+      answers.n_unanswerable_total > 0
+        ? "accuracy.answers.abstention.failed"
+        : "accuracy.answers.abstention.none",
+    );
   if (answers.n_answered === 0) return t("accuracy.answers.noAnswers");
+  if (score === "faithfulness" && answers.n_too_long >= answers.n_answered)
+    return t("accuracy.answers.faithfulness.tooLong");
   return t(`accuracy.answers.${score}.none`);
 }
 
@@ -273,6 +280,16 @@ function AccuracyContent({ data }: { data: AccuracyOverview }) {
                     n: latest.answers.n_errors + latest.answers.n_not_run,
                   })}`
                 : null}
+              {latest.answers.n_withheld > 0
+                ? ` ${SEP} ${t("accuracy.answers.withheld", { n: latest.answers.n_withheld })}`
+                : null}
+            </p>
+          ) : null}
+          {latest.answers && selected && selected.technique_id !== latest.answers.technique_id ? (
+            <p className="text-xs text-muted-foreground">
+              {t("accuracy.answers.searchedBy", {
+                type: techniqueName(latest.answers.technique_id, "", t),
+              })}
             </p>
           ) : null}
         </section>
@@ -401,7 +418,7 @@ function AccuracyContent({ data }: { data: AccuracyOverview }) {
       </section>
       <section className="overflow-hidden rounded-card bg-card">
         <h2 id={reviewTitleId} className="px-[18px] pt-3 text-base font-extrabold">
-          {t("accuracy.review.title", { n: review.length })}
+          {t("accuracy.review.title", { n: new Set(review.map((row) => row.case_id)).size })}
         </h2>
         {review.length === 0 ? (
           <p className="px-[18px] py-3 text-sm">{t("accuracy.review.empty")}</p>

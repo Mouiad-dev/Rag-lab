@@ -6,6 +6,7 @@ import hashlib
 import importlib.metadata
 import json
 import logging
+import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -33,7 +34,7 @@ from rag_foundry_jobs.ports import JobContext, JobError
 from rag_foundry_providers.errors import ProviderError
 from rag_foundry_techniques.errors import TechniqueError
 
-from rag_foundry_worker.experiment_answers import ANSWER_TECHNIQUE_ID, AnswerRuntime, make_ask
+from rag_foundry_worker.experiment_answers import ANSWER_TECHNIQUE_ID, AnswerRuntime, is_outage, make_ask
 from rag_foundry_worker.experiment_retrievers import make_experiment_retriever_factory
 
 logger = logging.getLogger("rag_foundry_worker")
@@ -70,6 +71,7 @@ class ExperimentRunJobHandler:
         self._runtime_factory = runtime_factory
 
     async def run(self, ctx: JobContext, payload: ExperimentRunJobPayload) -> None:
+        started_at = time.monotonic()
         try:
             runtime = await self._runtime_factory(ctx)
             try:
@@ -180,8 +182,10 @@ class ExperimentRunJobHandler:
                     ),
                     judge=runtime.answers.judge,
                     judge_chat=runtime.answers.judge_chat,
-                    is_outage=lambda exc: isinstance(exc, ProviderError),
+                    is_outage=is_outage,
                     time_limit_s=runtime.answers.time_limit_s,
+                    hard_limit_s=runtime.answers.hard_limit_s,
+                    started_at=started_at,
                 )
                 results["answers"] = checks.model_dump(mode="json")
                 results_json = json.dumps(results, ensure_ascii=True, sort_keys=True, indent=2) + "\n"

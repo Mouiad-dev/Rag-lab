@@ -53,6 +53,7 @@ _REVIEW_ORDER = (
     "should_decline",
     "answer_not_backed",
     "source_wrong",
+    "withheld",
     "declined",
     "not_found",
     "found_late",
@@ -67,6 +68,8 @@ def _answer_review(checks: AnswerChecks, split: str, label: str) -> list[ReviewR
             continue
         if row.status == "error":
             verdict = "answer_failed"
+        elif row.status == "withheld":
+            verdict = "withheld"
         elif not row.answerable and row.status == "answered":
             verdict = "should_decline"
         elif row.support in ("unsupported", "partially_supported"):

@@ -1346,8 +1346,16 @@ export interface components {
             n_not_run: number;
             /** N Questions */
             n_questions: number;
+            /** N Too Long */
+            n_too_long: number;
             /** N Unanswerable */
             n_unanswerable: number;
+            /** N Unanswerable Total */
+            n_unanswerable_total: number;
+            /** N Withheld */
+            n_withheld: number;
+            /** Technique Id */
+            technique_id: string;
         };
         /** AnswerDeltaEvent */
         AnswerDeltaEvent: {
@@ -2895,7 +2903,7 @@ export interface components {
              * Verdict
              * @enum {string}
              */
-            verdict: "not_found" | "error" | "found_late" | "answer_failed" | "should_decline" | "declined" | "answer_not_backed" | "source_wrong";
+            verdict: "not_found" | "error" | "found_late" | "answer_failed" | "should_decline" | "declined" | "withheld" | "answer_not_backed" | "source_wrong";
         };
         /** RunCancelledEvent */
         RunCancelledEvent: {

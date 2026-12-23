@@ -150,6 +150,7 @@ const ACCURACY: Schemas["AccuracyOverviewView"] = {
   latest: {
     abstention_correctness: 0.5,
     answers: {
+      technique_id: "R02",
       answer_model: "gemma4:e4b",
       judge_model: "gemma4:e4b",
       n_answered: 8,
@@ -157,8 +158,11 @@ const ACCURACY: Schemas["AccuracyOverviewView"] = {
       n_errors: 1,
       n_judged: 8,
       n_not_run: 0,
+      n_too_long: 0,
+      n_withheld: 1,
       n_questions: 10,
       n_unanswerable: 2,
+      n_unanswerable_total: 2,
     },
     citation_accuracy: 0.9,
     dataset_id: "e2e-set",

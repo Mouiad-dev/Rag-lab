@@ -31,6 +31,7 @@ class ReviewRowView(_Model):
         "answer_failed",
         "should_decline",
         "declined",
+        "withheld",
         "answer_not_backed",
         "source_wrong",
     ]
@@ -40,15 +41,19 @@ class ReviewRowView(_Model):
 class AnswerCheckView(_Model):
     """How many questions stand behind each answer score. Null on a test that checked search only."""
 
+    technique_id: str
     answer_model: str
     judge_model: str
     n_questions: int
     n_not_run: int
     n_errors: int
     n_answered: int
+    n_withheld: int
     n_judged: int
+    n_too_long: int
     n_citations: int
     n_unanswerable: int
+    n_unanswerable_total: int
 
 
 class AccuracyTestView(_Model):

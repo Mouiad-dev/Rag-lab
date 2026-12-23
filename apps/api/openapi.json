@@ -452,21 +452,41 @@
             "title": "N Questions",
             "type": "integer"
           },
+          "n_too_long": {
+            "title": "N Too Long",
+            "type": "integer"
+          },
           "n_unanswerable": {
             "title": "N Unanswerable",
             "type": "integer"
+          },
+          "n_unanswerable_total": {
+            "title": "N Unanswerable Total",
+            "type": "integer"
+          },
+          "n_withheld": {
+            "title": "N Withheld",
+            "type": "integer"
+          },
+          "technique_id": {
+            "title": "Technique Id",
+            "type": "string"
           }
         },
         "required": [
+          "technique_id",
           "answer_model",
           "judge_model",
           "n_questions",
           "n_not_run",
           "n_errors",
           "n_answered",
+          "n_withheld",
           "n_judged",
+          "n_too_long",
           "n_citations",
-          "n_unanswerable"
+          "n_unanswerable",
+          "n_unanswerable_total"
         ],
         "title": "AnswerCheckView",
         "type": "object"
@@ -4769,6 +4789,7 @@
               "answer_failed",
               "should_decline",
               "declined",
+              "withheld",
               "answer_not_backed",
               "source_wrong"
             ],

@@ -55,6 +55,10 @@ const answers = (over: Record<string, unknown> = {}) => ({
   n_not_run: 0,
   n_questions: 5,
   n_unanswerable: 1,
+  n_unanswerable_total: 1,
+  n_too_long: 0,
+  n_withheld: 0,
+  technique_id: "R02",
   ...over,
 });
 
@@ -703,7 +707,12 @@ test("each missing answer score says why", async () => {
   setup({
     body: overview({
       latest: record({
-        answers: answers({ n_judged: 0, n_citations: 0, n_unanswerable: 0 }),
+        answers: answers({
+          n_judged: 0,
+          n_citations: 0,
+          n_unanswerable: 0,
+          n_unanswerable_total: 0,
+        }),
         faithfulness: null,
         citation_accuracy: null,
         abstention_correctness: null,
@@ -716,10 +725,52 @@ test("each missing answer score says why", async () => {
   expect(screen.queryByText(en["accuracy.searchOnly"])).not.toBeInTheDocument();
 });
 
+test("a missing score tells a failed question and a too long answer from an empty set", async () => {
+  setup({
+    body: overview({
+      latest: record({
+        answers: answers({ n_judged: 0, n_too_long: 4, n_unanswerable: 0, n_errors: 1 }),
+        faithfulness: null,
+        abstention_correctness: null,
+      }),
+    }),
+  });
+  await ready();
+  expect(screen.getByText(en["accuracy.answers.faithfulness.tooLong"])).toBeInTheDocument();
+  expect(screen.getByText(en["accuracy.answers.abstention.failed"])).toBeInTheDocument();
+  expect(screen.queryByText(en["accuracy.answers.abstention.none"])).not.toBeInTheDocument();
+});
+
+test("answers name their own search type when the test measured another one", async () => {
+  setup({
+    body: overview({
+      latest: record({
+        answers: answers({ n_withheld: 2 }),
+        techniques: [technique("R03", "R03")],
+      }),
+    }),
+  });
+  await ready();
+  expect(screen.getByText(/The answers use search type "Meaning"/)).toBeInTheDocument();
+  expect(screen.getByText(/Not shown: 2/)).toBeInTheDocument();
+});
+
+test("a question with two findings is counted once", async () => {
+  setup({
+    body: overview({
+      latest: record({ review: [review("case-x", "not_found"), review("case-x", "declined")] }),
+    }),
+  });
+  await ready();
+  expect(screen.getByText("1 questions to look at")).toBeInTheDocument();
+  expect(screen.getAllByText("case-x")).toHaveLength(2);
+});
+
 test.each([
   "answer_failed",
   "should_decline",
   "declined",
+  "withheld",
   "answer_not_backed",
   "source_wrong",
 ] as const)("a question with the answer finding %s has a name and a reason", async (verdict) => {

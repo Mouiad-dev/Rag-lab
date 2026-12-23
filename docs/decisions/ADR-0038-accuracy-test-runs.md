@@ -25,11 +25,12 @@ The v1.2 Accuracy page needs a safe way to discover project test sets and previe
 - **D9 Answer checks (2026-12-23, replaces D2).** After the search part, a test asks every dev and validation question through the same answer path as the Ask page (R02, with the controls of the person who started the test) and records three scores for the shown split:
   - *Faithfulness*: supported answers / answers with a usable verdict. The judge is `LlmJudge` with the `answer-support` rubric. A partly supported answer does not count. No usable verdict means no score.
   - *Sources correct*: citations that share at least half of the shorter text with a known right place / all citations, for answerable questions only. No model is used.
-  - *Says "I don't know" right*: declined / questions that the files cannot answer. No model is used. An answer in words such as "the text does not say" is not a decline.
-  - The speed line shows the median time of one answer. Time to first token stays null.
+  - *Says "I don't know" right*: declined / questions that the files cannot answer. No model is used. A decline is `no_evidence`, `low_score` or `model_declined`. A reply that the app withheld (cut off, or without a source that can be checked) is not a decline: it stays in the denominator and has its own count and review text. So an answer in words such as "the text does not say", without a source, is withheld.
+  - The answers always search by meaning (R02), as Ask does. The page says so when the test measured another search type.
+  - The speed line shows the median time of the answered questions; declined ones are left out. Time to first token stays null.
   - The judge is the local chat model, so today it checks its own answers. The page says so, and names the model.
   - Results keep codes and counts only (`answers` in the results document): no question, answer or file text. Test questions are not written to the usage history.
-  - A provider outage fails the job (it can be tried again). Another error is recorded for its question. No new question starts after 20 minutes; the rest are counted as not checked, never scored.
+  - An outage (no connection, server error, overload, missing model or adapter) fails the job, and it can be tried again. In the answer part, a timeout, a bad reply or any other error is recorded for its question; when the check itself fails, the answer is kept without a verdict. No new question starts 20 minutes after the job began, and an open call is stopped after 28 minutes; the rest are counted as not checked, never scored.
   - The job key has a test version (`a1`), so a set that was tested before this change can be tested once more. Older records stay search only.
 
 ## Consequences
@@ -42,5 +43,9 @@ The v1.2 Accuracy page needs a safe way to discover project test sets and previe
 ## Open items
 
 - The worker start route and run lifecycle are defined in P11.6-03b.
+- A test that succeeded is not run again for the same files and search type, also when the answer settings (model, longest wait) changed, or some or all questions failed (for example when the chat model never replies).
+- In the search part, a timeout of the embedding model still fails the whole job.
+- The review list shows at most 20 rows; the least serious ones are left out.
+- If a worker stops after it saved a test but before the job is marked as done, the retry can save the test a second time, because the times differ.
 - A second local judge model, so that a model does not check its own answers.
 - Agreement of the judge with human labels is not measured (0 labels).

@@ -29,8 +29,14 @@ from rag_foundry_indexing.context_expansion import PayloadSourceReader
 from rag_foundry_ingestion.anchor_service import AnchorService
 from rag_foundry_jobs.experiment_run import EXPERIMENT_RUN_JOB_TYPE, ExperimentRunJobPayload
 from rag_foundry_jobs.ports import JobError
-from rag_foundry_providers.errors import ProviderCallError
+from rag_foundry_providers.errors import (
+    ProviderCallError,
+    ProviderUnavailableError,
+    UnboundedCostError,
+    UnsupportedRequestError,
+)
 from rag_foundry_worker import main as main_module
+from rag_foundry_worker.experiment_answers import is_outage
 from test_extraction_service import ingest, setup
 
 QUOTE = "Employees receive twenty vacation days every year."
@@ -224,12 +230,14 @@ def test_worker_asks_each_question_and_checks_the_answers(monkeypatch, tmp_path)
             "answerable": True,
             "status": "answered",
             "error": None,
+            "reason": None,
             "citations": 1,
             "citations_right": 1,
             "support": "supported",
             "answer_ms": 0,
         }
         assert rows["salary"]["status"] == "abstained" and rows["salary"]["support"] is None
+        assert rows["salary"]["reason"] == "model_declined"
         assert QUOTE not in record.results_json and "salary do" not in record.results_json
         view = summarize_record(json.loads(record.results_json))
         assert (view["faithfulness"], view["citation_accuracy"], view["abstention_correctness"]) == (1.0, 1.0, 1.0)
@@ -256,3 +264,71 @@ def test_chat_model_outage_fails_the_test_so_it_can_be_tried_again(monkeypatch, 
         assert await env.records() == []
 
     asyncio.run(run())
+
+
+@pytest.mark.parametrize("reason", ["timeout", "bad_response", "input_too_long"])
+@pytest.mark.parametrize("fails", ["answer", "check"])
+def test_one_failed_model_reply_keeps_the_test_and_its_search_scores(monkeypatch, tmp_path, fails, reason):
+    async def run():
+        env = await _env(monkeypatch, tmp_path)
+
+        def respond(request):
+            judging = request.messages[0].content.startswith("You grade whether an answer")
+            if (fails == "check") == judging and "salary" not in request.messages[1].content:
+                raise ProviderCallError("local-chat", reason)
+            return _reply(request)
+
+        env.chat.responder = respond
+        await env.run(env.old_index_id)
+        (record,) = await env.records()
+        results = json.loads(record.results_json)
+        assert next(s for s in results["summaries"]["R02"] if s["group"] == "all")["hit_rate"]["5"] == 1.0
+        rows = {row["case_id"]: row for row in results["answers"]["rows"]}
+        if fails == "answer":
+            assert (rows["vacation"]["status"], rows["vacation"]["error"]) == ("error", f"ProviderCallError:{reason}")
+        else:
+            assert (rows["vacation"]["status"], rows["vacation"]["support"]) == ("answered", "not_judged")
+        assert rows["salary"]["status"] == "abstained"
+        assert summarize_record(results)["faithfulness"] is None
+
+    asyncio.run(run())
+
+
+def test_an_invented_answer_without_a_source_is_not_counted_as_i_dont_know(monkeypatch, tmp_path):
+    async def run():
+        env = await _env(monkeypatch, tmp_path)
+        env.chat.responder = lambda request: (
+            ("New employees receive 900 per month.", "stop")
+            if "salary" in request.messages[1].content
+            else _reply(request)
+        )
+        await env.run(env.old_index_id, "R03")
+        (record,) = await env.records()
+        results = json.loads(record.results_json)
+        row = next(r for r in results["answers"]["rows"] if r["case_id"] == "salary")
+        assert (row["status"], row["reason"]) == ("withheld", "uncited_answer")
+        view = summarize_record(results)
+        assert view["abstention_correctness"] == 0.0
+        assert [(r.case_id, r.verdict) for r in view["review"]] == [("salary", "withheld")]
+        # The search part used words; the answers always search by meaning, and the view says so.
+        assert (view["techniques"][0].technique_id, view["answers"].technique_id) == ("R03", "R02")
+
+    asyncio.run(run())
+
+
+@pytest.mark.parametrize(
+    ("exc", "outage"),
+    [
+        (ProviderCallError("p", "connection"), True),
+        (ProviderCallError("p", "overloaded"), True),
+        (ProviderCallError("p", "model_not_found"), True),
+        (ProviderUnavailableError("p"), True),
+        (ProviderCallError("p", "timeout"), False),
+        (ProviderCallError("p", "refused"), False),
+        (UnsupportedRequestError("x"), False),
+        (UnboundedCostError("p", "rate"), False),
+        (ValueError("x"), False),
+    ],
+)
+def test_only_a_missing_model_server_or_model_is_an_outage(exc, outage):
+    assert is_outage(exc) is outage

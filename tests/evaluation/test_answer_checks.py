@@ -18,14 +18,14 @@ from rag_foundry_evaluation import (
 from rag_foundry_evaluation.answer_checks import citation_is_right
 from rag_foundry_evaluation.judge import RUBRIC_ANSWER_SUPPORT_V1
 
-SECRET = "zebra-secret-words"
+PRIVATE_TEXT = "zebra-private-words"
 
 
 def _case(case_id, *, answerable=True, split="validation"):
     spans = (RelevantSpan(doc_key="doc", start=100, end=140, grade=1, quote="q" * 40),) if answerable else ()
     return EvalCase(
         case_id=case_id,
-        question=f"{SECRET} {case_id}?",
+        question=f"{PRIVATE_TEXT} {case_id}?",
         language="en",
         split=split,
         answerable=answerable,
@@ -50,7 +50,7 @@ def _answer(start=100, end=140, doc="doc", text="yes"):
         status="answered",
         answer=text,
         citations=((CitedSpan(doc_key=doc, start=start, end=end),),),
-        evidence=(("S1", SECRET),),
+        evidence=(("S1", PRIVATE_TEXT),),
     )
 
 
@@ -63,6 +63,10 @@ class _Judge:
     async def judge(self, item, *, chat):
         self.seen.append(item.item_id)
         label = self.labels.get(item.item_id, "supported")
+        if isinstance(label, Exception):
+            raise label
+        if label == "hangs":
+            await asyncio.sleep(60)
         return SimpleNamespace(status="invalid_output" if label is None else "ok", label=label)
 
 
@@ -73,6 +77,8 @@ def _check(dataset, replies, labels=None, **over):
         reply = replies[question.split()[-1].rstrip("?")]
         if isinstance(reply, Exception):
             raise reply
+        if reply == "hangs":
+            await asyncio.sleep(60)
         return reply
 
     args = {
@@ -84,6 +90,7 @@ def _check(dataset, replies, labels=None, **over):
         "judge_chat": SimpleNamespace(profile=SimpleNamespace(model="j")),
         "is_outage": lambda exc: isinstance(exc, ConnectionError),
         "time_limit_s": 60.0,
+        "hard_limit_s": 90.0,
         **over,
     }
     return asyncio.run(check_answers(dataset, **args)), judge
@@ -106,7 +113,7 @@ def test_scores_use_only_the_questions_that_can_carry_them():
         "gave-up": AskedCase(status="abstained"),
         "knows-not": AskedCase(status="abstained"),
         "made-up": _answer(start=500, end=540),
-        "broken": ValueError(SECRET),
+        "broken": ValueError(PRIVATE_TEXT),
     }
     checks, judge = _check(dataset, replies, {"half": "partially_supported", "made-up": "unsupported"})
     summary = summarize_answers(checks, "validation")
@@ -135,13 +142,14 @@ def test_missing_scores_are_none_and_never_zero():
 def test_too_long_evidence_is_not_judged_instead_of_cut():
     reply = AskedCase(status="answered", answer="yes", evidence=(("S1", "x" * 4001),))
     checks, judge = _check(_dataset(_case("a")), {"a": reply})
-    assert checks.rows[0].support == "not_judged" and judge.seen == []
+    assert checks.rows[0].support == "too_long" and judge.seen == []
+    assert summarize_answers(checks, "validation").n_too_long == 1
 
 
 def test_an_outage_stops_the_test_and_other_errors_do_not():
     with pytest.raises(ConnectionError):
         _check(_dataset(_case("a"), _case("b")), {"a": ConnectionError(), "b": _answer()})
-    checks, _ = _check(_dataset(_case("a"), _case("b")), {"a": ValueError(SECRET), "b": _answer()})
+    checks, _ = _check(_dataset(_case("a"), _case("b")), {"a": ValueError(PRIVATE_TEXT), "b": _answer()})
     assert [(row.status, row.error) for row in checks.rows] == [("error", "ValueError:"), ("answered", None)]
 
 
@@ -158,14 +166,65 @@ def test_questions_after_the_time_limit_are_marked_not_run():
     assert summary.n_not_run == 1 and summary.n_unanswerable == 0 and summary.abstention_correctness is None
 
 
+def test_the_time_limit_counts_from_the_start_of_the_job():
+    checks, judge = _check(
+        _dataset(_case("a")), {"a": _answer()}, time_limit_s=10.0, started_at=0.0, clock=lambda: 11.0
+    )
+    assert [row.status for row in checks.rows] == ["not_run"] and judge.seen == []
+
+
+def test_a_call_still_open_at_the_hard_limit_is_stopped_and_the_rest_is_kept():
+    checks, _ = _check(_dataset(_case("a"), _case("b")), {"a": "hangs", "b": _answer()}, hard_limit_s=0.05)
+    assert (checks.rows[0].status, checks.rows[0].error) == ("error", "TimeoutError:")
+    checks, _ = _check(_dataset(_case("a")), {"a": _answer()}, {"a": "hangs"}, hard_limit_s=0.05)
+    assert (checks.rows[0].status, checks.rows[0].support) == ("answered", "not_judged")
+
+
+def test_a_failed_check_keeps_the_answer_and_an_outage_of_the_checking_model_stops_the_test():
+    checks, _ = _check(
+        _dataset(_case("a"), _case("b")), {"a": _answer(), "b": _answer()}, {"a": ValueError(PRIVATE_TEXT)}
+    )
+    assert [(row.status, row.support) for row in checks.rows] == [("answered", "not_judged"), ("answered", "supported")]
+    assert PRIVATE_TEXT not in checks.model_dump_json()
+    with pytest.raises(ConnectionError):
+        _check(_dataset(_case("a")), {"a": _answer()}, {"a": ConnectionError()})
+
+
+def test_a_withheld_reply_is_not_a_right_decline():
+    checks, judge = _check(
+        _dataset(_case("cut", answerable=False), _case("knows-not", answerable=False), _case("late", answerable=False)),
+        {
+            "cut": AskedCase(status="withheld", reason="truncated_output"),
+            "knows-not": AskedCase(status="abstained", reason="model_declined"),
+            "late": ValueError(),
+        },
+    )
+    summary = summarize_answers(checks, "validation")
+    assert summary.abstention_correctness == 0.5
+    assert (summary.n_withheld, summary.n_unanswerable, summary.n_unanswerable_total) == (1, 2, 3)
+    assert checks.rows[0].reason == "truncated_output" and judge.seen == []
+
+
+def test_time_per_answer_leaves_out_declined_questions():
+    ticks = iter([0.0, 0.0, 0.1, 1.0, 5.0])
+    checks, _ = _check(
+        _dataset(_case("a"), _case("b")),
+        {"a": AskedCase(status="abstained", reason="low_score"), "b": _answer()},
+        clock=lambda: next(ticks),
+    )
+    assert summarize_answers(checks, "validation").median_answer_ms == 4000.0
+
+
 def test_held_out_questions_are_never_asked():
     checks, judge = _check(_dataset(_case("a"), _case("h", split="held_out")), {"a": _answer()})
     assert [row.case_id for row in checks.rows] == ["a"] and judge.seen == ["a"]
 
 
 def test_results_hold_no_question_answer_or_file_text():
-    checks, _ = _check(_dataset(_case("a"), _case("b")), {"a": _answer(text=SECRET), "b": ValueError(SECRET)})
-    assert SECRET not in checks.model_dump_json()
+    checks, _ = _check(
+        _dataset(_case("a"), _case("b")), {"a": _answer(text=PRIVATE_TEXT), "b": ValueError(PRIVATE_TEXT)}
+    )
+    assert PRIVATE_TEXT not in checks.model_dump_json()
 
 
 @pytest.mark.parametrize(
