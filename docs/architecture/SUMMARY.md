@@ -7,7 +7,7 @@ Short version of [PROJECT_ARCH.md](PROJECT_ARCH.md) for agents and new contribut
 - Users ingest documents, compare techniques on their own data, inspect every intermediate output, and ask cited questions.
 - Bilingual Arabic (RTL) / English (LTR) product. Repo docs and code in English.
 - Provider-agnostic: any chat/embedding/reranker provider; zero-key local install with Ollama.
-- Status: planning. No application code yet. Plan: [ROADMAP.md](../plan/ROADMAP.md) (10 phases × 5 steps).
+- Status: working pre-release, nothing benchmarked. Real status: [PROGRESS.md](../PROGRESS.md). Plan: [ROADMAP.md](../plan/ROADMAP.md).
 
 ## Shape (modular monolith + worker)
 ```text

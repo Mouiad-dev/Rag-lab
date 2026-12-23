@@ -1,6 +1,6 @@
 # Contributing
 
-Thanks for your interest. The project is in the planning stage. The most useful contributions right now are reviews of the [architecture](docs/architecture/SUMMARY.md), [roadmap](docs/plan/ROADMAP.md) and [decisions](docs/decisions/), plus technique suggestions.
+Thanks for your interest. The project is a working pre-release: see [Project status](README.md#project-status). Useful contributions right now are bug reports, install tests on your own computer, Arabic text reviews, documentation fixes and new techniques.
 
 ## Ground rules
 
@@ -28,7 +28,7 @@ The repository is open source under the MIT License (see [ADR-0004](docs/decisio
    python scripts/verify_package.py
    python -m unittest discover -s tests/hooks -v
    ```
-   Application test commands will be added as code lands (roadmap phase 1).
+   Then run the full checks under [Development setup](#development-setup).
 4. Open a pull request using the template. CI must pass.
 
 ### Development setup
