@@ -6,6 +6,7 @@ import hashlib
 import importlib.metadata
 import json
 import logging
+import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -18,6 +19,7 @@ from rag_foundry_evaluation import (
     BoundDocument,
     EvaluationError,
     build_run_config,
+    check_answers,
     check_binding,
     index_fingerprint,
     run_experiment,
@@ -32,6 +34,7 @@ from rag_foundry_jobs.ports import JobContext, JobError
 from rag_foundry_providers.errors import ProviderError
 from rag_foundry_techniques.errors import TechniqueError
 
+from rag_foundry_worker.experiment_answers import ANSWER_TECHNIQUE_ID, AnswerRuntime, is_outage, make_ask
 from rag_foundry_worker.experiment_retrievers import make_experiment_retriever_factory
 
 logger = logging.getLogger("rag_foundry_worker")
@@ -56,6 +59,7 @@ class ExperimentRunRuntime:
     registry: object
     test_sets_dir: Path | None
     repo_root: Path | None = None
+    answers: AnswerRuntime | None = None  # None: the test checks search only
 
 
 class ExperimentRunJobHandler:
@@ -67,6 +71,7 @@ class ExperimentRunJobHandler:
         self._runtime_factory = runtime_factory
 
     async def run(self, ctx: JobContext, payload: ExperimentRunJobPayload) -> None:
+        started_at = time.monotonic()
         try:
             runtime = await self._runtime_factory(ctx)
             try:
@@ -89,7 +94,7 @@ class ExperimentRunJobHandler:
                 raise JobError("non_local_model", retryable=False)
 
             source = PayloadSourceReader(runtime.object_store, runtime.uow)
-            binding = {}
+            binding, sources = {}, {}
             try:
                 for document in dataset.documents:
                     for view_id in version.extraction_view_ids:
@@ -99,6 +104,7 @@ class ExperimentRunJobHandler:
                             and len(view.text) == document.length
                         ):
                             binding[document.doc_key] = BoundDocument(extraction_view_id=view_id, text=view.text)
+                            sources[view_id] = view
                             break
                 if len(binding) != len(dataset.documents):
                     raise JobError("binding_failed", retryable=False)
@@ -158,7 +164,32 @@ class ExperimentRunJobHandler:
                 for row in results.get("cases", [])
             ):
                 raise JobError("provider_unavailable", retryable=True)
-            record = summarize_results(output.results_json, recorded_by=payload.requested_by)
+            results_json = output.results_json
+            if runtime.answers is not None:
+                # Outside every unit of work: these are the slow model calls.
+                checks = await check_answers(
+                    dataset,
+                    splits=config.splits,
+                    technique_id=ANSWER_TECHNIQUE_ID,
+                    answer_model=runtime.answers.runner.model_profiles()[0].model,
+                    ask=make_ask(
+                        runtime.answers,
+                        scope=ctx.scope,
+                        index_version_id=version.id,
+                        actor=payload.requested_by,
+                        sources=sources,
+                        view_to_doc={bound.extraction_view_id: key for key, bound in binding.items()},
+                    ),
+                    judge=runtime.answers.judge,
+                    judge_chat=runtime.answers.judge_chat,
+                    is_outage=is_outage,
+                    time_limit_s=runtime.answers.time_limit_s,
+                    hard_limit_s=runtime.answers.hard_limit_s,
+                    started_at=started_at,
+                )
+                results["answers"] = checks.model_dump(mode="json")
+                results_json = json.dumps(results, ensure_ascii=True, sort_keys=True, indent=2) + "\n"
+            record = summarize_results(results_json, recorded_by=payload.requested_by)
             async with runtime.uow() as uow:
                 await uow.experiments.record(ctx.scope, record, datetime.now(UTC))
                 await uow.commit()

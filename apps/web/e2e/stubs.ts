@@ -49,9 +49,10 @@ const REFRESH: Schemas["LoginView"] = {
 
 // No accuracy test has run yet, so every number is "Not recorded".
 const ACCURACY: Schemas["AccuracyOverviewView"] = {
-  contract_version: "1.2",
+  contract_version: "1.3",
   latest: {
     abstention_correctness: null,
+    answers: null,
     citation_accuracy: null,
     dataset_id: "e2e-set",
     dataset_version: "1",

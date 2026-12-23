@@ -15,6 +15,7 @@ Work on branch `v1.3/pipeline-3d`, on top of 1.2.0.
 - "Make them searchable": admins can index every file that was read, from the 3D view. Before this, a file added in the web app was read but never reached the search index; only the `rag-foundry-index` command could add it.
 - `GET /projects/{id}/pipeline-status` with real counts, job states and index build progress, and `POST /projects/{id}/index-versions` to index all read files. Migration 0028 adds `index_versions.planned_chunk_count`.
 - A link from Ask to the How it works page.
+- Accuracy tests now check the answers too: Faithfulness, Sources correct, Says "I don't know" right, and the time per answer. One slow or bad model reply does not lose the test, and an answer that was cut off or had no source is not counted as "I don't know". The page names the model that checked, counts what is behind each score, and lists the answers to look at. Accuracy contract 1.3.
 
 ### Fixed
 

@@ -147,8 +147,14 @@ class LocalRunner:
         service: AnswerService | None = None,
         cap_source: MonthlyCapSource = _NO_CAP,
         clock: Callable[[], datetime] = _utc_now,
+        record_usage: bool = True,
     ) -> None:
+        """`record_usage=False` is for test runs: their questions must not show up in a person's cost history.
+
+        It is only safe with local models, whose cost is zero; `run` refuses every other model.
+        """
         self._uow = uow
+        self._record_usage = record_usage
         self._anchors = anchors
         self._model_factory = model_factory
         self._base, self._file_keys = base, frozenset(file_keys)
@@ -330,6 +336,8 @@ class LocalRunner:
         local_by_profile: dict[str, bool],
     ) -> bool:
         """Write the usage rows in one short write UoW; never called while a model call runs."""
+        if not self._record_usage:
+            return True
         try:
             new = build_run_usage(
                 run_id=run_id,
