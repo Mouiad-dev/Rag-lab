@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import itertools
 import json
 from datetime import UTC, datetime
 from decimal import Decimal
@@ -32,7 +33,7 @@ from rag_foundry_jobs.experiment_run import (
     EXPERIMENT_RUN_JOB_TYPE,
     experiment_run_idempotency_key,
 )
-from rag_foundry_jobs.models import JobSpec, RetryPolicy
+from rag_foundry_jobs.models import JobSpec, JobStatus, RetryPolicy
 from rag_foundry_jobs.ports import JobError
 from rag_foundry_providers.adapters.ollama import ollama_embedding_profile
 from rag_foundry_providers.budget import worst_case_embed_cost
@@ -82,15 +83,19 @@ def summarize_record(results: Any) -> dict[str, Any] | None:
     if not techniques:
         return None
     review = []
+    # Records written before P11.9-04 have no split in their rows. It is known only when the run had one split;
+    # otherwise the rows are left out, because mixing splits would not match the scores above.
+    only_split = split if len(available_splits) == 1 else None
     for case in results.get("cases") or []:
-        if case.get("split") != split:
+        if case.get("split", only_split) != split:
             continue
-        rank = case.get("first_relevant_rank")
+        metrics = case.get("metrics") or {}
+        answerable, rank = metrics.get("answerable"), metrics.get("first_relevant_rank")
         if case.get("status") == "error":
             verdict = "error"
-        elif case.get("answerable") and rank is None:
+        elif answerable and rank is None:
             verdict = "not_found"
-        elif case.get("answerable") and isinstance(rank, int) and rank > 1:
+        elif answerable and isinstance(rank, int) and rank > 1:
             verdict = "found_late"
         else:
             continue
@@ -335,24 +340,32 @@ async def start_test(
         raise api_error(503, "storage_unavailable", "storage is not configured")
 
     sha256 = dataset_sha256(dataset)
-    spec = JobSpec(
-        job_type=EXPERIMENT_RUN_JOB_TYPE,
-        scope=scope,
-        payload={
-            "dataset_id": dataset.dataset_id,
-            "dataset_version": dataset.dataset_version,
-            "dataset_sha256": sha256,
-            "index_version_id": body.index_version_id,
-            "technique_id": estimate.technique_id,
-            "technique_config": {},
-            "requested_by": auth.actor_id,
-        },
-        idempotency_key=experiment_run_idempotency_key(sha256, body.index_version_id, estimate.technique_id),
-        run_at=datetime.now(UTC),
-        retry=RetryPolicy(),
-    )
     try:
-        record = await jobs.enqueue(spec)
+        # A repeated request gets the same job. The next sequence number is used only when the earlier job
+        # failed or was cancelled; a test that succeeded is not run again.
+        for sequence in itertools.count():
+            record = await jobs.enqueue(
+                JobSpec(
+                    job_type=EXPERIMENT_RUN_JOB_TYPE,
+                    scope=scope,
+                    payload={
+                        "dataset_id": dataset.dataset_id,
+                        "dataset_version": dataset.dataset_version,
+                        "dataset_sha256": sha256,
+                        "index_version_id": body.index_version_id,
+                        "technique_id": estimate.technique_id,
+                        "technique_config": {},
+                        "requested_by": auth.actor_id,
+                    },
+                    idempotency_key=experiment_run_idempotency_key(
+                        sha256, body.index_version_id, estimate.technique_id, auth.actor_id, sequence
+                    ),
+                    run_at=datetime.now(UTC),
+                    retry=RetryPolicy(),
+                )
+            )
+            if record.status not in (JobStatus.FAILED, JobStatus.CANCELLED):
+                break
     except JobError as exc:
         if exc.code in {"job_not_found", "scope_denied", "job_scope_mismatch"}:
             raise api_error(404, "not_found", "not found") from None

@@ -11,6 +11,9 @@ import UsersPage from "./UsersPage.tsx";
 const USERS = "/api/v1/admin/users";
 const ME = "/api/v1/auth/me";
 const OTHER_PROJECT = "11111111-2222-4333-8444-555555555555";
+/** The open project is named; others show the start of their id. */
+const projectLabel = (id: string) =>
+  `${id === PROJECT_ID ? "This project" : "Project"} ${id.slice(0, 8)}`;
 // Built at runtime: no password-shaped literal in the source.
 const TEMP = ["Tmp", "Pass", "Phrase", "42"].join("-");
 const TYPED = "typed by the admin 7";
@@ -227,8 +230,8 @@ test("add without a password: no password in the body, shown once, gone after Do
     return undefined;
   });
   const dialog = await openAdd();
-  expect(within(dialog).getByLabelText(PROJECT_ID)).toBeChecked();
-  expect(within(dialog).getByLabelText(OTHER_PROJECT)).not.toBeChecked();
+  expect(within(dialog).getByLabelText(projectLabel(PROJECT_ID))).toBeChecked();
+  expect(within(dialog).getByLabelText(projectLabel(OTHER_PROJECT))).not.toBeChecked();
   expect(screen.getByLabelText(en["users.add.pw_make"])).toBeChecked();
   fillBasics();
   submit();
@@ -508,8 +511,8 @@ test("edit: PATCH sends only the changed field", async () => {
   await openMenu();
   pick("Change role and projects");
   const dialog = await screen.findByRole("dialog");
-  expect(within(dialog).getByLabelText(PROJECT_ID)).toBeChecked();
-  expect(within(dialog).getByLabelText(OTHER_PROJECT)).toBeChecked();
+  expect(within(dialog).getByLabelText(projectLabel(PROJECT_ID))).toBeChecked();
+  expect(within(dialog).getByLabelText(projectLabel(OTHER_PROJECT))).toBeChecked();
   fireEvent.click(within(dialog).getByRole("radio", { name: "Admin" }));
   fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
   await waitFor(() => {
@@ -538,7 +541,7 @@ test("edit: changing only projects sends only project_ids; no change sends nothi
   await openMenu();
   pick("Change role and projects");
   dialog = await screen.findByRole("dialog");
-  fireEvent.click(within(dialog).getByLabelText(OTHER_PROJECT));
+  fireEvent.click(within(dialog).getByLabelText(projectLabel(OTHER_PROJECT)));
   fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
   await waitFor(() => {
     expect(calls.filter((c) => c.method === "PATCH")).toHaveLength(1);

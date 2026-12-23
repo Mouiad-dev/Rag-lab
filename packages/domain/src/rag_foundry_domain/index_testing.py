@@ -4,7 +4,7 @@ import asyncio
 import hashlib
 import math
 from collections.abc import Awaitable, Sequence
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Protocol
 
 from pydantic import ValidationError
@@ -43,6 +43,7 @@ from rag_foundry_domain.knowledge import (
     kentity_id_for,
     kg_key_for,
 )
+from rag_foundry_domain.pipeline_status import BuildingIndex, IndexStatus, ReadyIndex, visible_building
 from rag_foundry_domain.ports import DocumentRepository, ExtractionRepository, IndexRepository
 from rag_foundry_domain.representations import (
     NewRepresentation,
@@ -122,6 +123,12 @@ class InMemoryIndexRepository:
             raise NotFoundError()
         return v
 
+    def _next_time(self) -> datetime:
+        """Now, but always later than every version so far: a coarse clock can return the same time twice."""
+        now = datetime.now(UTC)
+        latest = max((v.created_at for v in self._versions.values()), default=None)
+        return now if latest is None or now > latest else latest + timedelta(microseconds=1)
+
     async def create_index_version(self, scope: Scope, new: NewIndexVersion) -> IndexVersion:
         for view_id in new.extraction_view_ids:
             await self._views.get_view(scope, view_id)
@@ -132,7 +139,7 @@ class InMemoryIndexRepository:
             project_id=scope.project_id,
             state=IndexState.BUILDING,
             chunk_count=0,
-            created_at=datetime.now(UTC),
+            created_at=self._next_time(),
             ready_at=None,
         )
         self._versions[row.id] = row
@@ -202,6 +209,43 @@ class InMemoryIndexRepository:
         own = [v for v in self._versions.values() if (v.tenant_id, v.project_id) == (scope.tenant_id, scope.project_id)]
         own.sort(key=lambda v: (v.created_at, v.id), reverse=True)
         return own[offset : offset + limit]
+
+    async def index_status(self, scope: Scope, *, building_since: datetime) -> IndexStatus:
+        own = [v for v in self._versions.values() if (v.tenant_id, v.project_id) == (scope.tenant_id, scope.project_id)]
+        own.sort(key=lambda v: (v.created_at, v.id), reverse=True)
+        documents = {v.id: v.document_id for v in self._views._in_scope(scope)}
+
+        def files(row: IndexVersion) -> int:
+            return len({documents[i] for i in row.extraction_view_ids if i in documents})
+
+        ready_row = next((v for v in own if v.state is IndexState.READY), None)
+        build_row = next((v for v in own if v.state is IndexState.BUILDING and v.created_at >= building_since), None)
+        ready = building = None
+        if ready_row is not None:
+            ready = ReadyIndex(
+                id=ready_row.id,
+                chunk_count=ready_row.chunk_count,
+                files=files(ready_row),
+                embedding_model=ready_row.embedding_model,
+                embedding_dim=ready_row.embedding_dim,
+                chunker_id=ready_row.chunker_id,
+                created_at=ready_row.created_at,
+                ready_at=ready_row.ready_at,
+            )
+        if build_row is not None:
+            building = BuildingIndex(
+                id=build_row.id,
+                chunks_saved=max((c.ordinal + 1 for c in self._chunks.get(build_row.id, [])), default=0),
+                chunks_planned=build_row.planned_chunk_count,
+                files=files(build_row),
+                started_at=build_row.created_at,
+            )
+        indexed = set(ready_row.extraction_view_ids) if ready_row is not None else set()
+        return IndexStatus(
+            ready=ready,
+            building=visible_building(ready, building),
+            files_not_indexed=sum(v.id not in indexed for v in self._views.newest_views(scope)),
+        )
 
     async def chunk_embeddings(
         self, scope: Scope, index_version_id: str, chunk_ids: tuple[str, ...]
@@ -647,7 +691,118 @@ async def check_list_index_versions(factory: IndexRepoFactory) -> None:
     await _expect_value_error(repo.list_index_versions(scope_a, offset=-1))
 
 
-INDEX_REPOSITORY_CHECKS = (check_index_repository, check_chunk_embeddings, check_list_index_versions)
+async def check_index_status(factory: IndexRepoFactory) -> None:
+    """Corpus totals, newest views and index progress; other projects and tenants never count."""
+    scope, other_tenant = make_scope(), make_scope()
+    other_project = Scope(tenant_id=scope.tenant_id, project_id=new_id())
+    docs, view_repo, repo = await factory([scope, other_project, other_tenant])
+    since = datetime.now(UTC) - timedelta(hours=1)
+
+    def same(got: object, want: object, what: str) -> None:
+        if got != want:
+            raise AssertionError(f"{what}: expected {want!r}, got {got!r}")
+
+    async def add_view(sc: Scope, version, tag: str, *, pages: int | None = None, extractor_version: str = "1"):
+        new = make_new_extraction(version, tag=tag, extractor_version=extractor_version)
+        out = await view_repo.create_view_or_get(sc, new.model_copy(update={"page_count": pages}))
+        await asyncio.sleep(0.01)  # distinct created_at across separate transactions
+        return out.view
+
+    empty = await view_repo.corpus_stats(scope)
+    same(
+        empty.model_dump(),
+        dict(files=0, versions=0, last_added_at=None, files_read=0, files_waiting=0, pages=None, chars=0, blocks=0),
+        "empty scope",
+    )
+    same(await view_repo.latest_view_ids(scope, limit=5), (), "empty scope views")
+    status = await repo.index_status(scope, building_since=since)
+    same((status.ready, status.building, status.files_not_indexed), (None, None, 0), "empty scope index")
+
+    for i, sc in enumerate((other_project, other_tenant)):
+        foreign = await docs.create_document_or_get(sc, make_new_version(f"status-foreign-{i}"), display_name="f")
+        foreign_view = await add_view(sc, foreign.version, f"status-foreign-{i}", pages=99)
+        row = await repo.create_index_version(sc, make_new_index_version((foreign_view.id,)))
+        await repo.add_chunks(sc, row.id, (make_chunk(foreign_view.id, 0, (1, 0, 0, 0)),))
+        await repo.mark_ready(sc, row.id)
+    status = await repo.index_status(scope, building_since=since)
+    same((status.ready, status.building, status.files_not_indexed), (None, None, 0), "foreign index")
+
+    first = await docs.create_document_or_get(scope, make_new_version("status-a1"), display_name="a")
+    second = await docs.create_document_or_get(scope, make_new_version("status-b1"), display_name="b")
+    old_reading = await add_view(scope, first.version, "status-a1")
+    stats = await view_repo.corpus_stats(scope)
+    same((stats.files, stats.versions, stats.files_read, stats.files_waiting), (2, 2, 1, 1), "one file waits")
+    same((stats.pages, stats.chars, stats.blocks), (None, 10, 1), "text files have no pages")
+    newer_reading = await add_view(scope, first.version, "status-a1-again", pages=3, extractor_version="2")
+    b_view = await add_view(scope, second.version, "status-b1")
+    stats = await view_repo.corpus_stats(scope)
+    same((stats.files_read, stats.files_waiting, stats.pages, stats.chars), (2, 0, 3, 20), "newest view per file")
+    wanted = tuple(sorted((newer_reading.id, b_view.id)))
+    same(await view_repo.latest_view_ids(scope, limit=5), wanted, "newest views")
+    same(await view_repo.latest_view_ids(scope, limit=1), wanted[:1], "view limit")
+
+    # Two views of one document count as one file.
+    planned = make_new_index_version(tuple(sorted((old_reading.id, newer_reading.id)))).model_copy(
+        update={"planned_chunk_count": 2}
+    )
+    build = await repo.create_index_version(scope, planned)
+    same(build.planned_chunk_count, 2, "stored plan")
+    await repo.add_chunks(scope, build.id, (make_chunk(newer_reading.id, 0, (1, 0, 0, 0)),))
+    status = await repo.index_status(scope, building_since=since)
+    if status.building is None:
+        raise AssertionError("a running build must be reported")
+    same(
+        (status.building.id, status.building.chunks_saved, status.building.chunks_planned, status.building.files),
+        (build.id, 1, 2, 1),
+        "running build",
+    )
+    same((status.ready, status.files_not_indexed), (None, 2), "nothing is ready yet")
+    late = await repo.index_status(scope, building_since=datetime.now(UTC) + timedelta(hours=1))
+    same(late.building, None, "a build older than the window")
+    await repo.mark_ready(scope, build.id)
+    status = await repo.index_status(scope, building_since=since)
+    if status.ready is None:
+        raise AssertionError("a ready index must be reported")
+    same((status.ready.id, status.ready.chunk_count, status.ready.files), (build.id, 1, 1), "ready index")
+    same((status.building, status.files_not_indexed), (None, 1), "after the build")
+
+    await asyncio.sleep(0.01)
+    unplanned = await repo.create_index_version(scope, make_new_index_version((b_view.id,)))
+    status = await repo.index_status(scope, building_since=since)
+    if status.building is None or status.ready is None:
+        raise AssertionError("a new build must not hide the ready index")
+    same((status.building.id, status.building.chunks_planned), (unplanned.id, None), "unknown plan is None")
+    same(status.ready.id, build.id, "ready index during a build")
+    await repo.mark_failed(scope, unplanned.id)
+    status = await repo.index_status(scope, building_since=since)
+    same(status.building, None, "a failed build")
+
+    # A build left behind by a killed worker is hidden once a newer index is ready.
+    await repo.create_index_version(scope, make_new_index_version((b_view.id,)))
+    await asyncio.sleep(0.01)
+    newest = await repo.create_index_version(scope, make_new_index_version(wanted))
+    await repo.add_chunks(scope, newest.id, (make_chunk(b_view.id, 0, (1, 0, 0, 0)),))
+    await repo.mark_ready(scope, newest.id)
+    status = await repo.index_status(scope, building_since=since)
+    same((status.building, status.files_not_indexed), (None, 0), "a replaced build")
+
+    # A new version without a view waits; its old view no longer counts anywhere.
+    added = await docs.add_version_or_get(scope, first.document.id, make_new_version("status-a2"))
+    stats = await view_repo.corpus_stats(scope)
+    same((stats.files, stats.versions, stats.files_read, stats.files_waiting), (2, 3, 1, 1), "new version")
+    same((stats.pages, stats.last_added_at), (None, added.version.created_at), "new version totals")
+    same(await view_repo.latest_view_ids(scope, limit=5), (b_view.id,), "new version views")
+    await add_view(scope, added.version, "status-a2")
+    status = await repo.index_status(scope, building_since=since)
+    same(status.files_not_indexed, 1, "the new version is not indexed yet")
+
+
+INDEX_REPOSITORY_CHECKS = (
+    check_index_repository,
+    check_chunk_embeddings,
+    check_list_index_versions,
+    check_index_status,
+)
 
 
 def make_representation(

@@ -263,6 +263,8 @@ async def test_named_constraints_rotation_and_migration_roundtrip():
         async with db.engine.connect() as connection:
             assert await connection.scalar(text("SELECT to_regclass('provider_credentials') IS NOT NULL"))
             assert await connection.scalar(text("SELECT to_regclass('credential_audit') IS NOT NULL"))
-            assert await connection.scalar(text("SELECT version_num FROM alembic_version")) == "0027_credentials"
+            assert (
+                await connection.scalar(text("SELECT version_num FROM alembic_version")) == "0028_index_planned_chunks"
+            )
     finally:
         await db.dispose()

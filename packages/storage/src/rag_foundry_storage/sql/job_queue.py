@@ -38,6 +38,11 @@ class SqlJobQueue:
             raise JobError("job_not_found", retryable=False)
         return record
 
+    async def list_recent(
+        self, scope: Scope, *, job_types: tuple[str, ...], ended_since: datetime, limit: int
+    ) -> list[JobListItem]:
+        return await self.store.list_recent(scope, job_types, ended_since, limit)
+
     async def list(
         self, scope: Scope, *, limit: int, before: datetime | None, before_id: str | None = None
     ) -> list[JobListItem]:

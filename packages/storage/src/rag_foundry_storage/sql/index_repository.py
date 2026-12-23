@@ -21,6 +21,7 @@ from rag_foundry_domain.indexing import (
     check_vector,
 )
 from rag_foundry_domain.knowledge import KG_SCHEMA, Fact, KEntity, KnowledgeGraph, KnowledgeSchema
+from rag_foundry_domain.pipeline_status import BuildingIndex, IndexStatus, ReadyIndex, visible_building
 from rag_foundry_domain.representations import (
     NewRepresentation,
     RepresentationRecord,
@@ -33,6 +34,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from rag_foundry_storage.sql._tx import read, write
+from rag_foundry_storage.sql.extraction_repository import NEWEST_VIEWS
 
 
 def _uuid(value: str) -> str:
@@ -63,6 +65,7 @@ def _version(row: Any, view_ids: tuple[str, ...]) -> IndexVersion:
         extraction_view_ids=view_ids,
         corpus_sha256=row["corpus_sha256"],
         unanchored_chunk_count=row["unanchored_chunk_count"],
+        planned_chunk_count=row["planned_chunk_count"],
         state=row["state"],
         chunk_count=row["chunk_count"],
         created_at=row["created_at"].astimezone(UTC),
@@ -999,10 +1002,10 @@ class SqlIndexRepository:
                 text("""INSERT INTO index_versions
                 (id,tenant_id,project_id,chunker_id,chunker_version,chunker_config_json,chunker_config_sha256,
                  embedding_profile_id,embedding_provider,embedding_model,embedding_dim,distance,embedding_key,
-                 corpus_sha256,unanchored_chunk_count,state,chunk_count)
+                 corpus_sha256,unanchored_chunk_count,planned_chunk_count,state,chunk_count)
                 VALUES (:id,:t,:p,:chunker_id,:chunker_version,:chunker_config_json,:chunker_config_sha256,
                  :embedding_profile_id,:embedding_provider,:embedding_model,:embedding_dim,:distance,:embedding_key,
-                 :corpus_sha256,:unanchored_chunk_count,'building',0)"""),
+                 :corpus_sha256,:unanchored_chunk_count,:planned_chunk_count,'building',0)"""),
                 {**values, "id": iid, "t": scope.tenant_id, "p": scope.project_id},
             )
             for view_id in new.extraction_view_ids:
@@ -1133,6 +1136,80 @@ class SqlIndexRepository:
                 .all()
             )
             return [_version(row, await self._views(session, scope, str(row["id"]))) for row in rows]
+
+    async def index_status(self, scope: Scope, *, building_since: datetime) -> IndexStatus:
+        params = {"t": scope.tenant_id, "p": scope.project_id}
+        files = (
+            "(SELECT count(DISTINCT e.document_id) FROM index_version_views x JOIN extraction_views e "
+            "ON e.id=x.extraction_view_id AND e.tenant_id=x.tenant_id AND e.project_id=x.project_id "
+            "WHERE x.tenant_id=:t AND x.project_id=:p AND x.index_version_id=i.id) AS files"
+        )
+        async with read(self._session) as session:
+            # IndexService saves ordinals 0, 1, 2... in order, one batch per commit, so max + 1 is the exact count and
+            # needs one index lookup instead of a scan on every poll.
+            # The build is read before the ready index: if it finishes in between, the ready row wins below.
+            build_row = (
+                (
+                    await session.execute(
+                        text(
+                            f"SELECT i.id, i.planned_chunk_count, i.created_at, {files}, "
+                            "(SELECT coalesce(max(c.ordinal) + 1, 0) FROM chunks c WHERE c.tenant_id=:t AND c.project_id=:p "
+                            "AND c.index_version_id=i.id) AS chunks_saved "
+                            "FROM index_versions i WHERE i.tenant_id=:t AND i.project_id=:p "
+                            "AND i.state='building' AND i.created_at >= :since "
+                            "ORDER BY i.created_at DESC, i.id DESC LIMIT 1"
+                        ),
+                        {**params, "since": building_since},
+                    )
+                )
+                .mappings()
+                .one_or_none()
+            )
+            ready_row = (
+                (
+                    await session.execute(
+                        text(
+                            "SELECT i.id, i.chunk_count, i.embedding_model, i.embedding_dim, i.chunker_id, "
+                            f"i.created_at, i.ready_at, {files} "
+                            "FROM index_versions i WHERE i.tenant_id=:t AND i.project_id=:p AND i.state='ready' "
+                            "ORDER BY i.created_at DESC, i.id DESC LIMIT 1"
+                        ),
+                        params,
+                    )
+                )
+                .mappings()
+                .one_or_none()
+            )
+            ready = building = None
+            if ready_row is not None:
+                ready = ReadyIndex(
+                    id=str(ready_row["id"]),
+                    chunk_count=ready_row["chunk_count"],
+                    files=ready_row["files"],
+                    embedding_model=ready_row["embedding_model"],
+                    embedding_dim=ready_row["embedding_dim"],
+                    chunker_id=ready_row["chunker_id"],
+                    created_at=ready_row["created_at"].astimezone(UTC),
+                    ready_at=None if ready_row["ready_at"] is None else ready_row["ready_at"].astimezone(UTC),
+                )
+            if build_row is not None:
+                building = BuildingIndex(
+                    id=str(build_row["id"]),
+                    chunks_saved=build_row["chunks_saved"],
+                    chunks_planned=build_row["planned_chunk_count"],
+                    files=build_row["files"],
+                    started_at=build_row["created_at"].astimezone(UTC),
+                )
+            missing = await session.scalar(
+                text(
+                    NEWEST_VIEWS
+                    + "SELECT count(*) FROM newest n WHERE NOT EXISTS (SELECT 1 FROM index_version_views x "
+                    "WHERE x.tenant_id=:t AND x.project_id=:p AND x.index_version_id=CAST(:i AS uuid) "
+                    "AND x.extraction_view_id=n.id)"
+                ),
+                {**params, "i": None if ready is None else ready.id},
+            )
+            return IndexStatus(ready=ready, building=visible_building(ready, building), files_not_indexed=missing)
 
     async def chunk_embeddings(
         self, scope: Scope, index_version_id: str, chunk_ids: tuple[str, ...]

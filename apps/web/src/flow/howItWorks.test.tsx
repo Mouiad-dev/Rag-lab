@@ -101,6 +101,20 @@ function setup(path: string, data: Data = {}) {
           },
         }),
       );
+    // The 3D scene above the lines has its own tests; here the project is empty.
+    if (p === `${BASE}/usage/runs`)
+      return Promise.resolve(json({ items: [], next_before: null, next_before_id: null }));
+    if (p === `${BASE}/pipeline-status`)
+      return Promise.resolve(
+        json({
+          contract_version: "1.0",
+          at: "2026-01-01T00:00:00Z",
+          files: { count: 0, versions: 0, last_added_at: null },
+          reading: { files_read: 0, files_waiting: 0, pages: null, chars: 0, blocks: 0 },
+          index: { ready: null, building: null, files_not_indexed: 0 },
+          jobs: [],
+        }),
+      );
     return Promise.resolve(json({}));
   };
   const client = createApiClient({ baseUrl: "http://localhost", fetch: stub });

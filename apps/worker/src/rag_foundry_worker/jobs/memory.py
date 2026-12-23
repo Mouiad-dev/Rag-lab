@@ -211,6 +211,21 @@ class InMemoryJobEngine:
                 raise JobError("job_not_found", retryable=False)
             return record
 
+    async def list_recent(
+        self, scope: Scope, *, job_types: tuple[str, ...], ended_since: datetime, limit: int
+    ) -> list[JobListItem]:
+        ended = (JobStatus.SUCCEEDED, JobStatus.FAILED, JobStatus.CANCELLED)
+        async with self.store.lock:
+            rows = [
+                r
+                for r in self.store.records.values()
+                if r.scope == scope
+                and self.store.specs[r.job_id].job_type in job_types
+                and (r.status not in ended or r.updated_at >= ended_since)
+            ]
+            rows.sort(key=lambda r: (r.status not in ended, r.created_at, r.job_id), reverse=True)
+            return [JobListItem(record=r, job_type=self.store.specs[r.job_id].job_type) for r in rows[:limit]]
+
     async def list(
         self, scope: Scope, *, limit: int, before: datetime | None, before_id: str | None = None
     ) -> list[JobListItem]:

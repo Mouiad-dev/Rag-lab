@@ -21,7 +21,7 @@ const TABS = [
 ] as const;
 
 const PILL =
-  "rounded-full border border-border px-3.5 py-1.5 text-sm font-bold outline-none hover:bg-secondary focus-visible:ring-3 focus-visible:ring-ring";
+  "rounded-full border border-border px-3.5 py-1.5 text-sm font-bold outline-none hover:bg-secondary focus-visible:ring-3 focus-visible:ring-ring aria-[current=page]:border-primary aria-[current=page]:bg-primary aria-[current=page]:text-primary-foreground aria-[current=page]:hover:bg-primary";
 
 export default function DevLayout({ client = apiClient }: { client?: ApiClient }) {
   const { t } = useTranslation();
@@ -40,14 +40,7 @@ export default function DevLayout({ client = apiClient }: { client?: ApiClient }
       </div>
       <nav aria-label={t("dev.tabs.label")} className="flex flex-wrap gap-2">
         {TABS.map(({ to, key }) => (
-          <Link
-            key={to}
-            to={to}
-            className={PILL}
-            activeProps={{
-              className: `${PILL} border-primary bg-primary text-primary-foreground hover:bg-primary`,
-            }}
-          >
+          <Link key={to} to={to} className={PILL}>
             {t(key)}
           </Link>
         ))}

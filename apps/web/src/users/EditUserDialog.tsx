@@ -11,6 +11,7 @@ import {
 import type { ApiClient } from "../api/client.ts";
 import type { components } from "../api/schema";
 import { readProblem, type ApiProblem } from "./apiError.ts";
+import ProjectName from "./ProjectName.tsx";
 
 type UserView = components["schemas"]["UserView"];
 type Role = UserView["role"];
@@ -147,9 +148,7 @@ function EditUserForm({
                 toggleProject(id);
               }}
             />
-            <span dir="ltr" className="font-mono text-[13px]">
-              {id}
-            </span>
+            <ProjectName id={id} among={projectIds} />
           </label>
         ))}
       </fieldset>

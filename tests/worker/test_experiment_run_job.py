@@ -3,7 +3,7 @@ import hashlib
 import json
 import types
 from contextlib import asynccontextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 import pytest
@@ -15,6 +15,9 @@ from rag_foundry_evaluation.dataset import dump_dataset
 from rag_foundry_evaluation.runner import run_id
 from rag_foundry_jobs.experiment_run import ExperimentRunJobPayload
 from rag_foundry_jobs.ports import JobError
+from rag_foundry_techniques.catalogue import load_catalogue
+from rag_foundry_techniques.catalogue_path import resolve_catalogue_path
+from rag_foundry_techniques.registry import TechniqueRegistry
 from rag_foundry_worker import experiment_run_job as worker_job
 from rag_foundry_worker.experiment_run_job import ExperimentRunJobHandler, ExperimentRunRuntime
 
@@ -290,7 +293,13 @@ def test_payload_contract_and_idempotency_key():
     )
 
     assert EXPERIMENT_RUN_JOB_TYPE == "experiment.run"
-    assert experiment_run_idempotency_key("a" * 64, "idx", "R02") == f"experiment:{'a' * 64}:idx:R02"
+    key = experiment_run_idempotency_key("a" * 64, "idx", "R02", "admin", 0)
+    assert key.startswith(f"experiment:{'a' * 64}:idx:R02:") and key.endswith(":0")
+    assert key == experiment_run_idempotency_key("a" * 64, "idx", "R02", "admin", 0)
+    assert key != experiment_run_idempotency_key("a" * 64, "idx", "R02", "admin", 1)
+    assert key != experiment_run_idempotency_key("a" * 64, "idx", "R02", "other", 0)
+    # jobs.idempotency_key is varchar(200); index ids are UUIDs
+    assert len(experiment_run_idempotency_key("a" * 64, "i" * 36, "R02", "\u0645" * 128, 10**6)) <= 200
     with pytest.raises(ValidationError):
         ExperimentRunJobPayload(
             dataset_id="d",
@@ -309,6 +318,25 @@ def test_binding_text_mismatch_fails(monkeypatch, tmp_path):
         with pytest.raises(JobError) as info:
             await handler.run(_Ctx(scope), payload)
         assert info.value.code == "binding_failed"
+
+    asyncio.run(run())
+
+
+def test_unregistered_technique_has_its_own_code(monkeypatch, tmp_path):
+    async def run():
+        scope, _data, experiments, payload, handler = _setup(monkeypatch, tmp_path)
+        runtime = await handler._runtime_factory(_Ctx(scope))
+        empty = TechniqueRegistry(load_catalogue(resolve_catalogue_path(None)))
+
+        async def runtime_factory(_ctx):
+            return replace(runtime, registry=empty)
+
+        handler._runtime_factory = runtime_factory
+        with pytest.raises(JobError) as info:
+            await handler.run(_Ctx(scope), payload)
+        assert info.value.code == str(info.value) == "technique_unavailable"
+        assert info.value.retryable is False
+        assert not experiments.rows
 
     asyncio.run(run())
 

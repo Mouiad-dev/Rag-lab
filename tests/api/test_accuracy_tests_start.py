@@ -17,6 +17,7 @@ from rag_foundry_evaluation.dataset import EvalDataset, dataset_sha256, dump_dat
 from rag_foundry_evaluation.test_sets import TestSetStore
 from rag_foundry_jobs.experiment_run import EXPERIMENT_RUN_JOB_TYPE, experiment_run_idempotency_key
 from rag_foundry_jobs.models import JobRecord, JobStatus
+from rag_foundry_jobs.ports import JobError
 from rag_foundry_providers.adapters.ollama import ollama_embedding_profile
 
 TENANT = str(uuid.uuid4())
@@ -81,14 +82,19 @@ class _Jobs:
     def __init__(self):
         self.specs = []
         self.ids = {}
+        self.payloads = {}
+        self.status = {}
 
     async def enqueue(self, spec):
+        """Like the SQL store: a known key returns the stored job, or a conflict when the payload differs."""
         self.specs.append(spec)
+        if self.payloads.setdefault(spec.idempotency_key, spec.payload) != spec.payload:
+            raise JobError("idempotency_conflict", retryable=False)
         job_id = self.ids.setdefault(spec.idempotency_key, str(uuid.uuid4()))
         return JobRecord(
             job_id=job_id,
             run_id=job_id,
-            status=JobStatus.QUEUED,
+            status=self.status.get(job_id, JobStatus.QUEUED),
             attempt=0,
             scope=spec.scope,
             created_at=NOW,
@@ -153,7 +159,7 @@ def test_admin_starts_with_confirmed_estimate_and_payload_values(env):
         "technique_config": {},
         "requested_by": "admin-1",
     }
-    assert spec.idempotency_key == experiment_run_idempotency_key(sha, VERSION, "R02")
+    assert spec.idempotency_key == experiment_run_idempotency_key(sha, VERSION, "R02", "admin-1", 0)
 
 
 @pytest.mark.parametrize("confirmation", ["0.01", None])
@@ -183,6 +189,40 @@ def test_same_request_uses_same_idempotency_key_and_returns_202_twice(env):
     assert first.status_code == second.status_code == 202
     assert first.json()["job_id"] == second.json()["job_id"]
     assert env.jobs.specs[0].idempotency_key == env.jobs.specs[1].idempotency_key
+
+
+@pytest.mark.parametrize("ended", [JobStatus.FAILED, JobStatus.CANCELLED])
+def test_a_test_that_failed_or_was_cancelled_starts_again_and_a_double_click_stays_one_job(env, ended):
+    first = env.client.post(_url(), json=_body()).json()["job_id"]
+    env.jobs.status[first] = ended
+    second = env.client.post(_url(), json=_body())
+    third = env.client.post(_url(), json=_body())
+    assert second.status_code == third.status_code == 202
+    assert second.json()["job_id"] == third.json()["job_id"] != first
+    assert second.json()["status"] == "queued"
+    env.jobs.status[second.json()["job_id"]] = ended
+    assert env.client.post(_url(), json=_body()).json()["job_id"] not in {first, second.json()["job_id"]}
+
+
+@pytest.mark.parametrize("status", [JobStatus.RUNNING, JobStatus.RETRY_WAIT, JobStatus.SUCCEEDED])
+def test_an_active_or_succeeded_test_returns_the_same_job(env, status):
+    first = env.client.post(_url(), json=_body()).json()["job_id"]
+    env.jobs.status[first] = status
+    again = env.client.post(_url(), json=_body())
+    assert again.json() == {**again.json(), "job_id": first, "status": status.value}
+    assert len(env.jobs.ids) == 1
+
+
+def test_another_admin_can_run_a_test_that_failed_for_the_first(env):
+    first = env.client.post(_url(), json=_body()).json()["job_id"]
+    env.jobs.status[first] = JobStatus.FAILED
+    env.app.dependency_overrides[get_auth_context] = lambda: AuthContext(
+        tenant_id=TENANT, project_ids=(SCOPE.project_id,), actor_id="admin-2", roles=frozenset({"admin"})
+    )
+    response = env.client.post(_url(), json=_body())
+    assert response.status_code == 202, response.text
+    assert response.json()["job_id"] != first
+    assert env.jobs.specs[-1].payload["requested_by"] == "admin-2"
 
 
 def test_member_is_forbidden_without_enqueue(env):

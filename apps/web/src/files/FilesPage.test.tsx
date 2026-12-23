@@ -67,6 +67,10 @@ interface Data {
   filesFail?: boolean;
   versions?: unknown[];
   uploadResult?: unknown;
+  /** The API refuses the upload with this error code. */
+  refuse?: string;
+  /** The request to read a file fails. */
+  readFails?: boolean;
 }
 
 function makeClient(data: Data, calls: string[]) {
@@ -82,11 +86,17 @@ function makeClient(data: Data, calls: string[]) {
       const items = offset > 0 ? [] : (data.files ?? [row()]);
       return Promise.resolve(json({ items, limit: 20, offset }));
     }
+    if (data.refuse !== undefined && req.method === "POST") {
+      return Promise.resolve(json({ error: { code: data.refuse, message: "x" } }, 415));
+    }
     if (p === `${BASE}/documents` && req.method === "POST") {
       return Promise.resolve(json(data.uploadResult ?? version({ version_id: VER_NEW }), 201));
     }
     if (p === `${BASE}/documents/${DOC_A}/versions` && req.method === "POST") {
       return Promise.resolve(json(data.uploadResult ?? version({ version_id: VER_NEW }), 201));
+    }
+    if (p.endsWith("/extractions") && data.readFails === true) {
+      return Promise.resolve(json({ error: { code: "engine_unavailable", message: "x" } }, 503));
     }
     if (p.endsWith("/extractions")) {
       return Promise.resolve(json({ job_id: JOB, status: "queued" }, 202));
@@ -352,9 +362,98 @@ test("a deduplicated upload says it was already added", async () => {
   expect(await screen.findByText("report.pdf was already added.")).toBeInTheDocument();
 });
 
+test.each([
+  ["unsupported_media_type", "files.upload.err.type"],
+  ["empty_upload", "files.upload.err.empty"],
+  ["upload_too_large", "files.upload.err.size"],
+  ["media_type_mismatch", "files.upload.err.mismatch"],
+  ["invalid_text_encoding", "files.upload.err.encoding"],
+  ["invalid_filename", "files.upload.err.name"],
+  ["something_new", "error.upload"],
+] as const)("a refused upload says why (%s)", async (refuse, key) => {
+  spyRequest();
+  setup({ refuse });
+  await screen.findByRole("table", { name: "Files list" });
+  fireEvent.change(screen.getByLabelText("Choose a file"), {
+    target: { files: [new File(["x"], "plan.docx")] },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Add file" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent(en[key]);
+});
+
+test("a Markdown file without a known type is sent as Markdown", async () => {
+  const sent = spyRequest();
+  setup();
+  await screen.findByRole("table", { name: "Files list" });
+  fireEvent.change(screen.getByLabelText("Choose a file"), {
+    target: { files: [new File(["# Hi"], "Notes.MD", { type: "" })] },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Add file" }));
+  await waitFor(() => {
+    expect(sent).toHaveLength(1);
+  });
+  const file = sent[0]?.get("file") as File;
+  expect([file.name, file.type]).toEqual(["Notes.MD", "text/markdown"]);
+});
+
+test("when the new version cannot be read, the button to read it works again", async () => {
+  spyRequest();
+  const data: Data = { files: [row({ status: "not_read", page_count: null })] };
+  setup(data);
+  fireEvent.click(await screen.findByRole("button", { name: "report.pdf" }));
+  const dialog = await screen.findByRole("dialog");
+  const readButton = () => within(dialog).getByRole("button", { name: en["files.sheet.read"] });
+  fireEvent.click(readButton());
+  expect(await within(dialog).findByText(en["files.sheet.readStarted"])).toBeInTheDocument();
+  data.readFails = true;
+  fireEvent.change(within(dialog).getByLabelText("Upload new version"), {
+    target: { files: [new File(["hello"], "note.txt", { type: "text/plain" })] },
+  });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Add version" }));
+  expect(
+    await within(dialog).findByText(new RegExp(en["files.upload.readFailed"])),
+  ).toBeInTheDocument();
+  expect(readButton()).toBeEnabled();
+  expect(within(dialog).queryByText(en["files.sheet.readStarted"])).toBeNull();
+});
+
+test("the list keeps checking while a new version is being read", async () => {
+  spyRequest();
+  const calls = setupDirect({
+    files: [row({ status: "not_read", page_count: null })],
+    versions: [], // version links need the router
+  });
+  fireEvent.click(await screen.findByRole("button", { name: "report.pdf" }));
+  const dialog = await screen.findByRole("dialog");
+  fireEvent.change(within(dialog).getByLabelText("Upload new version"), {
+    target: { files: [new File(["hello"], "note.txt", { type: "text/plain" })] },
+  });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Add version" }));
+  await within(dialog).findByText(en["files.sheet.versionAdded"]);
+  const before = filesGets(calls);
+  await waitFor(() => {
+    expect(filesGets(calls)).toBeGreaterThan(before + 2);
+  });
+});
+
+test("a new version is read right away, like a new file", async () => {
+  spyRequest();
+  const calls = setup();
+  fireEvent.click(await screen.findByRole("button", { name: "report.pdf" }));
+  const dialog = await screen.findByRole("dialog");
+  fireEvent.change(within(dialog).getByLabelText("Upload new version"), {
+    target: { files: [new File(["hello"], "note.txt", { type: "text/plain" })] },
+  });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Add version" }));
+  expect(await within(dialog).findByText(en["files.sheet.versionAdded"])).toBeInTheDocument();
+  expect(
+    calls.filter((c) => c === `POST ${BASE}/documents/${DOC_A}/versions/${VER_NEW}/extractions`),
+  ).toHaveLength(1);
+});
+
 test("a deduplicated new version says it was already added", async () => {
   spyRequest();
-  setup({ uploadResult: version({ deduplicated: true }) });
+  const calls = setup({ uploadResult: version({ deduplicated: true }) });
   fireEvent.click(await screen.findByRole("button", { name: "report.pdf" }));
   const dialog = await screen.findByRole("dialog");
   fireEvent.change(within(dialog).getByLabelText("Upload new version"), {
@@ -362,6 +461,7 @@ test("a deduplicated new version says it was already added", async () => {
   });
   fireEvent.click(within(dialog).getByRole("button", { name: "Add version" }));
   expect(await within(dialog).findByText("This version was already added.")).toBeInTheDocument();
+  expect(calls.filter((c) => c.endsWith("/extractions"))).toEqual([]);
 });
 
 test("after a read starts here the list polls while a row is not read, then stops after 2 minutes", async () => {

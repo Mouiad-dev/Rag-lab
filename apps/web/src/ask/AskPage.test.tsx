@@ -7,6 +7,9 @@ import { createApiClient } from "../api/client.ts";
 import i18n from "../i18n/index.ts";
 import ar from "../i18n/locales/ar.json";
 import en from "../i18n/locales/en.json";
+import { useLongWait } from "./useLongWait.ts";
+
+vi.mock("./useLongWait.ts", () => ({ useLongWait: vi.fn(() => false) }));
 
 const cfg = vi.hoisted(() => ({ id: "33333333-3333-4333-8333-333333333333" }));
 vi.mock("../config.ts", () => ({
@@ -550,6 +553,25 @@ test("a dropped stream reconnects with the last seq as Last-Event-ID", async () 
   expect(calls[0]?.lastEventId).toBeNull();
   expect(calls[1]?.lastEventId).toBe("2");
 }, 10000);
+
+test("a long silence is explained, and the note goes away with the next event", async () => {
+  vi.mocked(useLongWait).mockReturnValue(true);
+  const live = liveStream();
+  stubSse(() => live.response);
+  setup();
+  await ask();
+  live.push(frame(1, "run_started", {}) + stage(2, "understanding", "started"));
+  expect(await screen.findByText(en["ask.slow"])).toBeInTheDocument();
+  // It is asked with a value that changes with every event of this run.
+  await waitFor(() => {
+    expect(vi.mocked(useLongWait)).toHaveBeenCalledWith(expect.stringContaining(`${RUN}:2:`));
+  });
+  vi.mocked(useLongWait).mockReturnValue(false);
+  live.push(stage(3, "understanding", "finished"));
+  await waitFor(() => {
+    expect(screen.queryByText(en["ask.slow"])).toBeNull();
+  });
+});
 
 test("Stop cancels the run, marks the running stop, and clears storage", async () => {
   const live = liveStream();

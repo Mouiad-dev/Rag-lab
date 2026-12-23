@@ -379,6 +379,16 @@ test("a succeeded job refetches /accuracy and says done", async () => {
   await waitFor(() => expect(ofPath(calls, "/accuracy", "GET").length).toBeGreaterThan(before));
 });
 
+test("a cancelled job says so instead of running for ever", async () => {
+  setup({ ...adminOpts, job: () => json(jobOf("job-1", "cancelled")) });
+  await openDialog();
+  await pick("Handbook");
+  await screen.findByText(/Cost: Free/);
+  fireEvent.click(startButton());
+  expect(await screen.findByText(en["accuracy.run.cancelled"])).toBeInTheDocument();
+  expect(screen.queryByText(en["accuracy.run.running"])).toBeNull();
+});
+
 test("a failed job shows the message for its code", async () => {
   setup({ ...adminOpts, job: () => json(jobOf("job-1", "failed", "binding_failed")) });
   await openDialog();
@@ -386,6 +396,32 @@ test("a failed job shows the message for its code", async () => {
   await screen.findByText(/Cost: Free/);
   fireEvent.click(startButton());
   expect(await screen.findByText(en["accuracy.run.bindingFailed"])).toBeInTheDocument();
+});
+
+test.each([
+  ["test_set_incomplete", "accuracy.run.setIncomplete"],
+  ["technique_unavailable", "accuracy.run.techniqueUnavailable"],
+  ["test_set_changed", "accuracy.run.setChanged"],
+  ["test_set_not_found", "accuracy.run.setNotFound"],
+  ["provider_unavailable", "accuracy.run.providerUnavailable"],
+  ["experiment_failed", "accuracy.run.notScored"],
+])("a job that failed with %s shows its own sentence", async (code, key) => {
+  setup({ ...adminOpts, job: () => json(jobOf("job-1", "failed", code)) });
+  await openDialog();
+  await pick("Handbook");
+  await screen.findByText(/Cost: Free/);
+  fireEvent.click(startButton());
+  expect(await screen.findByText(i18n.t(key))).toBeInTheDocument();
+  expect(screen.queryByText(en["accuracy.run.failed"])).not.toBeInTheDocument();
+});
+
+test("a failed job with an unknown code shows the general sentence", async () => {
+  setup({ ...adminOpts, job: () => json(jobOf("job-1", "failed", "job_handler_error")) });
+  await openDialog();
+  await pick("Handbook");
+  await screen.findByText(/Cost: Free/);
+  fireEvent.click(startButton());
+  expect(await screen.findByText(en["accuracy.run.failed"])).toBeInTheDocument();
 });
 
 test("a job status error stops polling and shows the generic failed text", async () => {
@@ -560,7 +596,7 @@ test("switching the search type keeps the trend points and shows the trend label
   fireEvent.click(within(group).getByRole("button", { name: en["accuracy.technique.words"] }));
   expect(screen.getAllByRole("button", { name: /: (60|80)%/ })).toHaveLength(2);
   expect(screen.getByText("Search type: Meaning")).toBeInTheDocument();
-  expect(screen.getByText(/last 2 tests/)).toBeInTheDocument();
+  expect(screen.getByText(/last tests: 2/)).toBeInTheDocument();
   expect(screen.getByText("case-w")).toBeInTheDocument();
   expect(screen.queryByText("case-m")).not.toBeInTheDocument();
 });

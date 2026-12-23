@@ -35,6 +35,7 @@ from rag_foundry_api.me import register_me_routes
 from rag_foundry_api.oidc import build_oidc_authenticator, oidc_configured
 from rag_foundry_api.page_sets import register_page_set_routes
 from rag_foundry_api.passwords import PasswordService
+from rag_foundry_api.pipeline_status import register_pipeline_status_routes
 from rag_foundry_api.pipelines import register_pipeline_routes
 from rag_foundry_api.retrieval import register_retrieval_routes
 from rag_foundry_api.run_stream import SseDisconnectGuard, register_run_stream_routes, warn_if_multi_process
@@ -106,6 +107,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     register_settings_view_routes(app)
     register_controls_routes(app)
     register_pipeline_routes(app)
+    register_pipeline_status_routes(app)
     register_saved_pipeline_routes(app)
     register_experiment_routes(app)
     register_accuracy_routes(app)

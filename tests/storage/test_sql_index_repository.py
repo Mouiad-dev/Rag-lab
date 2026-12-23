@@ -148,6 +148,11 @@ async def test_database_guards_and_migration_roundtrip():
             {"h": "b" * 64, "i": version.id},
             "invalid index version update",
         )
+        await rejected(
+            "UPDATE index_versions SET state='failed', planned_chunk_count=5 WHERE id=:i",
+            {"i": version.id},
+            "invalid index version update",
+        )
         second = await repo.create_index_version(scope, make_new_index_version((view.id,)))
         async with factory.database().sessionmaker() as session, session.begin():
             await session.execute(text("UPDATE index_versions SET state='failed' WHERE id=:i"), {"i": second.id})
@@ -172,6 +177,27 @@ async def test_database_guards_and_migration_roundtrip():
             {"h": "b" * 64, "i": version.id},
             "invalid index version update",
         )
+        await rejected(
+            "INSERT INTO index_versions SELECT (jsonb_populate_record(v, jsonb_build_object("
+            "'id', gen_random_uuid(), 'planned_chunk_count', -1))).* FROM index_versions v WHERE v.id=:i",
+            {"i": version.id},
+            "ck_index_versions_planned_chunk_count",
+        )
+        await asyncio.to_thread(run_migrations, _url(), "downgrade", "0027_credentials")
+        column = (
+            "SELECT count(*) FROM information_schema.columns WHERE table_schema=current_schema() "
+            "AND table_name='index_versions' AND column_name='planned_chunk_count'"
+        )
+        async with factory.databases[0].engine.connect() as connection:
+            assert await connection.scalar(text(column)) == 0
+        await asyncio.to_thread(run_migrations, _url(), "upgrade", "head")
+        async with factory.databases[0].engine.connect() as connection:
+            assert await connection.scalar(text(column)) == 1
+            # The old plan is not invented for rows that existed before the column.
+            planned = await connection.scalar(
+                text("SELECT planned_chunk_count FROM index_versions WHERE id=:i"), {"i": version.id}
+            )
+            assert planned is None
         # Alembic runs its own event loop, so it must not run on this test's loop.
         await asyncio.to_thread(run_migrations, _url(), "downgrade", "0002_extraction_views")
         async with factory.databases[0].engine.connect() as connection:

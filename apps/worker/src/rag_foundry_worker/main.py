@@ -20,6 +20,7 @@ from rag_foundry_domain import LOCAL_DEV_SCOPE
 from rag_foundry_domain.runtime_settings import RuntimeSettings, load_runtime_settings_file
 from rag_foundry_domain.settings_store import RuntimeSettingsService
 from rag_foundry_indexing import IndexService
+from rag_foundry_indexing.retrievers import register_builtin_plugins as register_indexing_plugins
 from rag_foundry_ingestion.anchor_service import AnchorService
 from rag_foundry_jobs.experiment_run import EXPERIMENT_RUN_JOB_TYPE
 from rag_foundry_jobs.extraction import EXTRACTION_JOB_TYPE
@@ -199,6 +200,7 @@ async def _serve(settings: Settings, heartbeat_file: Path | None) -> None:
             technique_registry = TechniqueRegistry(
                 load_catalogue(resolve_catalogue_path(settings.techniques_catalogue_path))
             )
+            register_indexing_plugins(technique_registry)
             return ExperimentRunRuntime(
                 database.uow,
                 store,

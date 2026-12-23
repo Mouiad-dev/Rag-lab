@@ -1,4 +1,4 @@
-"""Durable handler that rebuilds an index version with new C05 piece settings (ADR-0037 D11)."""
+"""Durable handler that builds an index version from named views or from the views of an old version (ADR-0037 D11)."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ from rag_foundry_chunking import RecursiveChunker, RecursiveConfig
 from rag_foundry_domain import IntakeError, NotFoundError
 from rag_foundry_domain.uow import UnitOfWorkFactory
 from rag_foundry_indexing import IndexService
-from rag_foundry_jobs.index_build import IndexBuildJobPayload
+from rag_foundry_jobs.index_build import INDEX_BUILD_TIMEOUT_S, IndexBuildJobPayload
 from rag_foundry_jobs.ports import JobContext, JobError
 from rag_foundry_providers.errors import ProviderError
 from rag_foundry_providers.ports import EmbeddingModel
@@ -28,7 +28,7 @@ class IndexBuildRuntime:
 class IndexBuildJobHandler:
     payload_model = IndexBuildJobPayload
     needs_sandbox = None
-    timeout_s = 1800
+    timeout_s = INDEX_BUILD_TIMEOUT_S
 
     def __init__(self, runtime_factory: Callable[[JobContext], Awaitable[IndexBuildRuntime]]) -> None:
         self._runtime_factory = runtime_factory
@@ -36,16 +36,18 @@ class IndexBuildJobHandler:
     async def run(self, ctx: JobContext, payload: IndexBuildJobPayload) -> None:
         runtime = await self._runtime_factory(ctx)
         try:
-            async with runtime.uow(read_only=True) as uow:
-                source = await uow.indexes.get_index_version(ctx.scope, payload.source_index_version_id)
+            if payload.extraction_view_ids is not None:
+                view_ids = tuple(payload.extraction_view_ids)  # build() loads each view through the job's scope
+            else:
+                async with runtime.uow(read_only=True) as uow:
+                    source = await uow.indexes.get_index_version(ctx.scope, payload.source_index_version_id)
+                view_ids = tuple(source.extraction_view_ids)
             if runtime.embedder.profile.capabilities.local is not True:
                 raise JobError("non_local_model", retryable=False)
             chunker = RecursiveChunker(
                 RecursiveConfig(chunk_size=payload.chunk_size, chunk_overlap=payload.chunk_overlap)
             )
-            version = await runtime.index_service.build(
-                ctx.scope, tuple(source.extraction_view_ids), chunker, runtime.embedder
-            )
+            version = await runtime.index_service.build(ctx.scope, view_ids, chunker, runtime.embedder)
         except NotFoundError:
             raise JobError("index_source_not_found", retryable=False) from None
         except ProviderError:

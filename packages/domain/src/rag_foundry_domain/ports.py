@@ -18,6 +18,7 @@ from rag_foundry_domain.indexing import (
     ScoredChunk,
 )
 from rag_foundry_domain.knowledge import KnowledgeGraph
+from rag_foundry_domain.pipeline_status import CorpusStats, IndexStatus
 from rag_foundry_domain.representations import NewRepresentation, RepresentationSet, ScoredRepresentation
 from rag_foundry_domain.summary_tree import SummaryTree
 
@@ -104,6 +105,14 @@ class ExtractionRepository(Protocol):
         """Ordered by created_at, then id."""
         ...
 
+    async def corpus_stats(self, scope: Scope) -> CorpusStats:
+        """Totals of the scope's documents, versions and newest views. A bounded number of queries."""
+        ...
+
+    async def latest_view_ids(self, scope: Scope, *, limit: int) -> tuple[str, ...]:
+        """Newest view of every document's latest version, ascending by id, at most `limit`."""
+        ...
+
 
 @runtime_checkable
 class IndexRepository(Protocol):
@@ -125,6 +134,13 @@ class IndexRepository(Protocol):
         """List the scope's index versions ordered by created_at desc, then id desc.
 
         limit must be 1..100 and offset >= 0, otherwise ValueError.
+        """
+        ...
+
+    async def index_status(self, scope: Scope, *, building_since: datetime) -> IndexStatus:
+        """Newest ready index, newest running build and how many read files are not in the ready index.
+
+        A build started before `building_since`, or before the ready index, is not reported.
         """
         ...
 

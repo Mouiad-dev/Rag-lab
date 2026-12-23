@@ -58,6 +58,8 @@ class JobError(Exception):
             "index_build_failed",
             "test_set_not_found",
             "test_set_changed",
+            "test_set_incomplete",
+            "technique_unavailable",
             "binding_failed",
             "experiment_failed",
         }
@@ -116,6 +118,15 @@ class JobQueue(Protocol):
     async def enqueue(self, spec: JobSpec) -> JobRecord: ...
 
     async def get(self, job_id: str, scope: Scope) -> JobRecord: ...
+
+    async def list_recent(
+        self, scope: Scope, *, job_types: tuple[str, ...], ended_since: datetime, limit: int
+    ) -> list[JobListItem]:
+        """Jobs of these types that are active or ended at or after `ended_since`.
+
+        Active jobs come first, then newest first, so `limit` drops ended jobs before active ones.
+        """
+        ...
 
     async def list(
         self, scope: Scope, *, limit: int, before: datetime | None, before_id: str | None = None

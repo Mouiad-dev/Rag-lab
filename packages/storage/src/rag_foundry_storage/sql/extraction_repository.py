@@ -9,6 +9,7 @@ from typing import Any
 
 from rag_foundry_domain import NotFoundError, Scope, new_id
 from rag_foundry_domain.extraction import ExtractionKey, ExtractionOutcome, ExtractionView, NewExtraction
+from rag_foundry_domain.pipeline_status import CorpusStats
 from sqlalchemy import insert, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -17,6 +18,17 @@ from rag_foundry_storage.sql.models import DocumentVersionRow, ExtractionViewRow
 from rag_foundry_storage.sql.repository import _canonical_uuid4
 
 _VIEW_LOCK = text("SELECT pg_advisory_xact_lock(hashtextextended('view:' || CAST(:document_version_id AS text), 0))")
+
+# `newest` holds the newest view of every document's latest version. Parameters: t (tenant), p (project).
+NEWEST_VIEWS = """WITH latest AS (
+    SELECT DISTINCT ON (document_id) id, document_id FROM document_versions
+    WHERE tenant_id=:t AND project_id=:p ORDER BY document_id, version_number DESC
+), newest AS (
+    SELECT DISTINCT ON (v.document_version_id) v.id, v.page_count, v.char_count, v.block_count
+    FROM extraction_views v JOIN latest l ON l.id = v.document_version_id
+    WHERE v.tenant_id=:t AND v.project_id=:p
+    ORDER BY v.document_version_id, v.created_at DESC, v.id DESC
+) """
 
 
 def _view(row: Any) -> ExtractionView:
@@ -138,3 +150,49 @@ class SqlExtractionRepository:
                 )
             ).scalars()
             return [_view(r) for r in rows]
+
+    async def corpus_stats(self, scope: Scope) -> CorpusStats:
+        async with read(self._session) as session:
+            row = (
+                (
+                    await session.execute(
+                        text(
+                            NEWEST_VIEWS
+                            + """SELECT
+                            (SELECT count(*) FROM documents WHERE tenant_id=:t AND project_id=:p) AS files,
+                            (SELECT count(*) FROM document_versions WHERE tenant_id=:t AND project_id=:p) AS versions,
+                            (SELECT max(created_at) FROM document_versions
+                             WHERE tenant_id=:t AND project_id=:p) AS last_added_at,
+                            (SELECT count(*) FROM latest) AS latest_versions,
+                            count(*) AS files_read,
+                            sum(page_count) AS pages,
+                            coalesce(sum(char_count), 0) AS chars,
+                            coalesce(sum(block_count), 0) AS blocks
+                            FROM newest"""
+                        ),
+                        {"t": scope.tenant_id, "p": scope.project_id},
+                    )
+                )
+                .mappings()
+                .one()
+            )
+            return CorpusStats(
+                files=row["files"],
+                versions=row["versions"],
+                last_added_at=None if row["last_added_at"] is None else row["last_added_at"].astimezone(UTC),
+                files_read=row["files_read"],
+                files_waiting=row["latest_versions"] - row["files_read"],
+                pages=None if row["pages"] is None else int(row["pages"]),
+                chars=int(row["chars"]),
+                blocks=int(row["blocks"]),
+            )
+
+    async def latest_view_ids(self, scope: Scope, *, limit: int) -> tuple[str, ...]:
+        if limit < 1:
+            raise ValueError("invalid limit")
+        async with read(self._session) as session:
+            rows = await session.execute(
+                text(NEWEST_VIEWS + "SELECT id FROM newest ORDER BY id LIMIT :l"),
+                {"t": scope.tenant_id, "p": scope.project_id, "l": limit},
+            )
+            return tuple(str(row[0]) for row in rows)

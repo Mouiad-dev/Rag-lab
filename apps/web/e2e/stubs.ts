@@ -160,6 +160,29 @@ const RUN_ITEM: Schemas["UsageRunItem"] = {
   technique_id: "R02",
 };
 
+// Two files that were read and are searchable; nothing is running.
+const PIPELINE_STATUS: Schemas["PipelineStatusView"] = {
+  contract_version: "1.0",
+  at: "2026-11-02T10:00:00Z",
+  files: { count: 2, versions: 2, last_added_at: "2026-11-01T10:00:00Z" },
+  reading: { files_read: 2, files_waiting: 0, pages: 12, chars: 5400, blocks: 30 },
+  index: {
+    ready: {
+      id: "00000000-0000-4000-8000-0000000003a1",
+      chunk_count: 24,
+      files: 2,
+      embedding_model: "bge-m3",
+      embedding_dim: 1024,
+      chunker_id: "C05",
+      ready_at: "2026-11-01T10:05:00Z",
+      build_ms: 4200,
+    },
+    building: null,
+    files_not_indexed: 0,
+  },
+  jobs: [],
+};
+
 /** Exact GET responses by path pattern; first match wins. */
 const GET_STUBS: Stub[] = [
   [/^\/health$/, { status: "ok", version: "0.0.0-e2e" }],
@@ -169,6 +192,7 @@ const GET_STUBS: Stub[] = [
   [new RegExp(`^${PROJECT}/files$`), FILES],
   [new RegExp(`^${PROJECT}/documents$`), { items: DOCS, offset: 0, limit: 100 }],
   [new RegExp(`^${PROJECT}/index-versions$`), []],
+  [new RegExp(`^${PROJECT}/pipeline-status$`), PIPELINE_STATUS],
   [new RegExp(`^${PROJECT}/pipelines$`), []],
   [new RegExp(`^${PROJECT}/experiments$`), { items: [], next_before: null, next_before_id: null }],
   [new RegExp(`^${PROJECT}/jobs$`), JOBS],

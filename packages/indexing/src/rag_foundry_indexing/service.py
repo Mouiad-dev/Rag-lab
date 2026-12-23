@@ -108,6 +108,7 @@ class IndexService:
             extraction_view_ids=tuple(sorted(view.id for view, _ in loaded)),
             corpus_sha256=corpus_sha256_for((v.id, v.payload_sha256) for v, _ in loaded),
             unanchored_chunk_count=unanchored,
+            planned_chunk_count=len(prepared),
         )
         async with self._uow() as uow:
             version = await uow.indexes.create_index_version(scope, new)

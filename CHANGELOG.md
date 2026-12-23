@@ -5,6 +5,38 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 Versions are tracked in the workspace packages and `apps/web/package.json`; `scripts/release.py check` verifies they agree.
 
+## [1.3.0] - unreleased
+
+Work on branch `v1.3/pipeline-3d`, on top of 1.2.0.
+
+### Added
+
+- Live 3D view of the whole pipeline on the How it works page (`/flow`): 12 steps that you can turn, click and walk through. Ask a question or add a file there and watch the real run go through: each step lights up when it works and shows the number and time the system reported. Nothing moves when nothing runs. The last question can be replayed from its stored events. English and Arabic, light and dark, desktop and phone. No 3D library is used.
+- "Make them searchable": admins can index every file that was read, from the 3D view. Before this, a file added in the web app was read but never reached the search index; only the `rag-foundry-index` command could add it.
+- `GET /projects/{id}/pipeline-status` with real counts, job states and index build progress, and `POST /projects/{id}/index-versions` to index all read files. Migration 0028 adds `index_versions.planned_chunk_count`.
+- A link from Ask to the How it works page.
+
+### Fixed
+
+- Accuracy tests work with the real worker: it never loaded the search techniques, so every test failed. A failed test can be started again, the list of questions to look at shows real results, and an error says what is wrong.
+- A test set that does not cover all files stops before the run and says so. Scores would not be fair otherwise.
+- A question that waits for a slow local model says so after 15 seconds.
+- If a local model cannot be reached, the error comes after a few seconds instead of about half a minute. Online models keep the longer wait before a retry.
+- A refused upload says why. A new file version is read right away.
+- Add user and Edit user show "This project" and a short id instead of a long id.
+
+### Known limits
+
+- Reading a file has no progress inside it: Extract, Normalize and Source anchors run in one job and light up together.
+- Questions from Ask do not use the Rerank step yet; the view says so.
+- An index holds at most 100 files.
+
+### Not run
+
+- Migration 0028 and the new SQL on Postgres before the first CI run.
+- The live view with real Ollama models, on a real phone, or with a screen reader.
+- A native-speaker review of the new Arabic text.
+
 ## [1.2.0] - unreleased
 
 Work on branch `v1.2/calm-ui-and-login`, not yet merged. The package versions are still 0.1.0. Details and exact results are in `docs/PROGRESS.md` (P11 rows).

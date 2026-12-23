@@ -3,6 +3,7 @@ import hashlib
 import math
 import uuid
 from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -460,5 +461,28 @@ def test_second_batch_add_chunks_failure_exits_before_mark_failed(tmp_path):
         assert factory.rolled_back == 1
         assert (await env.index.get_index_version(env.scope, indexes.version.id)).state is IndexState.FAILED
         assert [row.ordinal for row in await env.index.list_chunks(env.scope, indexes.version.id)] == [0, 1]
+
+    asyncio.run(run())
+
+
+def test_plan_is_stored_and_saved_chunks_grow_to_it(tmp_path):
+    async def run():
+        env = await _env(tmp_path)
+        since = datetime.now(UTC) - timedelta(minutes=1)
+        seen = []
+
+        class Watching(LexicalTestEmbedder):
+            async def embed(self, texts, *, input_type="document"):
+                building = (await env.index.index_status(env.scope, building_since=since)).building
+                seen.append((building.chunks_saved, building.chunks_planned))
+                return await super().embed(texts, input_type=input_type)
+
+        version = await env.service(batch_size=2).build(env.scope, (env.view.id,), env.chunker, Watching())
+        assert len(seen) > 2
+        assert [saved for saved, _ in seen] == [2 * i for i in range(len(seen))]
+        assert {planned for _, planned in seen} == {version.chunk_count}
+        assert version.planned_chunk_count == version.chunk_count
+        status = await env.index.index_status(env.scope, building_since=since)
+        assert status.building is None and status.ready.id == version.id
 
     asyncio.run(run())

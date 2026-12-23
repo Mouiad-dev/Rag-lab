@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import type { components } from "../api/schema";
 import type { ApiClient } from "../api/client.ts";
 import { PROJECT_ID } from "../config.ts";
+import { UploadError } from "./uploadError.ts";
 
 export type FileRow = components["schemas"]["FileRowView"];
 export type VersionRow = components["schemas"]["VersionResponse"];
@@ -49,9 +50,25 @@ export function useFileVersions(client: ApiClient, documentId: string) {
   });
 }
 
+function errorCode(error: unknown): string | null {
+  const code = (error as { error?: { code?: unknown } } | undefined)?.error?.code;
+  return typeof code === "string" ? code : null;
+}
+
+const TYPE_BY_ENDING: Record<string, string> = {
+  txt: "text/plain",
+  md: "text/markdown",
+  markdown: "text/markdown",
+  html: "text/html",
+  htm: "text/html",
+  pdf: "application/pdf",
+};
+
 function formOf(file: File): FormData {
+  // Some systems do not know a type for .md; without one the API would refuse a valid file.
+  const type = file.type || TYPE_BY_ENDING[file.name.split(".").pop()?.toLowerCase() ?? ""];
   const form = new FormData();
-  form.append("file", file);
+  form.append("file", type === file.type || !type ? file : new File([file], file.name, { type }));
   return form;
 }
 
@@ -63,7 +80,7 @@ export async function uploadFile(client: ApiClient, file: File): Promise<Version
     body: formOf(file) as never,
   });
   if (error || !data) {
-    throw new Error("upload_failed");
+    throw new UploadError(errorCode(error));
   }
   return data;
 }
@@ -81,16 +98,17 @@ export async function uploadVersion(
     },
   );
   if (error || !data) {
-    throw new Error("upload_failed");
+    throw new UploadError(errorCode(error));
   }
   return data;
 }
 
+/** Queue the reading job of a version and return its state; asking twice gives the same job. */
 export async function enqueueRead(
   client: ApiClient,
   documentId: string,
   versionId: string,
-): Promise<void> {
+): Promise<{ jobId: string; failed: boolean }> {
   const { data, error } = await client.POST(
     "/api/v1/projects/{project_id}/documents/{document_id}/versions/{version_id}/extractions",
     {
@@ -102,6 +120,10 @@ export async function enqueueRead(
   if (error || !data) {
     throw new Error("extraction_request_failed");
   }
+  return {
+    jobId: data.job_id,
+    failed: data.status === "failed" || data.status === "cancelled",
+  };
 }
 
 /** Short label key for a media type; null when the raw type should be shown. */
