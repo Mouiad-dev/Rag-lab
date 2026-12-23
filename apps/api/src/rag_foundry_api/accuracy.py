@@ -12,6 +12,7 @@ from fastapi import FastAPI, Query, Request
 from rag_foundry_contracts.accuracy import (
     AccuracyOverviewView,
     AccuracyTestView,
+    AnswerCheckView,
     ReviewRowView,
     TechniqueScoreView,
     TestRunEstimateView,
@@ -27,6 +28,7 @@ from rag_foundry_domain.controls import StoredControl, resolve_controls
 from rag_foundry_domain.controls_service import ControlsMonthlyCap
 from rag_foundry_domain.experiments import ExperimentRun, ExperimentRunSummary
 from rag_foundry_domain.indexing import IndexState
+from rag_foundry_evaluation.answer_checks import AnswerChecks, read_answer_checks, summarize_answers
 from rag_foundry_evaluation.dataset import dataset_sha256
 from rag_foundry_evaluation.test_sets import TestSetStore
 from rag_foundry_jobs.experiment_run import (
@@ -44,6 +46,44 @@ from rag_foundry_api.deps import JobsDep, SettingsDep, UowDep
 from rag_foundry_api.errors import api_error
 from rag_foundry_api.experiments import _require_uow
 from rag_foundry_api.views import JobAccepted
+
+_REVIEW_ORDER = (
+    "error",
+    "answer_failed",
+    "should_decline",
+    "answer_not_backed",
+    "source_wrong",
+    "withheld",
+    "declined",
+    "not_found",
+    "found_late",
+)
+
+
+def _answer_review(checks: AnswerChecks, split: str, label: str) -> list[ReviewRowView]:
+    """One row per question whose answer needs a look: the most serious finding only."""
+    review = []
+    for row in checks.rows:
+        if row.split != split:
+            continue
+        if row.status == "error":
+            verdict = "answer_failed"
+        elif row.status == "withheld":
+            verdict = "withheld"
+        elif not row.answerable and row.status == "answered":
+            verdict = "should_decline"
+        elif row.support in ("unsupported", "partially_supported"):
+            verdict = "answer_not_backed"
+        elif row.citations_right < row.citations:
+            verdict = "source_wrong"
+        elif row.answerable and row.status == "abstained":
+            verdict = "declined"
+        else:
+            continue
+        review.append(
+            ReviewRowView(case_id=row.case_id, technique_label=label, verdict=verdict, first_relevant_rank=None)
+        )
+    return review
 
 
 def summarize_record(results: Any) -> dict[str, Any] | None:
@@ -107,17 +147,23 @@ def summarize_record(results: Any) -> dict[str, Any] | None:
                 first_relevant_rank=rank,
             )
         )
-    priority = {"error": 0, "not_found": 1, "found_late": 2}
-    review.sort(key=lambda item: (priority[item.verdict], item.case_id))
+    checks = read_answer_checks(results)
+    answers = None if checks is None else summarize_answers(checks, split)
+    if checks is not None:
+        review += _answer_review(checks, split, techniques[0].label)
+    review.sort(key=lambda item: (_REVIEW_ORDER.index(item.verdict), item.case_id))
     return {
         "split": split,
         "techniques": techniques,
         "review": review[:20],
-        "faithfulness": None,
-        "citation_accuracy": None,
-        "abstention_correctness": None,
+        "answers": None
+        if answers is None
+        else AnswerCheckView(**answers.model_dump(include=set(AnswerCheckView.model_fields))),
+        "faithfulness": None if answers is None else answers.faithfulness,
+        "citation_accuracy": None if answers is None else answers.citation_accuracy,
+        "abstention_correctness": None if answers is None else answers.abstention_correctness,
         "ttft_ms": None,
-        "end_to_end_ms": None,
+        "end_to_end_ms": None if answers is None else answers.median_answer_ms,
     }
 
 

@@ -122,3 +122,61 @@ def test_old_record_with_two_splits_stays_readable_without_mixing_the_splits():
     view = summarize_record(_without_row_split(new))
     assert view["techniques"] == expected
     assert view["review"] == []
+
+
+def _row(case_id, status="answered", **over):
+    row = {"case_id": case_id, "split": "validation", "answerable": True, "status": status}
+    return row | ({"citations": 1, "citations_right": 1, "support": "supported", "answer_ms": 2000.0} | over)
+
+
+def _with_answers(*rows):
+    record = _write_record()
+    record["answers"] = {
+        "format_version": "1",
+        "technique_id": "R02",
+        "answer_model": "writer",
+        "judge_model": "checker",
+        "rubric_id": "answer-support",
+        "rubric_version": "1",
+        "prompt_sha256": "0" * 64,
+        "citation_min_overlap": 0.5,
+        "rows": list(rows),
+    }
+    return record
+
+
+def test_answer_scores_and_one_finding_per_question():
+    view = summarize_record(
+        _with_answers(
+            _row("good"),
+            _row("bad-answer", support="unsupported", citations_right=0),
+            _row("bad-place", citations_right=0),
+            _row("gave-up", "abstained", citations=0, citations_right=0, support=None),
+            _row("made-up", answerable=False, citations_right=0),
+            _row("broken", "error", error="RunError:run_timeout", citations=0, support=None, answer_ms=None),
+            _row("other-split", split="dev", support="unsupported"),
+        )
+    )
+    assert view["faithfulness"] == 0.75
+    assert view["citation_accuracy"] == 0.333333
+    assert view["abstention_correctness"] == 0.0
+    assert (view["end_to_end_ms"], view["ttft_ms"]) == (2000.0, None)
+    assert (view["answers"].answer_model, view["answers"].judge_model) == ("writer", "checker")
+    assert (view["answers"].n_questions, view["answers"].n_errors) == (6, 1)
+    assert _review(view) == [
+        ("ar-diacritic", "error", None),
+        ("broken", "answer_failed", None),
+        ("made-up", "should_decline", None),
+        ("bad-answer", "answer_not_backed", None),
+        ("bad-place", "source_wrong", None),
+        ("gave-up", "declined", None),
+        ("en-variant", "not_found", None),
+        ("mixed", "found_late", 2),
+    ]
+
+
+def test_search_only_record_has_no_answer_scores():
+    view = summarize_record(_write_record())
+    assert view["answers"] is None
+    assert view["faithfulness"] is view["citation_accuracy"] is view["abstention_correctness"] is None
+    assert view["end_to_end_ms"] is None

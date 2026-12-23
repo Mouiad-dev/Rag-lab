@@ -18,8 +18,8 @@
         "additionalProperties": false,
         "properties": {
           "contract_version": {
-            "const": "1.2",
-            "default": "1.2",
+            "const": "1.3",
+            "default": "1.3",
             "title": "Contract Version",
             "type": "string"
           },
@@ -66,6 +66,16 @@
               }
             ],
             "title": "Abstention Correctness"
+          },
+          "answers": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AnswerCheckView"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "citation_accuracy": {
             "anyOf": [
@@ -160,6 +170,7 @@
           "split",
           "techniques",
           "review",
+          "answers",
           "faithfulness",
           "citation_accuracy",
           "abstention_correctness",
@@ -403,6 +414,81 @@
           "results"
         ],
         "title": "AnchorResolveResponse",
+        "type": "object"
+      },
+      "AnswerCheckView": {
+        "additionalProperties": false,
+        "description": "How many questions stand behind each answer score. Null on a test that checked search only.",
+        "properties": {
+          "answer_model": {
+            "title": "Answer Model",
+            "type": "string"
+          },
+          "judge_model": {
+            "title": "Judge Model",
+            "type": "string"
+          },
+          "n_answered": {
+            "title": "N Answered",
+            "type": "integer"
+          },
+          "n_citations": {
+            "title": "N Citations",
+            "type": "integer"
+          },
+          "n_errors": {
+            "title": "N Errors",
+            "type": "integer"
+          },
+          "n_judged": {
+            "title": "N Judged",
+            "type": "integer"
+          },
+          "n_not_run": {
+            "title": "N Not Run",
+            "type": "integer"
+          },
+          "n_questions": {
+            "title": "N Questions",
+            "type": "integer"
+          },
+          "n_too_long": {
+            "title": "N Too Long",
+            "type": "integer"
+          },
+          "n_unanswerable": {
+            "title": "N Unanswerable",
+            "type": "integer"
+          },
+          "n_unanswerable_total": {
+            "title": "N Unanswerable Total",
+            "type": "integer"
+          },
+          "n_withheld": {
+            "title": "N Withheld",
+            "type": "integer"
+          },
+          "technique_id": {
+            "title": "Technique Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "technique_id",
+          "answer_model",
+          "judge_model",
+          "n_questions",
+          "n_not_run",
+          "n_errors",
+          "n_answered",
+          "n_withheld",
+          "n_judged",
+          "n_too_long",
+          "n_citations",
+          "n_unanswerable",
+          "n_unanswerable_total"
+        ],
+        "title": "AnswerCheckView",
         "type": "object"
       },
       "AnswerDeltaEvent": {
@@ -4699,7 +4785,13 @@
             "enum": [
               "not_found",
               "error",
-              "found_late"
+              "found_late",
+              "answer_failed",
+              "should_decline",
+              "declined",
+              "withheld",
+              "answer_not_backed",
+              "source_wrong"
             ],
             "title": "Verdict",
             "type": "string"
@@ -6344,8 +6436,8 @@
             "title": "Blocked Reason"
           },
           "contract_version": {
-            "const": "1.2",
-            "default": "1.2",
+            "const": "1.3",
+            "default": "1.3",
             "title": "Contract Version",
             "type": "string"
           },
