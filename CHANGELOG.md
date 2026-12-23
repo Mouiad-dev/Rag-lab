@@ -21,6 +21,7 @@ Work on branch `v1.3/pipeline-3d`, on top of 1.2.0.
 - Accuracy tests work with the real worker: it never loaded the search techniques, so every test failed. A failed test can be started again, the list of questions to look at shows real results, and an error says what is wrong.
 - A test set that does not cover all files stops before the run and says so. Scores would not be fair otherwise.
 - A question that waits for a slow local model says so after 15 seconds.
+- If a local model cannot be reached, the error comes after a few seconds instead of about half a minute. Online models keep the longer wait before a retry.
 - A refused upload says why. A new file version is read right away.
 - Add user and Edit user show "This project" and a short id instead of a long id.
 
