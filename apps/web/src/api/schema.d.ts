@@ -1194,10 +1194,10 @@ export interface components {
         AccuracyOverviewView: {
             /**
              * Contract Version
-             * @default 1.2
+             * @default 1.3
              * @constant
              */
-            contract_version: "1.2";
+            contract_version: "1.3";
             latest: components["schemas"]["AccuracyTestView"] | null;
             /** Trend */
             trend: components["schemas"]["TrendPointView"][];
@@ -1208,6 +1208,7 @@ export interface components {
         AccuracyTestView: {
             /** Abstention Correctness */
             abstention_correctness: number | null;
+            answers: components["schemas"]["AnswerCheckView"] | null;
             /** Citation Accuracy */
             citation_accuracy: number | null;
             /** Dataset Id */
@@ -1323,6 +1324,30 @@ export interface components {
             contract_version: string;
             /** Results */
             results: components["schemas"]["AnchorResolution"][];
+        };
+        /**
+         * AnswerCheckView
+         * @description How many questions stand behind each answer score. Null on a test that checked search only.
+         */
+        AnswerCheckView: {
+            /** Answer Model */
+            answer_model: string;
+            /** Judge Model */
+            judge_model: string;
+            /** N Answered */
+            n_answered: number;
+            /** N Citations */
+            n_citations: number;
+            /** N Errors */
+            n_errors: number;
+            /** N Judged */
+            n_judged: number;
+            /** N Not Run */
+            n_not_run: number;
+            /** N Questions */
+            n_questions: number;
+            /** N Unanswerable */
+            n_unanswerable: number;
         };
         /** AnswerDeltaEvent */
         AnswerDeltaEvent: {
@@ -2870,7 +2895,7 @@ export interface components {
              * Verdict
              * @enum {string}
              */
-            verdict: "not_found" | "error" | "found_late";
+            verdict: "not_found" | "error" | "found_late" | "answer_failed" | "should_decline" | "declined" | "answer_not_backed" | "source_wrong";
         };
         /** RunCancelledEvent */
         RunCancelledEvent: {
@@ -3439,10 +3464,10 @@ export interface components {
             blocked_reason: ("paid_calls_off" | "cost_unbounded" | "monthly_cap_reached" | "test_runs_local_only") | null;
             /**
              * Contract Version
-             * @default 1.2
+             * @default 1.3
              * @constant
              */
-            contract_version: "1.2";
+            contract_version: "1.3";
             /** Dataset Id */
             dataset_id: string;
             /** Dataset Version */

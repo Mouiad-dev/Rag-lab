@@ -246,7 +246,7 @@ test("Generate says what its number counts", () => {
 test("Evaluate shows the last test's hit rate, or nothing without a test", () => {
   const overview = (rates: (number | null)[]) =>
     ({
-      contract_version: "1.2",
+      contract_version: "1.3",
       latest: null,
       unreadable: 0,
       trend: rates.map((r, i) => ({

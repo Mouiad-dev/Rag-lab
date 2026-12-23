@@ -146,9 +146,20 @@ const score = (id: string, hit: number): Schemas["TechniqueScoreView"] => ({
 });
 
 const ACCURACY: Schemas["AccuracyOverviewView"] = {
-  contract_version: "1.2",
+  contract_version: "1.3",
   latest: {
     abstention_correctness: 0.5,
+    answers: {
+      answer_model: "gemma4:e4b",
+      judge_model: "gemma4:e4b",
+      n_answered: 8,
+      n_citations: 10,
+      n_errors: 1,
+      n_judged: 8,
+      n_not_run: 0,
+      n_questions: 10,
+      n_unanswerable: 2,
+    },
     citation_accuracy: 0.9,
     dataset_id: "e2e-set",
     dataset_version: "1",
@@ -166,6 +177,13 @@ const ACCURACY: Schemas["AccuracyOverviewView"] = {
       },
       { case_id: "case-2", first_relevant_rank: 4, technique_label: "R02", verdict: "found_late" },
       { case_id: "case-3", first_relevant_rank: null, technique_label: "R01", verdict: "error" },
+      {
+        case_id: "case-4",
+        first_relevant_rank: null,
+        technique_label: "R01",
+        verdict: "should_decline",
+      },
+      { case_id: "case-5", first_relevant_rank: null, technique_label: "R01", verdict: "declined" },
     ],
     split: "dev",
     techniques: [score("R01", 0.6), score("R02", 0.8)],

@@ -96,6 +96,23 @@ function techniqueName(id: string, label: string, t: (key: string) => string) {
   return key[id] ? t(`accuracy.technique.${key[id]}`) : label || id;
 }
 
+/** Findings that are weak rather than wrong; they get the softer colour. */
+const MILD = new Set(["found_late", "declined"]);
+
+/** Why an answer score is missing; a missing score is never shown as 0. */
+function missingReason(
+  answers: NonNullable<AccuracyOverview["latest"]>["answers"],
+  score: "faithfulness" | "citations" | "abstention",
+  t: (key: string) => string,
+) {
+  if (!answers) return t("accuracy.searchOnly");
+  if (answers.n_errors + answers.n_not_run >= answers.n_questions)
+    return t("accuracy.answers.noneChecked");
+  if (score === "abstention") return t("accuracy.answers.abstention.none");
+  if (answers.n_answered === 0) return t("accuracy.answers.noAnswers");
+  return t(`accuracy.answers.${score}.none`);
+}
+
 function AccuracyContent({ data }: { data: AccuracyOverview }) {
   const { t, i18n } = useTranslation();
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -139,7 +156,10 @@ function AccuracyContent({ data }: { data: AccuracyOverview }) {
         dataset: `\u2068${latest.dataset_id}\u2069`,
         n: selected?.n_cases ?? 0,
         sep: SEP,
-        speed: t("accuracy.speedUnknown"),
+        speed:
+          latest.end_to_end_ms === null
+            ? t("accuracy.speedUnknown")
+            : t("accuracy.speed", { s: (latest.end_to_end_ms / 1000).toFixed(1) }),
       })}
     </p>
   ) : null;
@@ -212,7 +232,7 @@ function AccuracyContent({ data }: { data: AccuracyOverview }) {
               missing={latest.faithfulness === null}
               sub={
                 latest.faithfulness === null
-                  ? t("accuracy.searchOnly")
+                  ? missingReason(latest.answers, "faithfulness", t)
                   : t("accuracy.answers.faithfulness.sub")
               }
               detail={t("accuracy.answers.faithfulness.detail")}
@@ -223,7 +243,7 @@ function AccuracyContent({ data }: { data: AccuracyOverview }) {
               missing={latest.citation_accuracy === null}
               sub={
                 latest.citation_accuracy === null
-                  ? t("accuracy.searchOnly")
+                  ? missingReason(latest.answers, "citations", t)
                   : t("accuracy.answers.citations.sub")
               }
               detail={t("accuracy.answers.citations.detail")}
@@ -234,12 +254,27 @@ function AccuracyContent({ data }: { data: AccuracyOverview }) {
               missing={latest.abstention_correctness === null}
               sub={
                 latest.abstention_correctness === null
-                  ? t("accuracy.searchOnly")
+                  ? missingReason(latest.answers, "abstention", t)
                   : t("accuracy.answers.abstention.sub")
               }
               detail={t("accuracy.answers.abstention.detail")}
             />
           </div>
+          {latest.answers ? (
+            <p className="text-xs text-muted-foreground">
+              {t("accuracy.answers.counts", {
+                answered: latest.answers.n_answered,
+                judged: latest.answers.n_judged,
+                unanswerable: latest.answers.n_unanswerable,
+                sep: SEP,
+              })}
+              {latest.answers.n_errors + latest.answers.n_not_run > 0
+                ? ` ${SEP} ${t("accuracy.answers.unchecked", {
+                    n: latest.answers.n_errors + latest.answers.n_not_run,
+                  })}`
+                : null}
+            </p>
+          ) : null}
         </section>
         <section
           aria-label={t("accuracy.trend.aria")}
@@ -402,7 +437,7 @@ function AccuracyContent({ data }: { data: AccuracyOverview }) {
                       <span
                         className={cn(
                           "rounded-full px-2.5 py-1 text-xs font-bold",
-                          row.verdict === "found_late"
+                          MILD.has(row.verdict)
                             ? "bg-warning text-warning-foreground"
                             : "bg-destructive/10 text-destructive",
                         )}
@@ -420,7 +455,16 @@ function AccuracyContent({ data }: { data: AccuracyOverview }) {
           </div>
         )}
       </section>
-      <p className="text-xs text-muted-foreground">{t("accuracy.judgeNote")}</p>
+      <p className="text-xs text-muted-foreground">
+        {latest.answers
+          ? t(
+              latest.answers.judge_model === latest.answers.answer_model
+                ? "accuracy.judgeSame"
+                : "accuracy.judgeOther",
+              { model: `\u2068${latest.answers.judge_model}\u2069` },
+            )
+          : t("accuracy.judgeNote")}
+      </p>
     </>
   );
 }
@@ -643,6 +687,7 @@ export default function AccuracyPage({ client }: { client: ApiClient }) {
                     sep: SEP,
                   })}
                 </p>
+                <p className="text-xs text-muted-foreground">{t("accuracy.run.answersNote")}</p>
                 {blocked ? (
                   <p role="alert" className="mt-2 text-warning-foreground">
                     {blocked}

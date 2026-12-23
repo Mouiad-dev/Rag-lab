@@ -10,6 +10,8 @@
 
 ## Next action
 
+Resume here (2026-12-23, evening): Accuracy tests now also check the answers (P11.9-06, ADR-0038 D9). `tasks.py check`: 5583 passed, 228 skipped, 1 failed (`test_web_ascii`, fixed; that file passes, full run not repeated); web 771 passed; e2e 85 and e2e:full 3 passed. Tried with `gemma4:e4b` and `bge-m3` on in-memory storage. Not run: a real worker process with Postgres. Details: [P11.9-06](tasks/P11.9-06-answer-checks.md).
+
 Resume here (2026-12-23, later): PR 7 (v1.3 live 3D pipeline) is open with 15 of 15 checks passed; `db-tests` ran migration 0028 on Postgres. Using the app with real models (`gemma4:e4b`, `bge-m3`) showed eight problems, fixed on branch `v1.3/real-model-fixes` (P11.9-04 Accuracy tests with the real worker, P11.9-05 web fixes): `uv run python scripts/tasks.py check` exit 0 (5565 passed, 228 skipped); web 762 passed; e2e 86, e2e:full 3 passed. Not pushed. Not proven: an Accuracy test with a real worker process, Postgres and Ollama together. Owner decision open: the 20 to 30 s retry wait (ADR-0001 D2) also applies when a local Ollama is not running. Next: the owner approves the push into PR 7.
 
 Resume here (2026-12-23): v1.2 is merged into `main` (PR 6, merge 803d38f, 15 of 15 checks passed, including `db-tests` with migrations up to 0027 and the first green `web-e2e`). The live 3D pipeline (P11.9-01..03) is committed on `v1.3/pipeline-3d` with `main` merged in, not pushed. **Next: the owner approves the push and a v1.3 PR**; its `db-tests` will be the first run of migration 0028 on Postgres. Still open: a try with real Ollama models, a real phone, native Arabic review, manual screen-reader check.
