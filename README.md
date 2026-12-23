@@ -1,8 +1,8 @@
 # RAG Foundry
 
-A source-available, provider-agnostic lab for retrieval and knowledge techniques: RAG, GraphRAG and knowledge graphs, CAG/KAG, caching, agentic workflows, and whatever comes next. Ingest your documents, compare techniques side by side, inspect every intermediate step, and get answers with exact source citations. The product UI supports Arabic and English.
+An open-source, provider-agnostic lab for retrieval and knowledge techniques: RAG, GraphRAG and knowledge graphs, CAG/KAG, caching, agentic workflows, and whatever comes next. Ingest your documents, compare techniques side by side, inspect every intermediate step, and get answers with exact source citations. The product UI supports Arabic and English.
 
-> **License: source-available under the PolyForm Strict License 1.0.0.** You may read the code. Any use requires the owner's written permission. Changes are accepted only as pull requests to this repository.
+> **License: open source under the [MIT License](LICENSE).** You may use, change and share it. Pull requests are welcome.
 
 > **Status: pre-release (0.1.0, unreleased).** 69 of 72 techniques are implemented, 2 are blocked and 1 is planned. None is validated or benchmarked. Phase and step status, with exact commands and results, is in [docs/PROGRESS.md](docs/PROGRESS.md). Version 1.2.0 (sign-in, new web UI, cost and controls) is unreleased; see [CHANGELOG.md](CHANGELOG.md) for its limits and what was not run.
 
@@ -13,11 +13,9 @@ A source-available, provider-agnostic lab for retrieval and knowledge techniques
 - **Tech Scout.** An in-app agent proposes new techniques from arXiv, GitHub and official blogs, with citations and a cost cap. A human approves each proposal.
 - **Evidence first.** Source anchors, per-case evaluation and honest status for every technique.
 
-## Quickstart (for permitted users)
+## Quickstart
 
 The quickstart runs everything on your computer with local Ollama models. It needs no paid API keys.
-
-Use requires the owner's permission (see [License](#license)).
 
 ### Prerequisites
 
@@ -156,6 +154,6 @@ Changes enter the repository only as pull requests. See [CONTRIBUTING.md](CONTRI
 
 ## License
 
-Source-available under the PolyForm Strict License 1.0.0. Copyright 2026 Mouiad Ali. Use needs the owner's written permission; changes only via pull requests (see [CONTRIBUTING.md](CONTRIBUTING.md)).
+Open source under the MIT License. Copyright (c) 2026 Mouiad Ali. To contribute, see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 See [LICENSE](LICENSE) for the full text and ADR-0004 in [docs/decisions/](docs/decisions/) for the decision.

@@ -52,7 +52,7 @@ ARG IMAGE_REVISION=unknown
 LABEL org.opencontainers.image.source="${IMAGE_SOURCE}" \
       org.opencontainers.image.version="${IMAGE_VERSION}" \
       org.opencontainers.image.revision="${IMAGE_REVISION}" \
-      org.opencontainers.image.licenses="LicenseRef-PolyForm-Strict-1.0.0"
+      org.opencontainers.image.licenses="MIT"
 RUN groupadd --gid 10001 app \
     && useradd --uid 10001 --gid 10001 --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin app
 # Object store root; a named volume mounted here inherits this owner.

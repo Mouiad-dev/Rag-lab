@@ -16,6 +16,10 @@ Work on branch `v1.3/pipeline-3d`, on top of 1.2.0.
 - `GET /projects/{id}/pipeline-status` with real counts, job states and index build progress, and `POST /projects/{id}/index-versions` to index all read files. Migration 0028 adds `index_versions.planned_chunk_count`.
 - A link from Ask to the How it works page.
 
+### Changed
+
+- The license is now MIT for the whole repository, replacing the interim PolyForm Strict License 1.0.0. See `docs/decisions/ADR-0004-open-source-license.md`.
+
 ### Fixed
 
 - Accuracy tests work with the real worker: it never loaded the search techniques, so every test failed. A failed test can be started again, the list of questions to look at shows real results, and an error says what is wrong.
@@ -77,7 +81,7 @@ Work on branch `v1.2/calm-ui-and-login`, not yet merged. The package versions ar
 
 ## [0.1.0] - unreleased
 
-Pre-release. Source-available under the PolyForm Strict License 1.0.0 (current license; use requires the owner's permission).
+Pre-release. Open source under the MIT License.
 
 ### Added
 
@@ -98,7 +102,7 @@ Pre-release. Source-available under the PolyForm Strict License 1.0.0 (current l
 
 ### Changed
 
-- License set to PolyForm Strict License 1.0.0 (interim), replacing the earlier MIT plan. See `docs/decisions/ADR-0004-open-source-license.md` for the history.
+- License set to PolyForm Strict License 1.0.0 (interim) on 2026-12-06, then back to MIT on 2026-12-23 (see 1.3.0). See `docs/decisions/ADR-0004-open-source-license.md` for the history.
 
 ### Not run
 

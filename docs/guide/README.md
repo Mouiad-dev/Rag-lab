@@ -1,6 +1,6 @@
 # RAG Foundry guides
 
-RAG Foundry is source-available under the PolyForm Strict License 1.0.0; use requires the owner's permission (see [LICENSE](../../LICENSE)).
+RAG Foundry is open source under the MIT License (see [LICENSE](../../LICENSE)).
 
 ## Guides
 
