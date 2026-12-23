@@ -242,6 +242,7 @@ async def run_experiment(
             result_rows.append(
                 {
                     "case_id": case.case_id,
+                    "split": case.split,
                     "label": resolved.label,
                     "hits": [hit.model_dump(mode="json") | {"score": round(hit.score, 6)} for hit in hits],
                     "metrics": _rounded(metrics.model_dump(mode="json")),

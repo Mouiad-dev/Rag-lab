@@ -58,6 +58,8 @@ class JobError(Exception):
             "index_build_failed",
             "test_set_not_found",
             "test_set_changed",
+            "test_set_incomplete",
+            "technique_unavailable",
             "binding_failed",
             "experiment_failed",
         }

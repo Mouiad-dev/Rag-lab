@@ -79,6 +79,18 @@ function ErrorState({ onRetry, text }: { onRetry: () => void; text: string }) {
   );
 }
 
+/** Safe job error codes that have their own sentence; any other code shows the general one. */
+const FAILURE_KEYS: Record<string, string> = {
+  binding_failed: "accuracy.run.bindingFailed",
+  test_set_not_found: "accuracy.run.setNotFound",
+  test_set_incomplete: "accuracy.run.setIncomplete",
+  test_set_changed: "accuracy.run.setChanged",
+  technique_unavailable: "accuracy.run.techniqueUnavailable",
+  non_local_model: "accuracy.run.localOnly",
+  provider_unavailable: "accuracy.run.providerUnavailable",
+  experiment_failed: "accuracy.run.notScored",
+};
+
 function techniqueName(id: string, label: string, t: (key: string) => string) {
   const key: Record<string, string> = { R02: "meaning", R03: "words", R06: "both" };
   return key[id] ? t(`accuracy.technique.${key[id]}`) : label || id;
@@ -503,16 +515,10 @@ export default function AccuracyPage({ client }: { client: ApiClient }) {
     : job.data?.status === "succeeded"
       ? t("accuracy.run.done")
       : job.data?.status === "failed"
-        ? t(
-            job.data.error_code === "binding_failed"
-              ? "accuracy.run.bindingFailed"
-              : job.data.error_code === "test_set_changed"
-                ? "accuracy.run.setChanged"
-                : job.data.error_code === "non_local_model"
-                  ? "accuracy.run.localOnly"
-                  : "accuracy.run.failed",
-          )
-        : null;
+        ? t(FAILURE_KEYS[job.data.error_code ?? ""] ?? "accuracy.run.failed")
+        : job.data?.status === "cancelled"
+          ? t("accuracy.run.cancelled")
+          : null;
   const headerNotice = open ? null : (terminalNotice ?? notice);
   const blockedKey = estimate?.blocked_reason;
   const blocked = blockedKey

@@ -94,24 +94,21 @@ def test_summarizes_metrics_and_review_verdicts(env):
             "case_id": "late",
             "label": "alpha",
             "status": "ok",
-            "answerable": True,
-            "first_relevant_rank": 2,
+            "metrics": {"answerable": True, "first_relevant_rank": 2},
         },
         {
             "split": "validation",
             "case_id": "error",
             "label": "beta",
             "status": "error",
-            "answerable": True,
-            "first_relevant_rank": None,
+            "metrics": {"answerable": True, "first_relevant_rank": None},
         },
         {
             "split": "validation",
             "case_id": "miss",
             "label": "alpha",
             "status": "ok",
-            "answerable": True,
-            "first_relevant_rank": None,
+            "metrics": {"answerable": True, "first_relevant_rank": None},
         },
     ]
     summaries = {
@@ -198,8 +195,7 @@ def test_review_rows_capped_at_twenty_in_sorted_order(env):
             "case_id": f"case-{i:02d}",
             "label": "alpha",
             "status": "error",
-            "answerable": True,
-            "first_relevant_rank": None,
+            "metrics": {"answerable": True, "first_relevant_rank": None},
         }
         for i in reversed(range(25))
     ]

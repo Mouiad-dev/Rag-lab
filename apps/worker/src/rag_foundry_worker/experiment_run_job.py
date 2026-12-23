@@ -30,6 +30,7 @@ from rag_foundry_indexing.context_expansion import PayloadSourceReader
 from rag_foundry_jobs.experiment_run import ExperimentRunJobPayload
 from rag_foundry_jobs.ports import JobContext, JobError
 from rag_foundry_providers.errors import ProviderError
+from rag_foundry_techniques.errors import TechniqueError
 
 from rag_foundry_worker.experiment_retrievers import make_experiment_retriever_factory
 
@@ -66,8 +67,8 @@ class ExperimentRunJobHandler:
         self._runtime_factory = runtime_factory
 
     async def run(self, ctx: JobContext, payload: ExperimentRunJobPayload) -> None:
-        runtime = await self._runtime_factory(ctx)
         try:
+            runtime = await self._runtime_factory(ctx)
             try:
                 dataset = TestSetStore(runtime.test_sets_dir).get(ctx.scope, payload.dataset_id)
             except KeyError:
@@ -82,31 +83,39 @@ class ExperimentRunJobHandler:
                     version = await read_uow.indexes.get_index_version(ctx.scope, payload.index_version_id)
                 except NotFoundError:
                     raise JobError("binding_failed", retryable=False) from None
-                if runtime.embedder.profile.capabilities.local is not True:
-                    raise JobError("non_local_model", retryable=False)
-                if version.embedding_profile_id != runtime.embedder.profile.id:
-                    raise JobError("non_local_model", retryable=False)
+            if runtime.embedder.profile.capabilities.local is not True:
+                raise JobError("non_local_model", retryable=False)
+            if version.embedding_profile_id != runtime.embedder.profile.id:
+                raise JobError("non_local_model", retryable=False)
 
-                source = PayloadSourceReader(runtime.object_store, runtime.uow)
-                binding = {}
-                try:
-                    for document in dataset.documents:
-                        for view_id in version.extraction_view_ids:
-                            view = await source.view_source(ctx.scope, view_id)
-                            if (
-                                hashlib.sha256(view.text.encode("utf-8")).hexdigest() == document.text_sha256
-                                and len(view.text) == document.length
-                            ):
-                                binding[document.doc_key] = BoundDocument(extraction_view_id=view_id, text=view.text)
-                                break
-                    if len(binding) != len(dataset.documents):
-                        raise JobError("binding_failed", retryable=False)
-                    check_binding(dataset, binding)
-                except EvaluationError:
-                    raise JobError("binding_failed", retryable=False) from None
+            source = PayloadSourceReader(runtime.object_store, runtime.uow)
+            binding = {}
+            try:
+                for document in dataset.documents:
+                    for view_id in version.extraction_view_ids:
+                        view = await source.view_source(ctx.scope, view_id)
+                        if (
+                            hashlib.sha256(view.text.encode("utf-8")).hexdigest() == document.text_sha256
+                            and len(view.text) == document.length
+                        ):
+                            binding[document.doc_key] = BoundDocument(extraction_view_id=view_id, text=view.text)
+                            break
+                if len(binding) != len(dataset.documents):
+                    raise JobError("binding_failed", retryable=False)
+                check_binding(dataset, binding)
+            except EvaluationError:
+                raise JobError("binding_failed", retryable=False) from None
 
+            async with runtime.uow(read_only=True) as read_uow:
                 index = read_uow.indexes
-                fingerprint = await index_fingerprint(ctx.scope, index, version, binding)
+                try:
+                    fingerprint = await index_fingerprint(ctx.scope, index, version, binding)
+                except EvaluationError as exc:
+                    if exc.code != "binding_unbound_view":
+                        raise
+                    # The index holds text the test set does not know, so it has no judgment for it: a hit there
+                    # would count as wrong even when it is right. Stop before any question is embedded.
+                    raise JobError("test_set_incomplete", retryable=False) from None
                 repo_root = runtime.repo_root
                 if repo_root is None:
                     candidate = Path.cwd()
@@ -157,6 +166,8 @@ class ExperimentRunJobHandler:
             raise
         except ProviderError:
             raise JobError("provider_unavailable", retryable=True) from None
+        except TechniqueError:
+            raise JobError("technique_unavailable", retryable=False) from None
         except (EvaluationError, ExperimentError):
             raise JobError("experiment_failed", retryable=False) from None
         logger.info(

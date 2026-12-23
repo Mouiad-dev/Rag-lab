@@ -1,5 +1,6 @@
 """Shared contract for a durable frozen evaluation run."""
 
+import hashlib
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StrictStr
@@ -19,5 +20,13 @@ class ExperimentRunJobPayload(BaseModel):
     requested_by: StrictStr = Field(min_length=1, max_length=128)
 
 
-def experiment_run_idempotency_key(dataset_sha256: str, index_version_id: str, technique_id: str) -> str:
-    return f"experiment:{dataset_sha256}:{index_version_id}:{technique_id}"
+def experiment_run_idempotency_key(
+    dataset_sha256: str, index_version_id: str, technique_id: str, requested_by: str, sequence: int
+) -> str:
+    """Key for "run this test". `sequence` grows only when the earlier job failed or was cancelled.
+
+    The job payload names who asked, and the store rejects a known key with another payload, so each person
+    has their own key. The name is hashed to keep the key inside the store's 200 characters.
+    """
+    actor = hashlib.sha256(requested_by.encode("utf-8")).hexdigest()[:16]
+    return f"experiment:{dataset_sha256}:{index_version_id}:{technique_id}:{actor}:{sequence}"
