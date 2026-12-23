@@ -15,6 +15,7 @@ import { afterCost, currentStop, type FlowView } from "./flowState.ts";
 import { LiveFlow } from "./LiveFlow.tsx";
 import SourceDrawer from "./SourceDrawer.tsx";
 import { useAskRun } from "./useAskRun.ts";
+import { useLongWait } from "./useLongWait.ts";
 
 export const FLOW_PLACEMENT: "top" | "bottom" | "side" = "top";
 
@@ -125,6 +126,9 @@ export default function AskPage({ client, before }: AskPageProps) {
   const tooLong = asker.tooLong(question);
   const canAsk = asker.canAsk(question);
   const hasRun = run.phase !== "idle";
+  const slow = useLongWait(
+    busy ? `${run.runId ?? ""}:${String(flow.lastSeq)}:${run.conn ?? ""}` : null,
+  );
 
   async function ask() {
     if (!canAsk) return;
@@ -274,6 +278,11 @@ export default function AskPage({ client, before }: AskPageProps) {
             </p>
             <p className="mt-1 text-sm text-muted-foreground">{t("ask.draft.checking")}</p>
           </div>
+        )}
+        {slow && run.conn !== "failed" && run.conn !== "reconnecting" && (
+          <p role="status" className="mt-3 text-sm font-semibold">
+            {t("ask.slow")}
+          </p>
         )}
         {run.conn === "reconnecting" && (
           <p role="status" className="mt-3 text-sm text-muted-foreground">

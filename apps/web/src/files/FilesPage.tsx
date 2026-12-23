@@ -28,6 +28,7 @@ import {
   type FileRow,
   type VersionRow,
 } from "./filesApi.ts";
+import { uploadErrorKey } from "./uploadError.ts";
 
 // Design note: every value comes from the files route. A null page count is shown as a dash
 // with the words "Not known"; nothing is guessed. File names are untrusted and shown as text.
@@ -260,7 +261,7 @@ function FilesContent({
         </form>
         {upload.isError && (
           <p role="alert" className="mt-3 text-sm text-destructive">
-            {t("error.upload")}
+            {t(uploadErrorKey(upload.error))}
           </p>
         )}
         {upload.isSuccess && (
@@ -391,26 +392,42 @@ function FileSheet({
   const [inputKey, setInputKey] = useState(0);
   const size = (bytes: number) =>
     bytes < 1024
-      ? new Intl.NumberFormat(i18n.resolvedLanguage, { style: "unit", unit: "byte" }).format(bytes)
+      ? new Intl.NumberFormat(i18n.resolvedLanguage, {
+          style: "unit",
+          unit: "byte",
+          unitDisplay: "long",
+        }).format(bytes)
       : new Intl.NumberFormat(i18n.resolvedLanguage, {
           style: "unit",
           unit: "kilobyte",
           maximumFractionDigits: 1,
         }).format(bytes / 1024);
 
-  const addVersion = useMutation({
-    mutationFn: (chosen: File) => uploadVersion(client, row.document_id, chosen),
-    onSuccess: async () => {
-      setNext(null);
-      setInputKey((k) => k + 1);
-      await queryClient.invalidateQueries({ queryKey: ["versions", PROJECT_ID, row.document_id] });
-      await onChanged();
-    },
-  });
   const read = useMutation({
     mutationFn: () => enqueueRead(client, row.document_id, row.latest_version_id),
     onSuccess: async () => {
       onReadStarted();
+      await onChanged();
+    },
+  });
+  const addVersion = useMutation({
+    mutationFn: async (chosen: File) => {
+      const added = await uploadVersion(client, row.document_id, chosen);
+      if (added.deduplicated) return { added, readFailed: false };
+      try {
+        // A new version is read right away, like a new file.
+        await enqueueRead(client, added.document_id, added.version_id);
+        return { added, readFailed: false };
+      } catch {
+        return { added, readFailed: true };
+      }
+    },
+    onSuccess: async (result) => {
+      setNext(null);
+      setInputKey((k) => k + 1);
+      read.reset(); // an earlier read was for the older version
+      if (!result.added.deduplicated && !result.readFailed) onReadStarted();
+      await queryClient.invalidateQueries({ queryKey: ["versions", PROJECT_ID, row.document_id] });
       await onChanged();
     },
   });
@@ -515,14 +532,15 @@ function FileSheet({
           </div>
           {addVersion.isError && (
             <p role="alert" className="text-sm text-destructive">
-              {t("error.upload")}
+              {t(uploadErrorKey(addVersion.error))}
             </p>
           )}
           {addVersion.isSuccess && (
             <p role="status" className="text-sm">
-              {addVersion.data.deduplicated
+              {addVersion.data.added.deduplicated
                 ? t("files.sheet.versionDuplicate")
                 : t("files.sheet.versionAdded")}
+              {addVersion.data.readFailed ? ` ${t("files.upload.readFailed")}` : ""}
             </p>
           )}
         </form>

@@ -137,7 +137,7 @@ async def _env(monkeypatch, tmp_path):
     folder.mkdir(parents=True)
     (folder / "handbook.json").write_text(dump_dataset(dataset), encoding="utf-8")
     settings = Settings(
-        database_url="postgresql+psycopg://worker:unused@localhost/jobs",
+        database_url="postgresql+psycopg://localhost/jobs",
         object_store_root=objects,
         test_sets_dir=tmp_path / "sets",
     )

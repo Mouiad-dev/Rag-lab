@@ -16,7 +16,7 @@ const DEG = Math.PI / 180;
 /** Much more of everything than the models can show one by one. */
 const FULL: SceneData = {
   files: 5000,
-  pages: 900,
+  read: 900,
   blocks: 40_000,
   pieces: 100_000,
   indexed: 1,
@@ -31,7 +31,7 @@ const FULL: SceneData = {
 const SOME: SceneData = {
   ...EMPTY_SCENE,
   files: 3,
-  pages: 2,
+  read: 2,
   blocks: 7,
   pieces: 11,
   indexed: 0.5,

@@ -62,7 +62,8 @@ type Block = readonly [number, number, number, number, number, number, Tone];
 /** What the models are built from. Every field is a real number from the system, or empty. */
 export interface SceneData {
   files: number;
-  pages: number;
+  /** Files that were read. */
+  read: number;
   blocks: number;
   pieces: number;
   /** 0..1: how much of the index is saved; 1 when it is ready, 0 when there is none. */
@@ -82,7 +83,7 @@ export interface SceneData {
 
 export const EMPTY_SCENE: SceneData = {
   files: 0,
-  pages: 0,
+  read: 0,
   blocks: 0,
   pieces: 0,
   indexed: 0,
@@ -137,9 +138,9 @@ function models(d: SceneData): Record<string, readonly Block[]> {
         "paper",
       ]),
     ],
-    // A page under a scanner gate; a thicker pile for more pages.
+    // A page under a scanner gate; a thicker pile for more files.
     extract: [
-      ...times(Math.max(1, scaled(d.pages, 6)), (i): Block => [
+      ...times(Math.max(1, scaled(d.read, 6)), (i): Block => [
         -0.42,
         -0.6,
         i * 0.06,

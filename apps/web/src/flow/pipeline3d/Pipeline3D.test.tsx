@@ -6,12 +6,14 @@ import App from "../../App.tsx";
 import { createApiClient } from "../../api/client.ts";
 import { subscribeEvents, type SubscribeOptions } from "../../api/sse.ts";
 import { PROJECT_ID } from "../../config.ts";
+import { useLongWait } from "../../ask/useLongWait.ts";
 import i18n from "../../i18n/index.ts";
 import ar from "../../i18n/locales/ar.json";
 import en from "../../i18n/locales/en.json";
 import { FLOW_STEPS } from "../steps.ts";
 import type { PipelineStatus } from "./live/steps.ts";
 
+vi.mock("../../ask/useLongWait.ts", () => ({ useLongWait: vi.fn(() => false) }));
 vi.mock("../../api/sse.ts", async (original) => ({
   ...(await original<typeof import("../../api/sse.ts")>()),
   subscribeEvents: vi.fn(),
@@ -79,6 +81,7 @@ beforeEach(async () => {
   sse = null;
   seq = 0;
   vi.mocked(subscribeEvents).mockReset().mockResolvedValue(undefined);
+  vi.mocked(useLongWait).mockReset().mockReturnValue(false);
   await i18n.changeLanguage("en");
   // Numbers and turns are shown at once instead of animated.
   const real = window.matchMedia.bind(window);
@@ -303,6 +306,45 @@ test("a file whose own reading job failed says so and is not indexed", async () 
   fireEvent.change(input, { target: { files: [new File(["x"], "a.txt")] } });
   expect(await s.findByText(en["flow.live.problem.read"])).toBeInTheDocument();
   expect(calls).not.toContain("POST /index-versions");
+});
+
+test("a refused file says why", async () => {
+  setup((r) =>
+    r.method === "POST" && r.url.endsWith("/documents")
+      ? json({ error: { code: "unsupported_media_type", message: "" } }, 415)
+      : undefined,
+  );
+  const s = await scene();
+  const input = document.querySelector('input[type="file"]');
+  if (!input) throw new Error("no file input");
+  fireEvent.change(input, { target: { files: [new File(["x"], "a.docx")] } });
+  expect(await s.findByText(en["files.upload.err.type"])).toBeInTheDocument();
+});
+
+test("a silent question is explained; a replay is not awaited", async () => {
+  vi.mocked(useLongWait).mockImplementation((news) => news !== null);
+  vi.mocked(subscribeEvents).mockImplementation((opts) => {
+    sse = opts;
+    stage("retrieving", "started");
+    if (opts.url.includes("/r1/")) send("run_cancelled");
+    return new Promise((resolve) => {
+      if (opts.url.includes("/r1/")) resolve();
+    });
+  });
+  setup((r) => {
+    if (r.url.endsWith("/runs:estimate")) return json({ error: { code: "x", message: "" } }, 500);
+    if (r.url.endsWith("/runs:stream")) return json({ run_id: "live" }, 202);
+    if (r.url.endsWith("/controls"))
+      return json({ can_admin: false, contract_version: "1.0", items: [] });
+    return withLastRun(r);
+  });
+  const s = await scene();
+  fireEvent.click(await s.findByRole("button", { name: en["flow.live.replay"] }));
+  expect(await s.findByText(/^Replay of your question/)).toBeInTheDocument();
+  expect(s.queryByText(en["ask.slow"])).toBeNull();
+  fireEvent.change(s.getByLabelText(en["ask.question.label"]), { target: { value: "Hi?" } });
+  fireEvent.click(s.getByRole("button", { name: en["ask.ask"] }));
+  expect(await s.findByText(en["ask.slow"])).toBeInTheDocument();
 });
 
 test("a known file whose old reading failed long ago is reported, not skipped", async () => {

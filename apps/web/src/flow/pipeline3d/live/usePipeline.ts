@@ -47,6 +47,7 @@ export function usePipeline(client: ApiClient) {
   const [uploading, setUploading] = useState(false);
   const [adding, setAdding] = useState(false);
   const [problem, setProblem] = useState<FileProblem | null>(null);
+  const [uploadError, setUploadError] = useState<unknown>(null);
   const alive = useRef(true);
   const replayCtl = useRef<AbortController | null>(null);
 
@@ -124,7 +125,10 @@ export function usePipeline(client: ApiClient) {
       setAdding(true);
       try {
         setUploading(true);
-        const added = await uploadFile(client, file).catch(() => null);
+        const added = await uploadFile(client, file).catch((e: unknown) => {
+          setUploadError(e);
+          return null;
+        });
         setUploading(false);
         if (added === null) {
           setProblem("upload");
@@ -221,7 +225,7 @@ export function usePipeline(client: ApiClient) {
   const ready = data?.index.ready;
   const sceneData: SceneData = {
     files: data?.files.count ?? 0,
-    pages: data?.reading.pages ?? data?.reading.files_read ?? 0,
+    read: data?.reading.files_read ?? 0,
     blocks: data?.reading.blocks ?? 0,
     pieces: building
       ? (building.chunks_planned ?? building.chunks_saved)
@@ -257,6 +261,7 @@ export function usePipeline(client: ApiClient) {
     playLast,
     adding,
     problem,
+    uploadError,
     addFile,
     indexFiles,
   };

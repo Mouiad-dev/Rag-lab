@@ -81,7 +81,7 @@ test("at rest each step shows what the project has now", () => {
   const s = steps();
   expect(Object.fromEntries(Object.entries(s).map(([id, x]) => [id, x.value]))).toMatchObject({
     upload: 2,
-    extract: 12,
+    extract: 2,
     normalize: 5400,
     anchors: 30,
     chunk: 41,
@@ -91,8 +91,9 @@ test("at rest each step shows what the project has now", () => {
   expect(runningStep(s, Object.keys(s))).toBeNull();
 });
 
-test("files without pages show how many were read, never 0 pages", () => {
-  expect(steps({ status: status({ reading: { pages: null } }) }).extract?.value).toBe(2);
+test("Extract counts files, not only the pages of PDFs", () => {
+  const mixed = status({ reading: { files_read: 5, pages: 2 } });
+  expect(steps({ status: mixed }).extract?.value).toBe(5);
 });
 
 test("reading runs three steps together; a queued job waits", () => {

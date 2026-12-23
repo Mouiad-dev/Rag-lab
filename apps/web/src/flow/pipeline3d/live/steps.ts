@@ -118,8 +118,8 @@ function fileSteps({ status, uploading }: LiveInput): LiveSteps {
     upload: step(uploading ? "running" : files.count > 0 ? "idle" : "empty", {
       value: files.count,
     }),
-    // Pages only exist for paged formats; otherwise the number of files read.
-    extract: read(reading.pages ?? reading.files_read),
+    // Files, not pages: only PDFs have pages, so a page count would hide the other files.
+    extract: read(reading.files_read),
     normalize: read(reading.chars),
     anchors: read(reading.blocks),
     chunk,

@@ -4,6 +4,8 @@ import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { MAX_QUESTION_CODE_POINTS } from "../../assistant/AssistantPage.tsx";
 import { KNOWN_ERRORS } from "../../assistant/runState.ts";
+import { useLongWait } from "../../ask/useLongWait.ts";
+import { uploadErrorKey } from "../../files/uploadError.ts";
 import { INDEX, activeJob } from "./live/steps.ts";
 import type { Pipeline } from "./live/usePipeline.ts";
 
@@ -42,6 +44,11 @@ export default function PipelineActions({
 
   // A replay has nothing to do with how the last live question ended.
   const failCode = p.replay === null && stream.run.phase === "failed" ? stream.run.failCode : null;
+  const slow = useLongWait(
+    stream.busy
+      ? `${stream.run.runId ?? ""}:${String(stream.flow.lastSeq)}:${stream.run.conn ?? ""}`
+      : null,
+  );
   const conn = stream.run.phase === "running" ? stream.run.conn : null;
   const problem = asker.tooLong(question)
     ? t("assistant.question.tooLong", { max: MAX_QUESTION_CODE_POINTS })
@@ -58,7 +65,9 @@ export default function PipelineActions({
                   `assistant.error.${(KNOWN_ERRORS as readonly string[]).includes(failCode) ? failCode : "generic"}`,
                 )
           : p.problem !== null
-            ? t(`flow.live.problem.${p.problem}`)
+            ? p.problem === "upload"
+              ? t(uploadErrorKey(p.uploadError))
+              : t(`flow.live.problem.${p.problem}`)
             : p.replayFailed
               ? t("flow.live.problem.replay")
               : p.statusFailed
@@ -178,6 +187,11 @@ export default function PipelineActions({
             {t("assistant.reconnect")}
           </Button>
         </div>
+      ) : null}
+      {slow && conn !== "failed" && conn !== "reconnecting" ? (
+        <p role="status" className="text-sm font-semibold">
+          {t("ask.slow")}
+        </p>
       ) : null}
       {problem !== null ? (
         <p role="alert" className="text-sm font-semibold text-destructive">

@@ -11,6 +11,7 @@ import {
 import type { ApiClient } from "../api/client.ts";
 import { PROJECT_ID } from "../config.ts";
 import { readProblem } from "./apiError.ts";
+import ProjectName from "./ProjectName.tsx";
 
 const USERNAME_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{2,63}$/;
 const POLICY_REASONS = [
@@ -222,9 +223,7 @@ function AddUserForm({ client, projectIds, onClose, onCreated }: AddUserDialogPr
                 toggleProject(id);
               }}
             />
-            <span dir="ltr" className="font-mono text-[13px]">
-              {id}
-            </span>
+            <ProjectName id={id} among={projectIds} />
           </label>
         ))}
       </fieldset>

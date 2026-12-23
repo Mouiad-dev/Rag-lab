@@ -16,6 +16,14 @@ Work on branch `v1.3/pipeline-3d`, on top of 1.2.0.
 - `GET /projects/{id}/pipeline-status` with real counts, job states and index build progress, and `POST /projects/{id}/index-versions` to index all read files. Migration 0028 adds `index_versions.planned_chunk_count`.
 - A link from Ask to the How it works page.
 
+### Fixed
+
+- Accuracy tests work with the real worker: it never loaded the search techniques, so every test failed. A failed test can be started again, the list of questions to look at shows real results, and an error says what is wrong.
+- A test set that does not cover all files stops before the run and says so. Scores would not be fair otherwise.
+- A question that waits for a slow local model says so after 15 seconds.
+- A refused upload says why. A new file version is read right away.
+- Add user and Edit user show "This project" and a short id instead of a long id.
+
 ### Known limits
 
 - Reading a file has no progress inside it: Extract, Normalize and Source anchors run in one job and light up together.
