@@ -1,21 +1,63 @@
 # RAG Foundry
 
-An open-source, provider-agnostic lab for retrieval and knowledge techniques: RAG, GraphRAG and knowledge graphs, CAG/KAG, caching, agentic workflows, and whatever comes next. Ingest your documents, compare techniques side by side, inspect every intermediate step, and get answers with exact source citations. The product UI supports Arabic and English.
+Ask questions about your own files and get answers with exact sources. See every step of how the answer was made, and learn how retrieval works along the way.
 
-> **License: open source under the [MIT License](LICENSE).** You may use, change and share it. Pull requests are welcome.
+RAG Foundry is an open-source, self-hosted lab for retrieval techniques: RAG, GraphRAG, CAG/KAG, caching and agentic workflows. It runs on your computer with local models and needs no paid API keys. The interface is in English and Arabic.
 
-> **Status: pre-release (0.1.0, unreleased).** 69 of 72 techniques are implemented, 2 are blocked and 1 is planned. None is validated or benchmarked. Phase and step status, with exact commands and results, is in [docs/PROGRESS.md](docs/PROGRESS.md). Version 1.2.0 (sign-in, new web UI, cost and controls) is unreleased; see [CHANGELOG.md](CHANGELOG.md) for its limits and what was not run.
+[Quickstart](#quickstart) · [Web UI](#web-ui-and-sign-in) · [User guide](docs/guide/USER_GUIDE.md) · [Lessons](docs/techniques/lessons/INDEX.md) · [Contributing](CONTRIBUTING.md) · [MIT License](LICENSE)
 
-## Goals
+![The Ask page: five finished steps, an answer with a numbered source, and the cost](docs/images/ask.png)
 
-- **Any model provider.** Local (Ollama, LM Studio, vLLM) or paid APIs (Anthropic, OpenAI, Google, Mistral, Moonshot Kimi and others), chosen per pipeline stage. The local path needs no paid keys.
-- **Techniques as plugins.** 72 catalogued techniques. A new technique is a plugin plus a catalogue entry, with no core changes.
-- **Tech Scout.** An in-app agent proposes new techniques from arXiv, GitHub and official blogs, with citations and a cost cap. A human approves each proposal.
-- **Evidence first.** Source anchors, per-case evaluation and honest status for every technique.
+> **Status: pre-release.** The app works, but no version is tagged and nothing is benchmarked yet. It is not ready for production. See [Project status](#project-status).
+
+## See it
+
+**Every answer shows its source.** Click a number to open the file at the cited text.
+
+![A source opened from an answer, with the cited passage highlighted](docs/images/source.png)
+
+**Watch the pipeline work.** The How it works page shows all 12 steps in 3D. Add a file or ask a question there, and each step shows its real numbers and time.
+
+![The 3D pipeline: 12 steps from Upload to Evaluate, with the time each part took](docs/images/pipeline-3d.png)
+
+**English and Arabic.** The whole interface switches language and direction.
+
+![The Ask page in Arabic, laid out from right to left](docs/images/ask-arabic.png)
+
+These screenshots come from the real app running with small sample files and a scripted test model, so the times and token counts are not benchmarks. The app header shows the short name, Rag-lab.
+
+## What you can do
+
+| Page | What it is for |
+|---|---|
+| **Ask** | Ask a question, follow five live steps, and open the cited sources |
+| **Files** | Upload PDF, HTML, Markdown and text files, and keep their versions |
+| **How it works** | See and replay the whole pipeline in 3D, and make new files searchable |
+| **Cost** and **History** | See the most a question could cost before you ask, and the real cost after |
+| **Accuracy** | Test search and answers against your own test set |
+| **Controls** | Set limits for money, privacy, answers, search, speed and files |
+| **For dev** | Compare chunking and retrieval, build pipelines, run experiments and browse all 72 techniques |
+
+## What makes it different
+
+- **Techniques are plugins.** The catalogue has 72 techniques, each with an honest status. You add a new one as a plugin and a catalogue entry. See the [plugin guide](docs/techniques/PLUGINS.md).
+- **You choose the models.** Ollama is the default. LM Studio, vLLM, Anthropic and OpenAI-compatible APIs are optional, and you can pick a model for each stage. See the [provider guide](docs/guide/PROVIDERS.md).
+- **Made for learning.** 65 of the 72 techniques have a short [lesson](docs/techniques/lessons/INDEX.md), and you can inspect every step.
+- **Tech Scout.** An in-app agent suggests new techniques with citations and a cost cap. A person approves each one.
+
+## Project status
+
+- **Techniques:** 69 of 72 are implemented, 2 are blocked and 1 is planned. None is validated or benchmarked.
+- **Versions:** 1.2.0 and 1.3.0 are in `main` but not released. Package versions still say 0.1.0.
+- **Ask** uses local models only for now. One index holds at most 100 files.
+- **Not tested yet:** the one-command quickstart with real models on a clean computer. The Arabic text still needs a native-speaker review.
+- **Next:** release the first version, then build version 2 as the production-ready release.
+
+The [changelog](CHANGELOG.md) lists what changed and the known limits. [PROGRESS](docs/PROGRESS.md) has every step with exact commands and results.
 
 ## Quickstart
 
-The quickstart runs everything on your computer with local Ollama models. It needs no paid API keys.
+The quickstart runs everything on your computer with local Ollama models.
 
 ### Prerequisites
 
@@ -27,7 +69,7 @@ The quickstart runs everything on your computer with local Ollama models. It nee
 ### Run it
 
 ```bash
-git clone <repository-url> rag-foundry
+git clone https://github.com/Mouiad-dev/Rag-lab.git rag-foundry
 cd rag-foundry
 python scripts/quickstart.py --pull-models
 ```
@@ -92,6 +134,13 @@ npm run dev
 ```
 
 Open the address that Vite prints (`http://localhost:5173` by default) and sign in with your username and password. An API token also works: choose **Use an API token instead**.
+
+### 4. Add your files
+
+1. Open **Ask** and follow the link to the How it works page.
+2. Select **Add a file** and wait until it is read.
+3. Select **Make them searchable** (admins only) if the page offers it.
+4. Ask your question.
 
 If your API is not on port 8000, set `API_PROXY_TARGET` (for example `http://127.0.0.1:8001`) in the shell before `npm run dev`.
 
